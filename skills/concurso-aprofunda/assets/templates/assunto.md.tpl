@@ -1,6 +1,9 @@
 ---
 title: "{ASSUNTO}"
 materia: "{MATERIA}"
+materia_id: {MATERIA_ID}
+topico_id: {TOPICO_ID}
+topico: {TOPICO}
 concurso: "{CONCURSO}"
 tipo: assunto-aprofundado
 localizacao_livro: "{LIVRO} — págs. {PAGINAS}"
@@ -9,7 +12,7 @@ prioridade: {PRIORIDADE}
 aprofundamento: "{APROFUNDAMENTO}"
 nivel: {NIVEL}
 fontes: "{FONTES}"
-tags: [concurso/aprofundamento, {TAG_MATERIA}, {TAG_ASSUNTO}]
+tags: [concurso/aprofundamento{TAG_MATERIA}, {TAG_ASSUNTO}]
 status: nao-iniciado
 ---
 
