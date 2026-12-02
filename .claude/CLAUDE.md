@@ -1,63 +1,28 @@
-# 14_concursos — Contexto para Claude Code
+# 14_concursos — Contexto de Projeto (Claude Code + Antigravity)
 
-## Vault Obsidian
-- **Vault:** /home/sebagonella/work/cloud/1_insync-gdrive-sebastiao.gonella/02_SYNC-ALIVE/01_COFRES/02_NOTEBOOKS/02_OBSIDIAN/0_sebagonella2
-- **Nota do projeto:** 20_PROJETOS/PROFISSIONAL/14_concursos/_PROJETO.md
-- **Sessoes:** 20_PROJETOS/PROFISSIONAL/14_concursos/SESSOES/
-- **Decisoes:** 20_PROJETOS/PROFISSIONAL/14_concursos/DECISOES/
-- **Pesquisas:** 20_PROJETOS/PROFISSIONAL/14_concursos/PESQUISAS/
-- **Tarefas:** 20_PROJETOS/PROFISSIONAL/14_concursos/TAREFAS/
+> Regras de dominio e convencoes (fonte unica — nunca duplicar aqui): [`CLAUDE.md`](../CLAUDE.md) · [`Por skill`](../CLAUDE.md#por-skill) · [`Ao evoluir uma skill`](../CLAUDE.md#ao-evoluir-uma-skill).
 
-## Ao iniciar (/session-start)
-1. Leia _PROJETO.md via MCP
-2. Leia a sessao mais recente em SESSOES/
-3. Confirme o objetivo da sessao
+<!-- vault-gerenciado:inicio -->
+## Vault Obsidian (Memoria Compartilhada — 3 Camadas)
+- **Vault:** `$VAULT_ROOT`
+- **Pasta do projeto:** `20_PROJETOS/PROFISSIONAL/14_concursos/`
+- **Hub:** `_PROJETO.md` · **Handoff:** `_HANDOFF.md` *(se existir)* · **Armadilhas:** `ARMADILHAS.md` *(sob demanda)*
+- **Subpastas (sob demanda):** `SESSOES/`, `DECISOES/`, `PESQUISAS/`, `TAREFAS/`, `DOCUMENTACOES/`
 
-## Ao finalizar (/session-end slug)
-1. Crie nota de sessao em SESSOES/
-2. Atualize daily note automaticamente
+### Ao iniciar uma sessao (`/session-start`)
+1. Execute `python3 "$VAULT_ROOT/00_SISTEMA/02_SCRIPTS/contexto_projeto.py" --projeto "14_concursos"` (briefing compacto com estado vivo, handoff, ADRs vigentes, tarefas e ultimas sessoes — funciona igual no Claude Code e no `agy`, sem depender de MCP).
+2. Abra `_HANDOFF.md`, `ARMADILHAS.md` ou a ultima sessao completa apenas se precisar de detalhe.
+3. Registre a sessao ativa com `session_state.py --abrir --contexto "20_PROJETOS/PROFISSIONAL/14_concursos"` e confirme o objetivo com o usuario.
 
-## Stack tecnica
-- Repositorio: /home/sebagonella/work/local/02_SOLUTIONS/14_concursos
-- Python 3 (skills e scripts, quase so stdlib), Bash (install/test/deploy),
-  Docker + nginx:alpine (servir o site), Markdown/Obsidian como saida.
-- Dependencias externas sao **opcionais** (reportlab, OCR) — degradacao graciosa.
+### Ao finalizar uma sessao (`/session-end <slug>`)
+1. Crie a nota em `SESSOES/` com `project_session.py` (atualize `--estado` / `--proximo-marco` com confirmacao).
+2. Rode `status_check.py --contexto "20_PROJETOS/PROFISSIONAL/14_concursos" --brief` e atualize no mesmo ato o `status:` de qualquer tarefa-nota, ADR, pesquisa ou doc concluido/superado (matriz canonica no vault).
+3. Registre ADRs em `DECISOES/` (`/decidir`), atualize `## Arquitetura` (diagrama Mermaid) no `_PROJETO.md` se a arquitetura evoluiu, e promova armadilhas duraveis para `ARMADILHAS.md` do projeto no vault (nao deixe conhecimento duravel preso apenas no auto-memory local do Claude Code).
+4. Atualize a daily note (`update_daily_note.py` + `vault_log.py --autor ia`) e encerre o `session_state.py`.
 
-## Comandos
+### Metadado `projeto` (obrigatorio)
+Toda nota e tarefa em `20_PROJETOS/PROFISSIONAL/14_concursos/` deve carregar `projeto: 14_concursos` no frontmatter e a tag `projeto/14_concursos` (ou `#projeto/14_concursos` em checkboxes inline). Regras completas em `$VAULT_ROOT/.claude/CLAUDE.md`.
+<!-- vault-gerenciado:fim -->
 
-```bash
-bash scripts/install.sh                       # instala/atualiza TODAS as skills (global, ~/.claude/)
-bash scripts/install.sh --only <skill>        # instala so uma
-bash scripts/install.sh --local               # instala no .claude/ do diretorio atual
-bash scripts/install.sh --uninstall           # desinstala
-bash scripts/test-all.sh                      # roda os testes de todas as skills
-
-./deploy/deploy.sh --setup                          # 1a vez no servidor domestico
-./deploy/deploy.sh --concurso-dir <.../SEDES_2026>  # atualizacoes
-./deploy/deploy.sh --concurso-dir <...> --dry-run   # conferir antes
-./deploy/deploy.sh --concurso-dir <...> --so-este   # nao reconstruir os outros
-```
-
-> Apos instalar/atualizar, **reinicie a sessao do Claude Code** — as skills sao
-> carregadas no inicio da sessao e a versao anterior pode ficar em cache.
-
-## Regras do projeto
-
-Ficam num lugar só: [`CLAUDE.md`](../CLAUDE.md) da raiz, que o Claude Code carrega
-junto com este arquivo. As transversais estão lá na íntegra; as de uma skill só, no
-`CONVENCOES.md` dela, indexadas em [Por skill](../CLAUDE.md#por-skill).
-
-**Este arquivo deixou de resumi-las de propósito.** Ele era um resumo, e resumo
-deriva: quando a `concurso-afere` nasceu, as cinco convenções dela entraram no raiz
-e **nenhuma** aqui — o commit que criou a skill tocou `README.md`, `CLAUDE.md` e
-`ARQUITETURA.md` e não este. Um resumo que perde uma skill inteira faz o leitor
-concluir que a skill não tem regras. Hoje o CI barra isso (o guarda "toda skill
-citada" inclui este arquivo), mas o conserto de raiz foi parar de duplicar: aqui
-mora só o que é próprio deste diretório — paths do vault, ciclo de sessão, stack e
-comandos.
-
-Ao evoluir uma skill: **plano antes de implementar** (o dono do repo aprova planos e
-listas de gaps antes de qualquer código), teste que reproduz cada bug corrigido e
-**falha contra o código antigo**, SemVer nos três lugares que o CI confere, e higiene
-de pacote antes de fechar versão. Detalhe em
-[Ao evoluir uma skill](../CLAUDE.md#ao-evoluir-uma-skill).
+## Comandos rapidos
+- `bash scripts/install.sh` · `bash scripts/test-all.sh` · `./deploy/deploy.sh --concurso-dir <dir> --dry-run`
