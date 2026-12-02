@@ -1,106 +1,32 @@
-# CLAUDE.md
+# CLAUDE.md — `14_concursos`
 
-Orientação para o Claude Code trabalhando neste repositório.
-
-## Vault Obsidian
-- **Vault:** /home/sebagonella/work/cloud/1_insync-gdrive-sebastiao.gonella/02_SYNC-ALIVE/01_COFRES/02_NOTEBOOKS/02_OBSIDIAN/0_sebagonella2
-- **Nota do projeto:** 20_PROJETOS/PROFISSIONAL/14_concursos/_PROJETO.md
-- **Sessoes:** 20_PROJETOS/PROFISSIONAL/14_concursos/SESSOES/
-- **Decisoes:** 20_PROJETOS/PROFISSIONAL/14_concursos/DECISOES/
-- **Pesquisas:** 20_PROJETOS/PROFISSIONAL/14_concursos/PESQUISAS/
-- **Tarefas:** 20_PROJETOS/PROFISSIONAL/14_concursos/TAREFAS/
+> Núcleo operacional para Claude Code e Antigravity (`agy`). **Fonte única de regras** (não resumir/duplicar em `.claude/CLAUDE.md` ou `docs/` — resumo deriva e já deixou uma skill inteira de fora antes do guarda do CI). Integração com o vault em `.claude/CLAUDE.md`.
+>
+> **Stack:** Python 3 (skills e scripts, quase só stdlib; deps opcionais como `reportlab`/OCR com degradação graciosa), Bash (`install`/`test`/`deploy`), Docker + `nginx:alpine`, Markdown/Obsidian.
 
 ## O que é este projeto
 
-Coleção de **skills do Claude Code** que automatizam a preparação para concursos públicos brasileiros, gerando conteúdo estruturado direto num **vault Obsidian**.
+Coleção de 5 skills que automatizam a preparação para concursos públicos brasileiros gerando conteúdo estruturado no vault (`30_AREAS/CARREIRA/CONCURSOS/`):
+1. **`concurso-prep`** (Etapa 1): edital → cronograma, mapas por matéria, análise de banca, histórico, leis e sinergias (suporta previsto e retificação).
+2. **`concurso-aprofunda`** (Etapa 2): livro de referência → `.md` por assunto (Modelo 2, sem texto integral), flashcards e pacote NotebookLM.
+3. **`concurso-publica`** (Etapa 3): concurso → site estático só leitura em Python (sem Node; vault é a única fonte de verdade).
+4. **`concurso-notebooklm`** (opcional sobre Etapa 2): executa pacotes via `notebooklm-py` (não-oficial; modo manual sempre completo).
+5. **`concurso-afere`** (Etapa 5): prova real + gabarito → mede cobertura por nível `padrao`/`detalhado` (script prepara, agente julga).
 
-O fluxo tem três etapas encadeadas, mais uma camada opcional:
+## Tabela de despacho (leia sob demanda antes de agir)
 
-1. **`concurso-prep`** (Etapa 1) — a partir de um edital (PDF/DOCX/MD), monta a estrutura completa de estudos: cronograma, mapas por matéria, análise da banca, histórico do órgão, materiais (leis baixadas em MD+PDF), sinergias entre concursos. Suporta concurso *previsto* (sem edital ainda) e *reconciliação/retificação* quando o edital sai ou muda.
-2. **`concurso-aprofunda`** (Etapa 2) — consome a saída da Etapa 1 + um livro de referência denso. Localiza cada assunto no livro, gera um `.md` por assunto (resumo próprio + ponteiros de página + citações curtas), flashcards nativos e o pacote para gerar podcast/mapa mental/vídeo/report no NotebookLM.
-3. **`concurso-publica`** (Etapa 3) — transforma a pasta de um concurso em **site estático** que espelha a organização do vault (`{concurso}/{comum|cargo}/`) e publica **todo** o conteúdo abaixo do concurso: edital, cronograma, mapas de matéria, materiais e leis, histórico, sinergia, discursiva, títulos e o aprofundamento, com mídias embutidas, quiz de flashcards e uma página por assunto para o pacote NotebookLM. Cada matéria abre em duas visões — **Plano** (o mapa do edital) e **Estudo** (os assuntos aprofundados). Decisões travadas: gerador próprio em Python (sem Node), por concurso, uso local/rede doméstica, **site só leitura** (progresso lido do vault na geração; o vault é a única fonte de verdade), link NotebookLM apenas se `notebooklm_url:` preenchida (sem iframe do Google).
-4. **`concurso-notebooklm`** (camada opcional sobre a Etapa 2) — **executa** os pacotes que a `concurso-aprofunda` preparou: cria o notebook, sobe as fontes, gera as mídias e salva os arquivos com o nome que a `concurso-publica` detecta. Roda **sob demanda**, por assunto ou por matéria. A biblioteca usada (`notebooklm-py`) **não é oficial** e quebra sem aviso, então a automação é sempre **opcional** e o modo manual segue completo.
-5. **`concurso-afere`** (Etapa 5) — a única que **olha para trás**: com a prova real (caderno + gabarito oficial), mede quantas questões o material aprofundado responde, por nível `padrao`/`detalhado`, e aponta o que corrigir. Afere **uma matéria, várias (`--materia`) ou todas as de um cargo (`--cargo`)**; na **Quadrix**, que divide a prova por área, afere **uma área por vez**, com o vínculo questão → matéria julgado pelo agente. O script prepara o determinístico e **o agente julga** — nota inventada por script não vale nada.
+| Quando a tarefa envolver... | Leia primeiro |
+|---|---|
+| Árvore completa de `skills/`, `scripts/`, `deploy/`, comandos `install.sh`/`test-all.sh`/`deploy.sh`, guia de criação/evolução de skills, domínio e limites | `docs/GUIA-CONTRIBUICAO-E-ESTRUTURA.md` |
+| Arquitetura, decisões e contrato de dados entre etapas | `docs/ARQUITETURA.md`, `docs/CONTRATO-DE-DADOS.md`, `docs/SETUP-VAULT.md` |
+| Índice geral e checklist completo do CI | `README.md`, `CONTRIBUTING.md` |
 
-O repositório é versionado no GitHub e instalado localmente no Claude Code do usuário.
-
-## Estrutura
-
-```
-skills/
-├── concurso-prep/          # Etapa 1 — edital → estrutura de estudos
-│   ├── SKILL.md            # orquestrador (fluxo de 10 etapas)
-│   ├── agents/             # 5 subagents especializados
-│   ├── assets/templates/   # templates .md.tpl
-│   ├── scripts/            # utilitários Python
-│   └── examples/
-├── concurso-aprofunda/     # Etapa 2 — livro → assuntos aprofundados
-│   ├── SKILL.md
-│   ├── assets/templates/
-│   ├── scripts/
-│   └── examples/
-├── concurso-publica/       # Etapa 3 — concurso → site estático
-│   ├── SKILL.md
-│   ├── assets/             # site.css, site.js (sem CDN: o site roda offline)
-│   ├── scripts/            # site_collector.py, site_builder.py, md2html.py
-│   └── examples/           # site-model-exemplo.json (contrato coletor→builder)
-├── concurso-notebooklm/    # camada opcional — executa os pacotes no NotebookLM
-    ├── SKILL.md
-    └── scripts/            # pacote.py (contrato) e plano.py (o que gerar)
-└── concurso-afere/        # Etapa 5 — prova real → nota do material
-    ├── SKILL.md
-    ├── assets/templates/  # afericao-materia.md.tpl
-    └── scripts/           # prova_id, gabarito, casar_materias, build/validar_afericao
-
-scripts/install.sh          # instalador único (instala/atualiza todas as skills)
-scripts/test-all.sh         # roda as suítes de todas as skills + as de shell
-scripts/tests/              # suítes dos scripts de shell (os que mexem no ambiente)
-├── test_install.sh         # instalação/desinstalação, incluindo os subagents
-└── test_deploy.sh          # deploy com ssh/rsync/docker stubados, sem tocar a rede
-deploy/                     # Docker + rsync para servir o site num servidor doméstico
-├── docker-compose.yml      # nginx:alpine, bind mount, ${CONCURSOS_PORTA:-8099}, 0.5 CPU / 128 MB
-├── nginx.conf              # serve na raiz em concursos.casa:8099
-├── deploy.sh               # reconstrói o build do vault e sincroniza via SSH
-└── README.md               # instalação, troca de porta e troubleshooting
-docs/
-├── ARQUITETURA.md          # decisões de projeto e o porquê + diagrama do fluxo
-├── SETUP-VAULT.md          # preparar o vault Obsidian
-├── fluxo-concurso.mmd      # fonte Mermaid do diagrama (o README renderiza o bloco)
-└── fluxo-concurso.png      # export do .mmd, para onde o Mermaid não renderiza;
-                            # regerar junto ao editar o .mmd (comando no cabeçalho dele)
-```
-
-> O índice navegável de toda a documentação está no [`README.md`](README.md#documentação).
-> O contrato de dados entre as etapas — quem escreve cada campo e quem o lê — está em
-> [`docs/CONTRATO-DE-DADOS.md`](docs/CONTRATO-DE-DADOS.md); o ciclo de contribuição, em
-> [`CONTRIBUTING.md`](CONTRIBUTING.md).
-
-## Comandos
-
+## Comandos essenciais
 ```bash
-# Instalar/atualizar TODAS as skills (global, em ~/.claude/)
-bash scripts/install.sh
-
-# Instalar só uma
-bash scripts/install.sh --only concurso-aprofunda
-
-# Instalação local (no .claude/ do diretório atual)
-bash scripts/install.sh --local
-
-# Desinstalar
-bash scripts/install.sh --uninstall
-
-# Rodar os testes de todas as skills
-bash scripts/test-all.sh
-
-# Publicar o site no servidor doméstico (Docker + rsync)
-./deploy/deploy.sh --setup                              # 1ª vez
-./deploy/deploy.sh --concurso-dir <.../SEDES_2026>      # atualizações
-./deploy/deploy.sh --concurso-dir <...> --dry-run       # conferir antes
-./deploy/deploy.sh --concurso-dir <...> --so-este       # nao reconstruir os outros
+bash scripts/install.sh [--only <skill>|--local|--uninstall]   # reiniciar sessão após instalar
+bash scripts/test-all.sh                                       # todas as suítes + shell tests
+./deploy/deploy.sh --concurso-dir <dir> [--dry-run|--so-este|--setup]
 ```
-
-> Após instalar/atualizar, **reinicie a sessão do Claude Code** — ele carrega as skills no início da sessão e pode manter a versão anterior em cache.
 
 ## Convenções invioláveis
 
@@ -186,26 +112,8 @@ mesmo nos dois lugares, então dá para saltar direto.
 
 ## Ao evoluir uma skill
 
-1. **Plano antes de implementar.** O dono do repo revisa planos e listas de gaps antes de qualquer código. Apresente o plano e espere aprovação.
-2. **Testes**: cada skill tem `scripts/tests/test_smoke.py`, que roda standalone (sem pytest); os scripts de shell têm suíte própria em `scripts/tests/test_*.sh`, que o `test-all.sh` também roda. Toda correção de bug ganha um teste que o reproduz — e vale conferir que ele **falha** contra o código antigo, senão é só decoração.
-3. **Versionamento**: SemVer em **três** lugares, que o CI confere batendo um contra o outro — frontmatter do `SKILL.md`, linha `Versão atual:` do `README.md` da skill e topo do `CHANGELOG.md`. Esquecer o README é fácil justamente porque ele não parece metadado; foi assim que a 0.14.0 quebrou o CI.
-4. **Higiene de pacote** antes de fechar uma versão: sem `__pycache__`, sem arquivos órfãos, sem nomes estranhos. (Já houve incidente de pasta criada por expansão de chaves malsucedida — `mkdir -p a/{b,c}` falha em `sh`; use linhas separadas.) Outra da mesma família, e essa apagava: **`printf '%s\n' "${vazio[@]}"` imprime UMA LINHA EM BRANCO**, porque o formato é aplicado uma vez mesmo sem argumento. No `install.sh` isso fazia o `mapfile` devolver um array de comprimento 1 com o elemento `""`, o guarda de `-eq 0` nunca disparava, e o `rm -rf "$CLAUDE_DIR/skills/$s"` virava `rm -rf "$CLAUDE_DIR/skills/"` — o diretório inteiro, com as skills de outros projetos junto. Array vazio em bash se testa com `((${#arr[@]}))` antes de imprimir, e todo laço que compõe path destrutivo defende com `[[ -n "$s" ]] || continue`.
-5. **Degradação graciosa**: dependências são opcionais. Sem `reportlab`, gera-se o `.md` e avisa-se sobre o PDF; sem OCR, PDF-imagem vira pendência. Nunca travar o fluxo inteiro por uma dependência ausente.
-6. **O CI confere mais do que versão.** Além das suítes, ele barra: skill nova ausente do README/CLAUDE/ARQUITETURA; regra num `CONVENCOES.md` que o índice daqui não lista; link ou **âncora** apontando para o que não existe; o bloco ```mermaid do README divergindo do `.mmd`; o nome da pasta de histórico sem o sufixo `-CONCURSO`; a linha `Versão atual` virando changelog; `__pycache__` commitado; `bash -n` nos shells. A tabela completa está em [CONTRIBUTING.md](CONTRIBUTING.md#o-que-o-ci-confere) — quem edita o README e quebra o mermaid não tem como adivinhar por que reprovou.
-
-## Ao criar uma skill nova
-
-Skills novas para o mesmo propósito (ex.: publicação web, geração de simulados) entram em `skills/<nome>/` seguindo o mesmo padrão: `SKILL.md` com frontmatter (`name`, `version`, `description` com triggers), `scripts/` com utilitários e testes, `assets/templates/`, `examples/`. O `scripts/install.sh` descobre skills automaticamente — não precisa editá-lo.
-
-Reaproveite o que já existe antes de duplicar: `textmatch.py` (normalização/similaridade), `slugify.py` (convenção de nomes), o motor de diff em `diff_editais.py`.
-
-## Contexto do domínio
-
-Vocabulário recorrente: **edital** (o documento que rege o concurso), **banca** (organizadora; ex.: Quadrix, Cebraspe), **retificação** (alteração oficial do edital), **cargo**, **conteúdo programático**, **discursiva**, **concurso previsto** (esperado, sem edital publicado).
-
-O vault de destino segue PARA/Johnny-Decimal, com os concursos em `30_AREAS/CARREIRA/CONCURSOS/`.
-
-## Escopo e limites
-
-- O conteúdo gerado é material de estudo — **não substitui a leitura do edital oficial**. Datas e regras devem ser conferidas na fonte.
-- A integração com o NotebookLM tem **dois modos, e o manual é o garantido**: não há API pública de consumidor, e a via da comunidade (`notebooklm-py`) usa endpoints não-oficiais que quebram sem aviso. A `concurso-aprofunda` prepara o pacote e o usuário sobe e clica; a `concurso-notebooklm` executa o mesmo pacote automaticamente, como **camada opcional** — nunca em substituição. Sem a biblioteca, a skill degrada e o pacote continua completo.
+1. **Plano antes de implementar:** apresente o plano e espere aprovação antes de codar.
+2. **Testes & bugfix:** rode `bash scripts/test-all.sh`; toda correção ganha teste que reproduz o bug e **falha** no código antigo.
+3. **Versionamento SemVer (3 lugares checados pelo CI):** frontmatter `SKILL.md`, linha `Versão atual:` do `README.md` da skill e topo do `CHANGELOG.md` — esquecer o `README.md` quebrou o CI na `0.14.0`.
+4. **Higiene & bash defensivo:** sem `__pycache__`, sem expansão de chaves em `sh`; **`printf '%s\n' "${vazio[@]}"` emite 1 linha em branco** e já fez `rm -rf "$CLAUDE_DIR/skills/$s"` apagar `skills/` inteiro. Sempre testar array vazio com `((${#arr[@]}))` e defender todo laço destrutivo com `[[ -n "$s" ]] || continue`.
+5. **Degradação graciosa & CI:** deps opcionais (`reportlab`/OCR) nunca travam o fluxo; manter links/âncoras, índice `Por skill`, `05-HISTORICO-CONCURSO` e bloco Mermaid sincronizados (ver [`CONTRIBUTING.md`](CONTRIBUTING.md#o-que-o-ci-confere) e [`docs/GUIA-CONTRIBUICAO-E-ESTRUTURA.md`](docs/GUIA-CONTRIBUICAO-E-ESTRUTURA.md)).
