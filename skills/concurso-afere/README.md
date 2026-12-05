@@ -15,7 +15,7 @@ diagnóstico feito na rota errada do site. Cada um virou uma guarda testada aqui
 ## Uso
 
 ```bash
-S=~/.claude/skills/concurso-afere/scripts
+S=.claude/skills/concurso-afere/scripts   # da raiz do repositório: a instalação é local
 V=~/vault/30_AREAS/CARREIRA/CONCURSOS/BB_2027_PREVISTO
 P=$V/_COMUM/05-HISTORICO-CONCURSO/provas-anteriores/prova-bb-2023-agente-comercial
 
