@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+	xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+	>
+
+<channel>
+	<title>Estratégia Concursos</title>
+	<atom:link href="https://concursos.estrategia.com/portal/feed/" rel="self" type="application/rss+xml" />
+	<link>https://concursos.estrategia.com/portal/</link>
+	<description>O blog da Estratégia Concursos traz notícias sobre concursos e artigos de professores oferecendo cursos para concursos (pdf + videaulas) no site.</description>
+	<lastBuildDate>Sat, 05 Dec 2026 14:11:31 +0000</lastBuildDate>
+	<language>pt-BR</language>
+	<sy:updatePeriod>
+	hourly	</sy:updatePeriod>
+	<sy:updateFrequency>
+	1	</sy:updateFrequency>
+	
+
+<image>
+	<url>https://dhg1h5j42swfq.cloudfront.net/2026/10/05130858/cropped-favicon-e1791216403397-32x32.webp</url>
+	<title>Estratégia Concursos</title>
+	<link>https://concursos.estrategia.com/portal/</link>
+	<width>32</width>
+	<height>32</height>
+</image>
+
+	<item>
+		<title>Concurso Receita Federal: EDITAL em dezembro!</title>
+		<link>https://concursos.estrategia.com/portal/concurso-receita-federal/</link>
+		
+		<pubDate>Sat, 05 Dec 2026 11:42:00 +0000</pubDate>
+				<category><![CDATA[Fiscal - Federal (RFB e AFT)]]></category>
+		<category><![CDATA[Concurso Analista RFB]]></category>
+		<category><![CDATA[Concurso Auditor RFB]]></category>
+		<category><![CDATA[concurso receita federal]]></category>
+		<category><![CDATA[Concurso RFB]]></category>
+		<guid isPermaLink="false">https://concursos.estrategia.com/portal/?post_type=noticia&#038;p=15810</guid>
+
+					<description><![CDATA[<p>Saiba tudo sobre o novo concurso Receita Federal com 146 vagas disponíveis para Analista Tributário e Auditor-Fiscal.</p>
+<p>O post <a href="https://concursos.estrategia.com/portal/concurso-receita-federal/">Concurso Receita Federal: EDITAL em dezembro!</a> apareceu primeiro em <a href="https://concursos.estrategia.com/portal">Estratégia Concursos</a>.</p>
+]]></description>
+										<content:encoded><![CDATA[(corpo integral removido do fixture; o coletor nunca le este campo)]]></content:encoded>
+					
+		
+		
+			</item>
+	<item>
+		<title>Concurso Receita Federal: contrato com a banca FGV assinado</title>
+		<link>https://concursos.estrategia.com/portal/concurso-receita-federal-2026-contrato-fgv-assinado/</link>
+					<comments>https://concursos.estrategia.com/portal/concurso-receita-federal-2026-contrato-fgv-assinado/#respond</comments>
+		
+		<pubDate>Sat, 05 Dec 2026 11:41:18 +0000</pubDate>
+				<category><![CDATA[Fiscal - Federal (RFB e AFT)]]></category>
+		<category><![CDATA[Últimas notícias]]></category>
+		<guid isPermaLink="false">https://concursos.estrategia.com/portal/?p=1881740</guid>
+
+					<description><![CDATA[<p>Contrato para organizar o novo Concurso Receita Federal 2027 foi formalizado com a banca FGV; documento detalha etapas e prazos previstos para a seleção O Concurso Receita Federal teve o contrato administrativo firmado com a Fundação Getúlio Vargas (FGV) publicado no Portal Nacional de Contratações Públicas (PNCP), oficializando a instituição como a banca organizadora do [&#8230;]</p>
+<p>O post <a href="https://concursos.estrategia.com/portal/concurso-receita-federal-2026-contrato-fgv-assinado/">Concurso Receita Federal: contrato com a banca FGV assinado</a> apareceu primeiro em <a href="https://concursos.estrategia.com/portal">Estratégia Concursos</a>.</p>
+]]></description>
+										<content:encoded><![CDATA[(corpo integral removido do fixture; o coletor nunca le este campo)]]></content:encoded>
+					
+					<wfw:commentRss>https://concursos.estrategia.com/portal/concurso-receita-federal-2026-contrato-fgv-assinado/feed/</wfw:commentRss>
+			<slash:comments>0</slash:comments>
+		
+		
+			</item>
+</channel>
+</rss>
