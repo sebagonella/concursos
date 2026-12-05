@@ -369,6 +369,7 @@ concurso-prep/
 │   └── templates/              # 15 templates .md.tpl
 ├── scripts/
 │   ├── extract_edital.py       # PDF/DOCX/MD → texto
+│   ├── compor_base.py          # concurso inaugural: base composta de editais de referência
 │   ├── fetch_lei.py            # lei/decreto de fonte oficial → MD (só o vigente) + PDF (item 9)
 │   ├── fetch_pdf.py            # download robusto (fonte que já serve PDF nativo)
 │   ├── slugify.py              # nomes de pasta UPPERCASE
@@ -388,7 +389,7 @@ concurso-prep/
 
 ## 📜 Changelog
 
-Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.15.0** — a lei baixada passa a ser a lei vigente: `fetch_lei.py` omite a redação revogada (a LGPD trazia o Art. 55-A seis vezes), deixa de zerar páginas com `<meta>` fora do `<head>`, recusa fonte em PDF e não sobrescreve `.md` anotado.
+Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.16.0** — concurso inaugural: o modo previsto ganha `--base composta`, para o primeiro concurso de um órgão (sem edital anterior). `compor_base.py` classifica matérias e tópicos em certo, provável e especulativo pela frequência nos editais de referência. Na 1.15.0: `fetch_lei.py` passou a gravar só a redação vigente.
 
 ---
 

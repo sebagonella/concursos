@@ -1281,6 +1281,195 @@ def test_fetch_lei_recusa_fonte_em_pdf():
         assert not (tmp / "leis" / "lei-teste.md").exists()
 
 
+
+# --------------------------------------------------------------------------- #
+# compor_base — concurso inaugural: sem edital anterior, a base é composta
+# --------------------------------------------------------------------------- #
+import compor_base as cb  # noqa: E402
+
+
+def _referencia(sigla, ano, materias, banca="Cebraspe", total=120):
+    """Um edital de referência no contrato da Etapa 2 — o que o edital-parser devolve."""
+    return {
+        "orgao": f"Agência {sigla}", "orgao_sigla": sigla, "ano": ano, "banca": banca,
+        "datas_chave": {"prova_data": f"{ano}-04-21"},
+        "cargos_validados": [{"nome_completo": "Especialista", "sigla": "ESPECIALISTA"}],
+        "estrutura_prova": {"objetiva": {"total_questoes": total},
+                            "discursiva": {"presente": True}},
+        "materias": [{"nome": n, "materia_id": mid, "tipo": tipo, "subitem_edital": "14.2",
+                      "topicos": tops, "cargos_ids": ["ESPECIALISTA"]}
+                     for n, mid, tipo, tops in materias],
+    }
+
+
+_PT = ["1 Compreensão e interpretação de textos de gêneros variados.",
+       "2 Domínio da ortografia oficial."]
+_REFS = [
+    _referencia("ANVISA", 2024, [
+        ("Língua Portuguesa", "lingua-portuguesa", "gerais", _PT),
+        ("Transparência e Confidencialidade", "transparencia-confidencialidade", "gerais",
+         ["1 Lei nº 13.709/2018 (Lei Geral de Proteção de Dados Pessoais)."]),
+        ("Gestão de Projetos", "gestao-projetos", "gerais", ["1 Conceitos básicos de projetos."]),
+    ]),
+    _referencia("ANA", 2024, [
+        ("Língua Portuguesa", "lingua-portuguesa", "gerais",
+         ["1 Compreensão e interpretação de textos de gêneros variados.",
+          "2 Reescrita de frases e parágrafos do texto."]),
+        ("Raciocínio Lógico", "raciocinio-logico", "gerais", ["1 Estruturas lógicas."]),
+    ]),
+    _referencia("ANATEL", 2024, [
+        ("Português", "portugues", "gerais", _PT),
+        ("Proteção de Dados", "protecao-dados", "especificos_comuns",
+         ["1 Lei nº 13.709/2018 (Lei Geral de Proteção de Dados Pessoais) e alterações."]),
+    ], total=100),
+]
+
+
+def _compor(tmp, refs=_REFS, *extra, certos=None, equivalencias=None):
+    arquivos = []
+    for i, r in enumerate(refs):
+        f = tmp / f"ref-{i}.json"
+        f.write_text(json.dumps(r, ensure_ascii=False), encoding="utf-8")
+        arquivos.append(str(f))
+    cmd = [sys.executable, str(ROOT / "compor_base.py"), "--referencias", *arquivos,
+           "--orgao", "Agência Nacional de Proteção de Dados", "--sigla", "ANPD",
+           "--ano", "2027", "--banca", "Cebraspe", "--cargo", "Especialista em Regulação",
+           "--cargo-sigla", "ESPECIALISTA", *extra]
+    for nome, dado in (("--certos", certos), ("--equivalencias", equivalencias)):
+        if dado is not None:
+            f = tmp / f"{nome.strip('-')}.json"
+            f.write_text(json.dumps(dado, ensure_ascii=False), encoding="utf-8")
+            cmd += [nome, str(f)]
+    return subprocess.run(cmd, capture_output=True, text=True)
+
+
+def test_fixture_de_referencia_cumpre_o_contrato_da_etapa_2():
+    """Fixture que o gerador não produz é teste que se autoconfirma."""
+    for r in _REFS:
+        assert _validar_parsed(r) == [], _validar_parsed(r)
+
+
+def test_base_composta_classifica_por_frequencia():
+    with tempfile.TemporaryDirectory() as d:
+        r = _compor(Path(d))
+        assert r.returncode == 0, r.stderr
+        b = json.loads(r.stdout)
+        por_id = {m["materia_id"]: m for m in b["materias"]}
+        # 2 de 3 referências >= limiar 0.5 -> provável
+        assert por_id["lingua-portuguesa"]["confianca"] == "provavel"
+        assert por_id["lingua-portuguesa"]["frequencia"] == 2 and por_id["lingua-portuguesa"]["de"] == 3
+        # 1 de 3 -> especulativo, FORA do plano
+        esp = {m["materia_id"] for m in b["materias_especulativas"]}
+        assert {"gestao-projetos", "raciocinio-logico", "portugues"} <= esp, esp
+        assert "gestao-projetos" not in por_id
+        assert b["modo"] == "previsto" and b["base_previsao"] == "composta"
+        assert b["datas_chave"] is None
+
+
+def test_base_composta_topico_so_entra_no_plano_se_repete():
+    """Tópico de um edital só não vira conteúdo previsto — é o que o diff vai
+    comparar com o edital oficial quando ele sair."""
+    with tempfile.TemporaryDirectory() as d:
+        b = json.loads(_compor(Path(d)).stdout)
+        lp = next(m for m in b["materias"] if m["materia_id"] == "lingua-portuguesa")
+        assert lp["topicos"] == ["1 Compreensão e interpretação de textos de gêneros variados."], lp["topicos"]
+        fora = {t["texto"]: t for t in lp["topicos_detalhe"] if t["confianca"] == "especulativo"}
+        assert "2 Domínio da ortografia oficial." in fora
+        assert fora["2 Domínio da ortografia oficial."]["frequencia"] == 1
+
+
+def test_base_composta_nao_funde_materia_por_conta_propria():
+    """'Português' e 'Língua Portuguesa' são a mesma disciplina — mas decidir isso
+    é juízo. O script aponta o par; quem funde é o agente, em --equivalencias."""
+    with tempfile.TemporaryDirectory() as d:
+        b = json.loads(_compor(Path(d)).stdout)
+        pares = {frozenset((p["a"], p["b"])) for p in b["candidatas_a_equivalencia"]}
+        assert frozenset(("lingua-portuguesa", "portugues")) in pares, b["candidatas_a_equivalencia"]
+
+        b = json.loads(_compor(Path(d), equivalencias={
+            "lingua-portuguesa": ["portugues"],
+            "protecao-dados": ["transparencia-confidencialidade"]}).stdout)
+        por_id = {m["materia_id"]: m for m in b["materias"]}
+        assert por_id["lingua-portuguesa"]["frequencia"] == 3
+        assert "2 Domínio da ortografia oficial." in por_id["lingua-portuguesa"]["topicos"]
+        # LGPD citada em 2 de 3, com redações diferentes: um tópico só, provável
+        lgpd = por_id["protecao-dados"]
+        assert lgpd["frequencia"] == 2 and len(lgpd["topicos"]) == 1, lgpd
+
+
+def test_base_composta_certo_vem_de_documento_e_passa_por_cima():
+    with tempfile.TemporaryDirectory() as d:
+        r = _compor(Path(d), certos={
+            "fonte": "Lei nº 15.352/2026 e Termo de Referência (13/11/2026)",
+            "materias": [
+                {"nome": "Proteção de Dados", "materia_id": "protecao-dados",
+                 "topicos": ["Lei nº 13.709/2018 (Lei Geral de Proteção de Dados Pessoais)."]},
+                {"nome": "Regulação", "topicos": ["Lei nº 13.848/2019 (agências reguladoras)."]}]})
+        b = json.loads(r.stdout)
+        por_id = {m["materia_id"]: m for m in b["materias"]}
+        assert por_id["protecao-dados"]["confianca"] == "certo"     # era especulativa (1 de 3)
+        assert por_id["protecao-dados"]["fonte_certa"].startswith("Lei nº 15.352")
+        assert por_id["regulacao"]["confianca"] == "certo" and por_id["regulacao"]["frequencia"] == 0
+        assert b["materias"][0]["confianca"] == "certo"             # certas primeiro
+        assert b["resumo"]["materias_certas"] == 2
+
+
+def test_base_composta_cumpre_o_contrato_da_etapa_2():
+    """A saída tem de passar no validate_parsed: é o que deixa o resto do fluxo
+    rodar sem saber que a base é composta."""
+    with tempfile.TemporaryDirectory() as d:
+        b = json.loads(_compor(Path(d)).stdout)
+        assert _validar_parsed(b) == [], _validar_parsed(b)
+        assert all(m["topicos"] for m in b["materias"])
+
+
+def test_base_composta_estrutura_da_prova_sai_marcada_como_estimativa():
+    with tempfile.TemporaryDirectory() as d:
+        b = json.loads(_compor(Path(d)).stdout)
+        ep = b["estrutura_prova"]
+        assert ep["estimada"] is True and ep["objetiva"]["total_questoes"] == 120
+        assert "2 de 3" in ep["base_da_estimativa"]
+
+
+def test_base_composta_recusa_uma_referencia_so():
+    with tempfile.TemporaryDirectory() as d:
+        r = _compor(Path(d), _REFS[:1])
+        assert r.returncode == 2 and "pelo menos 2" in r.stderr, r.stderr
+
+
+def test_base_composta_avisa_referencia_de_outra_banca():
+    with tempfile.TemporaryDirectory() as d:
+        refs = _REFS[:2] + [_referencia("ANS", 2023, [("Língua Portuguesa", "lingua-portuguesa",
+                                                       "gerais", _PT)], banca="FGV")]
+        b = json.loads(_compor(Path(d), refs).stdout)
+        assert any("outra banca" in w and "FGV" in w for w in b["warnings"]), b["warnings"]
+
+
+def test_base_composta_nao_sobrescreve_base_ajustada():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        out = d / "base.json"
+        assert _compor(d, _REFS, "--out", str(out)).returncode == 0
+        assert _compor(d, _REFS, "--out", str(out)).returncode == 0      # igual: no-op
+        assert not (d / "base.json.bak").exists()
+        ajustada = out.read_text(encoding="utf-8").replace("Agência Nacional", "AGÊNCIA NACIONAL")
+        out.write_text(ajustada, encoding="utf-8")
+        r = _compor(d, _REFS, "--out", str(out))
+        assert r.returncode == 6 and out.read_text(encoding="utf-8") == ajustada
+        assert json.loads(r.stdout)["preservado"] == str(out)
+        assert _compor(d, _REFS, "--out", str(out), "--forcar").returncode == 0
+        assert (d / "base.json.bak").read_text(encoding="utf-8") == ajustada
+
+
+def test_template_do_dossie_tem_os_tres_niveis_e_o_gatilho():
+    tpl = (ROOT.parent / "assets" / "templates" / "dossie-base-composta.md.tpl").read_text(
+        encoding="utf-8")
+    for campo in ("{{TABELA_FATOS_OFICIAIS}}", "{{TABELA_CERTO}}", "{{TABELA_PROVAVEL}}",
+                  "{{TABELA_ESPECULATIVO}}", "{{TABELA_REFERENCIAS}}", "{{O_QUE_NAO_SE_SABE}}",
+                  "--reconciliar"):
+        assert campo in tpl, campo
+
+
 def _run_standalone():
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     falhas = 0
