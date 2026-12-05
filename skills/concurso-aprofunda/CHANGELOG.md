@@ -2,6 +2,52 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.17.0] - 2026-12-05
+
+O formato dos flashcards foi conferido no **código do plugin** Spaced Repetition
+(v1.15.4, com a configuração do vault) — até aqui ele era suposto.
+
+### Corrigido
+- **Todo cartão saía como cartão reverso.** O gerador emitia `??`, que na
+  configuração do plugin é o separador de cartão **+ reverso**; o simples é `?`.
+  Os 177 baralhos do vault (2.836 cartões) viravam 5.672 revisões, metade delas
+  "dada a resposta, qual era a pergunta?". O padrão agora é `?`; `--reverso` pede o
+  `??` de propósito.
+- **Um baralho só para tudo.** Os 177 arquivos levavam a tag `#flashcards`, e o
+  plugin monta o baralho pela primeira tag `flashcards…` do arquivo: SEDES e BB
+  caíam juntos, com 330+ frentes repetidas entre os gêmeos. A tag passa a ser
+  `flashcards/<concurso>/<materia>` (baralho e sub-baralho), **igual no frontmatter e
+  no corpo** — com `flashcards` no frontmatter e a hierárquica no corpo, ganharia a
+  primeira.
+- **Resposta cortada na linha em branco.** O plugin encerra o cartão na primeira
+  linha em branco; 35 parágrafos de resposta em 3 baralhos do SEDES ficavam fora do
+  cartão. O gerador une os parágrafos em linhas seguidas e avisa no JSON.
+- **`::` no meio da resposta virava outro cartão.** O escape só existia no estilo
+  de uma linha; vale agora nos dois.
+- **A regra "acrescentar, nunca regenerar" não tinha como ser cumprida.** Ela se
+  apoiava num fato errado — "o histórico é ancorado no texto da frente". O
+  histórico mora num comentário `<!--SR:…-->` que o plugin grava **dentro do `.md`**.
+  O procedimento de mescla mandava preservar as frentes e rodar o gerador, que sem
+  `--forcar` acrescentava 0 cartões e com ele apagava o histórico.
+- **O segundo `--forcar` apagava o único backup.** `.bak` era sobrescrito; agora é
+  `.bak`, `.2.bak`, `.3.bak`…
+
+### Adicionado
+- `--acrescentar`: anexa ao fim do baralho (e do `.csv`) só os cartões cuja frente
+  ainda não está lá. Não reescreve nada; reporta a contagem em `acrescentados`.
+- `--reverso`, e as chaves `baralho`, `acrescentados` e `backups` no JSON de saída.
+  Sem `--concurso`, o JSON avisa que o baralho ficou misturado.
+- `migrar_baralhos.py`: migração textual e mínima dos baralhos já gravados
+  (`??`→`?`, tag hierárquica; `--unir-orfaos` cola a resposta cortada). Simula por
+  padrão, `--aplicar` grava com backup, idempotente. Simulado no vault: 177
+  baralhos, 2.836 separadores, **0 com histórico de revisão**, 35 blocos órfãos em
+  3 arquivos.
+- 10 testes, com um porte do laço `parse()` do plugin como oráculo.
+
+### Pendente no vault
+- Rodar `migrar_baralhos.py --aplicar` nos dois concursos. Exige a
+  `concurso-publica` ≥ 0.26.0, senão o quiz do site some (ela só lia `??`).
+
 ## [0.16.0] - 2026-08-12
 
 ### Corrigido

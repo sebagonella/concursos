@@ -174,7 +174,7 @@ Saída do `site_collector.py`, entrada do `site_builder.py`. É contrato públic
 nunca escrito à mão.
 
 Chaves de topo: `concurso`, `dir`, `meta`, `escopos[]`, `cargos[]` (alias de
-compatibilidade), `descartados_placeholder[]`, `resumo`.
+compatibilidade), `descartados_placeholder[]`, `baralhos_sem_cartao[]`, `resumo`.
 
 Dentro de cada escopo, as que mais confundem:
 
