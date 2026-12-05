@@ -1094,6 +1094,193 @@ def test_materia_extraida_sem_mapa_para_conferir_vira_pendencia():
         assert mm.topicos_do_mapa(p, "Inexistente") == []
 
 
+
+# --------------------------------------------------------------------------- #
+# fetch_lei — a lei baixada tem de ser a lei VIGENTE
+# --------------------------------------------------------------------------- #
+import fetch_lei as fl  # noqa: E402
+
+# Recortes do HTML real do Planalto (Lei 13.709 e Lei 9.613, dez/2026): o
+# revogado vem ora em <strike>, ora em <span style="…line-through">, a quebra de
+# linha do fonte cai no meio da frase, e a 9.613 abre com <meta> FORA do <head>.
+_LEI_HTML = """<html>
+<meta name="GENERATOR" content="Microsoft FrontPage 6.0">
+<head><title>L9613</title><link rel="stylesheet" href="x.css">
+<style>p { margin: 0 }</style></head>
+<body>
+<p ALIGN="center"><small><font face="Arial"><a name="capitulovi"></a>CAPÍTULO VI</font></small></p>
+<p ALIGN="justify" style="text-indent:1cm"><small><font face="Arial">
+<a name="art10"></a>Art. 10. As pessoas referidas no art. 9º manterão cadastro
+atualizado, nos termos de instruções emanadas das autoridades competentes.</font></small></p>
+<p ALIGN="justify" style="text-indent:1cm"><strike><small><font face="Arial">
+<a name="art10ii"></a>II - manterão registro de toda transação em moeda nacional
+que ultrapassar limite fixado;</font></small></strike></p>
+<p ALIGN="justify"><font face="Arial">II - manterão registro de toda transação em
+moeda nacional ou estrangeira; <a href="x#art2">(Redação dada pela Lei nº 12.683, de 2012)</a></font></p>
+<p align="justify" class="Artigo"><a name="art55a"></a>
+ <span style="color: black; text-decoration:line-through">
+  Art. 55-A. Fica criada, sem aumento de despesa, a Autoridade Nacional de Proteção
+  de Dados - ANPD, órgão da administração pública federal.
+  <a href="../Mpv/mpv869.htm#art1">(Incluído pela Medida Provisória nº 869, de 2018)</a>
+ </span></p>
+<p align="justify" class="Artigo"><span style="color: black">
+  Art. 55-A. Fica criada a Agência Nacional de Proteção de Dados (ANPD), autarquia
+  de natureza especial. <a href="x">(Redação dada pela Lei nº 15.352, de 2026)</a></span></p>
+<p><strike>Art. 13. O procedimento será regulado por decreto.</strike>
+ <a href="x">(Revogado pela Lei nº 13.974, de 2020)</a></p>
+<p>Art. 16. <strike>O Coaf será composto por servidores públicos.</strike></p>
+<p>Art. 16. <a href="x">(Revogado pela Lei nº 13.974, de 2020)</a></p>
+<p><strike>Art. 17. Texto antigo um.</p>
+<p>Parágrafo único. Texto antigo dois.</strike></p>
+<p>Art. 18. Esta Lei entra em vigor na data de sua publicação.</p>
+</body></html>"""
+
+
+def test_fetch_lei_meta_e_link_nao_zeram_a_pagina():
+    """`meta` e `link` são elementos vazios; em _SKIP, o contador nunca voltava a
+    zero e a Lei 9.613 saía com 0 caracteres (e exit 5, 'a página não é a lei')."""
+    txt = fl.html_para_texto(_LEI_HTML)
+    assert "Art. 18. Esta Lei entra em vigor" in txt, txt[:200]
+    assert "L9613" not in txt and "margin" not in txt     # <title> e <style> seguem fora
+
+
+def test_fetch_lei_omite_redacao_riscada():
+    """A LGPD do vault trazia o Art. 55-A seis vezes — cinco revogadas, sem marca."""
+    txt, n = fl.extrair(_LEI_HTML)
+    assert txt.count("Art. 55-A") == 1, txt
+    assert "Agência Nacional de Proteção de Dados" in txt
+    assert "Autoridade Nacional" not in txt and "Medida Provisória nº 869" not in txt
+    assert txt.count("II - manterão registro") == 1 and "ou estrangeira" in txt
+    assert n == 6, n       # inciso II, 55-A, 13, 16, 17 e o parágrafo único
+
+
+def test_fetch_lei_riscado_mal_aninhado_continua_riscado():
+    """<p><strike>…</p><p>…</strike></p>: o navegador risca os dois parágrafos."""
+    txt = fl.html_para_texto(_LEI_HTML)
+    assert "Texto antigo um" not in txt and "Texto antigo dois" not in txt
+    assert "Art. 18." in txt                # e o risco TERMINA onde a tag fecha
+
+
+def test_fetch_lei_revogado_guarda_o_rotulo_e_a_nota():
+    """Riscado + nota '(Revogado pela…)' fora do risco: sem o rótulo a nota fica
+    órfã. E rótulo sem texto ('Art. 16.' sozinho) não é artigo."""
+    linhas = fl.html_para_texto(_LEI_HTML).split("\n")
+    assert "Art. 13. (Revogado pela Lei nº 13.974, de 2020)" in linhas, linhas
+    assert "Art. 16. (Revogado pela Lei nº 13.974, de 2020)" in linhas
+    assert "Art. 16." not in linhas
+
+
+def test_fetch_lei_quebra_do_fonte_nao_parte_o_artigo():
+    """Quebra de linha dentro do texto HTML é espaço; virava parágrafo novo e o
+    artigo era cortado no meio da frase (e deixava de casar com ART_RE)."""
+    linhas = fl.html_para_texto(_LEI_HTML).split("\n")
+    art10 = [l for l in linhas if l.startswith("Art. 10.")]
+    assert art10 and art10[0].endswith("autoridades competentes."), art10
+
+
+def test_fetch_lei_manter_revogado_vira_riscado_de_markdown():
+    txt, n = fl.extrair(_LEI_HTML, manter_revogado=True)
+    assert n == 6
+    assert "~~Art. 13. O procedimento será regulado por decreto.~~ (Revogado" in txt, txt
+    assert txt.count("Art. 55-A") == 2 and "~~Art. 55-A. Fica criada, sem aumento" in txt
+    assert "\x02" not in txt and "\x03" not in txt and "~~~~" not in txt
+
+
+def test_fetch_lei_markdown_declara_quantos_trechos_sairam():
+    """Omitir sem contar seria trocar um silêncio por outro."""
+    txt, n = fl.extrair(_LEI_HTML)
+    md = fl.texto_para_markdown(txt, "Lei X", "https://exemplo/lei", n)
+    assert "trechos_revogados_omitidos: 6" in md
+    assert "6 parágrafo(s) com redação revogada foram omitidos" in md
+    assert "**Art. 55-A**. Fica criada a Agência" in md
+
+
+def _rodar_fetch_lei(html_path, out, *extra):
+    r = subprocess.run(
+        [sys.executable, str(ROOT / "fetch_lei.py"), html_path.as_uri(),
+         "--slug", "lei-teste", "--out-dir", str(out), "--formatos", "md", *extra],
+        capture_output=True, text=True)
+    rel = json.loads(r.stdout) if r.stdout.strip().startswith("{") else None
+    return r.returncode, rel, r.stderr
+
+
+def _html_de_lei_grande(tmp, extra=""):
+    corpo = "".join(f"<p>Art. {i}. Dispositivo vigente número {i} desta lei de teste.</p>"
+                    for i in range(1, 40))
+    f = tmp / "lei.htm"
+    f.write_text(f"<html><head><meta charset='utf-8'></head><body>{corpo}{extra}</body></html>",
+                 encoding="utf-8")
+    return f
+
+
+def test_fetch_lei_nao_sobrescreve_md_anotado():
+    """Rebaixar a lei apagava as anotações feitas no .md, sem backup e com exit 0."""
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        html = _html_de_lei_grande(tmp)
+        out = tmp / "leis"
+        rc, rel, _ = _rodar_fetch_lei(html, out)
+        assert rc == 0 and "md" in rel["gravados"], rel
+        md = out / "lei-teste.md"
+
+        rc, rel, _ = _rodar_fetch_lei(html, out)          # igual à fonte: no-op
+        assert rc == 0 and "md" in rel["inalterados"] and not rel["gravados"], rel
+
+        anotado = md.read_text(encoding="utf-8") + "\n> minha anotação\n"
+        md.write_text(anotado, encoding="utf-8")
+        rc, rel, err = _rodar_fetch_lei(html, out)
+        assert rc == 6, (rc, err)
+        assert "md" in rel["preservados"] and not rel["gravados"], rel
+        assert md.read_text(encoding="utf-8") == anotado
+
+
+def test_fetch_lei_forcar_faz_backup_e_backup_nao_apaga_backup():
+    """O segundo --forcar destruía a única cópia do original."""
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        html = _html_de_lei_grande(tmp)
+        out = tmp / "leis"
+        _rodar_fetch_lei(html, out)
+        md = out / "lei-teste.md"
+        md.write_text(md.read_text(encoding="utf-8") + "\n> anotação 1\n", encoding="utf-8")
+        rc, rel, _ = _rodar_fetch_lei(html, out, "--forcar")
+        assert rc == 0 and rel["backups"]["md"].endswith("lei-teste.md.bak"), rel
+        assert "anotação 1" in (out / "lei-teste.md.bak").read_text(encoding="utf-8")
+        assert "anotação" not in md.read_text(encoding="utf-8")
+
+        md.write_text(md.read_text(encoding="utf-8") + "\n> anotação 2\n", encoding="utf-8")
+        rc, rel, _ = _rodar_fetch_lei(html, out, "--forcar")
+        assert rc == 0 and rel["backups"]["md"].endswith("lei-teste.md.2.bak"), rel
+        assert "anotação 1" in (out / "lei-teste.md.bak").read_text(encoding="utf-8")
+        assert "anotação 2" in (out / "lei-teste.md.2.bak").read_text(encoding="utf-8")
+
+
+def test_fetch_lei_norma_toda_riscada_falha_alto():
+    """Norma revogada inteira (ou <strike> nunca fechado) não vira .md vazio."""
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        f = tmp / "lei.htm"
+        corpo = "".join(f"<p>Art. {i}. Dispositivo revogado número {i} desta lei.</p>"
+                        for i in range(1, 40))
+        f.write_text(f"<html><body><strike>{corpo}</strike></body></html>", encoding="utf-8")
+        rc, rel, err = _rodar_fetch_lei(f, tmp / "leis")
+        assert rc == 5 and "riscados" in err, (rc, err)
+        assert not (tmp / "leis" / "lei-teste.md").exists()
+
+
+
+def test_fetch_lei_recusa_fonte_em_pdf():
+    """As circulares do Bacen são servidas em PDF: os bytes eram decodificados como
+    texto e viravam um .md de 230 mil caracteres de lixo, com exit 0."""
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        f = tmp / "norma.pdf"
+        f.write_bytes(b"%PDF-1.7\n" + b"1 0 obj << /Length 9000 >> stream " + b"x" * 9000)
+        rc, rel, err = _rodar_fetch_lei(f, tmp / "leis")
+        assert rc == 7 and "fetch_pdf.py" in err, (rc, err)
+        assert not (tmp / "leis" / "lei-teste.md").exists()
+
+
 def _run_standalone():
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     falhas = 0

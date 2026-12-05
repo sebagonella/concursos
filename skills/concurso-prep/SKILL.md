@@ -1,6 +1,6 @@
 ---
 name: concurso-prep
-version: 1.14.0
+version: 1.15.0
 description: Use quando o usuário fornecer um edital de concurso público (PDF/DOCX/MD) e pedir para montar a estrutura de estudos completa, OU quando pedir para começar a estudar para um concurso ainda SEM edital/data (concurso previsto/esperado — usa o edital anterior como proxy), OU quando o edital oficial sair/for retificado e for preciso reconciliar/atualizar o que já foi gerado. Triggers comuns - "preparar concurso", "analisar edital", "montar cronograma de concurso", "estudar para concurso da {órgão}", "concurso previsto sem edital", "começar antes do edital", "edital saiu, atualizar", "edital foi retificado", "reconciliar edital". Gera no vault Obsidian estrutura completa - cronograma adaptativo (ou relativo sem datas no modo previsto), mapas por matéria, materiais de referência (leis baixadas em Markdown E PDF), histórico do órgão, provas anteriores e concursos com sinergia. Suporta multi-cargo (pasta única com subpastas por cargo), modo previsto (--modo previsto) e reconciliação/retificação (--reconciliar).
 ---
 
@@ -629,7 +629,7 @@ Em `scripts/`:
   padrão; faz backup antes de tocar em qualquer arquivo
 - `validate_parsed.py` — valida a saída da Etapa 2 contra `assets/schema-edital.json`;
   roda ANTES da Etapa 3 e para o fluxo se o contrato estiver quebrado
-- `fetch_lei.py` — **baixa lei de fonte oficial e gera MD + PDF** (item 9)
+- `fetch_lei.py` — **baixa lei de fonte oficial e gera MD + PDF** (item 9); omite a redação revogada (riscada na fonte) e conta quantos trechos saíram; não sobrescreve `.md` existente diferente sem `--forcar` (que faz `.bak`)
 - `fetch_pdf.py` — download robusto com retry e validação de header `%PDF` (para fontes que já servem PDF nativo)
 - `slugify.py` — converte cargo/órgão em slug UPPERCASE para nome de pasta
 - `diff_editais.py` — **(reconciliação)** compara conteúdo programático + estrutura da
