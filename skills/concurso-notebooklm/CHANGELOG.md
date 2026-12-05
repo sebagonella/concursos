@@ -2,6 +2,111 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.6.0] - 2026-12-05
+
+Seis defeitos de uma auditoria só-leitura, todos em torno da mesma pergunta: o que a
+skill faz depois de uma execução que não terminou. Os números abaixo foram medidos
+reproduzindo cada defeito contra a 0.5.0 — os de retomada, quota, notebook e teto de
+pacotes com a `PortaCLI` real falando com um executável falso; os do teto de idade,
+com as datas passadas ao executor. **Nenhum veio de execução contra o NotebookLM.**
+
+### Corrigido
+- **Retomar depois da quota pedia de novo tudo o que estava em voo.** A saída 4 manda
+  repetir o mesmo comando, mas `planejar()` só olhava o disco — mídia pedida e ainda
+  não coletada não tem arquivo — e `executar()` trocava a tarefa do mesmo tipo no
+  sidecar. Medido com 3 pacotes e a quota estourando no terceiro: a retomada pedia
+  **3** gerações quando só **1** faltava; as 2 em voo saíam em duplicata, da quota do
+  dia seguinte, e os `task_id` anteriores eram trocados, deixando as gerações órfãs no
+  notebook. Agora o plano consulta o sidecar (`executor.em_voo`) e pula com o motivo
+  `já pedida em … e ainda não coletada`; o executor se recusa a trocar `task_id` vivo
+  mesmo que o plano erre; e `--forcar` não muda isso — forçar é regerar o que já
+  existe, e o que está em voo já está sendo gerado. A mensagem da quota passa a mandar
+  **coletar**: "repita o comando", sozinha, era a instrução que disparava o defeito.
+- **Toda falha do `generate` era lida como quota.** `"rate" in msg` casava com a
+  palavra `generate` (gene-*rate*), porque a mensagem do erro é composta por `_rodar`
+  com o nome do comando: das **5** mensagens que ele levanta, **3** o carregam.
+  Medido: **4 de 4** falhas de transporte (rc=1, erro de uso rc=2, saída não-JSON,
+  timeout) saíam como quota — exit 4, "retome amanhã", laço interrompido. A
+  classificação passa a olhar só o `code` e o `message` do envelope de erro da CLI
+  (`RATE_LIMITED` na 0.7.3), com termos inteiros; `ErroDaPorta` ganha `codigo` e
+  `do_servidor` para separar o que a CLI disse do que nós escrevemos. O `RATE_LIMITED`
+  real e a task vazia continuam sendo quota. Falha que não é quota sai **2** e o laço
+  segue: é do item, não da conta.
+- **O teto de "6 h" era a virada do dia.** `pedido_em` guardava só a data e a conta
+  era `dias × 24 > 6`. Pedida às 23:50 e coletada à 00:10, a tarefa tinha **20
+  minutos** e era dada por morta — saía do sidecar e o run seguinte a pedia de novo;
+  pedida à 00:05 e coletada às 23:55, tinha **23h50** e seguia viva. `pedido_em` passa
+  a levar a hora, a idade é medida em horas de relógio, e a ajuda do `nlm_coleta` e a
+  mensagem de desistência citam `IDADE_MAXIMA_H` em vez de repetir o número. Sidecar
+  antigo, só com a data, vale como o **fim** daquele dia: a hora não foi guardada e
+  não se inventa.
+- **Pacote sem tarefa nenhuma ganhava notebook.** Com o podcast já no disco e nenhum
+  notebook, o plano saía vazio e o executor era chamado assim mesmo: **1 notebook
+  criado e 1 fonte subida** para nada, com exit 0. Pacote sem mídia a pedir e sem
+  notebook deixa de ser tocado e sai no JSON, em `sem_nada_a_fazer`, com o motivo.
+  `--midias nada` continua criando o notebook — é o que ele pede —, e pacote que já
+  tem notebook segue tendo as fontes conferidas.
+- **`--limite` contava pacote já concluído.** O corte era nos N primeiros pacotes da
+  lista: com o primeiro concluído, `--limite 1` rodou **3 vezes seguidas com 0
+  disparadas**, sem nunca sair dele. O teto passa a contar pacotes **com trabalho**.
+- **`podcast-x.m4a.bak` contava como mídia feita.** É o terceiro sufixo que o glob
+  `prefixo.*` de `ja_existe` deixa passar (`.parcial` e `.desconhecido` saíram na
+  0.4.0), e o gesto que o produz é o de quem renomeia a mídia justamente para gerar de
+  novo. A lista de exclusão virou lista de **aceite**: feito é o nome declarado, ou o
+  mesmo nome numa extensão que o site lê para o tipo.
+
+### Adicionado
+- **`--nivel padrao|detalhado`**, nos dois comandos: com os dois níveis de cada assunto
+  no vault, rodar a matéria pedia duas mídias por assunto, e a quota é diária. O nível
+  é o prefixo da pasta `{nivel}--{fonte}`; há guarda cruzada com o
+  `aprofundamento_id.py` da `concurso-aprofunda`.
+- **Aviso de versão da `notebooklm-py`.** Os comandos leem `--version` do executável
+  que vão usar e, fora da faixa do `requirements.txt` (ou com a versão ilegível),
+  avisam no stderr **antes** de tocar a rede e no JSON, em `aviso_versao`. Não trava:
+  a automação é camada opcional. A máquina de origem tem duas instalações (0.3.4 no
+  PATH, 0.7.3 na `.venv`), e pegar a errada dava `Auth not found` sem causa aparente.
+  Há teste comparando a faixa do código com a do `requirements.txt`.
+- `assunto` em cada item do JSON dos dois comandos (o nome da pasta, `padrao--pestana`,
+  repete em todos os assuntos) e `situacao` no dry-run.
+- `scripts/tests/cli_falsa.py` — um `notebooklm` de mentira para os testes passarem em
+  `--executavel`. Nenhuma operação da `PortaCLI` tinha teste; os defeitos de quota
+  moravam nela e na fiação dos comandos, onde a `PortaFalsa` não chega. As formas de
+  JSON foram lidas no código-fonte da 0.7.3, não inventadas.
+
+### Mudou
+- `executor.executar()` e `coletar()` recebem `agora` (`datetime`) no lugar de `hoje`
+  (texto com a data). Nenhum chamador do repositório passava o argumento.
+- `nlm_run.py` sem nada a executar sai **0** sem exigir a biblioteca: para dizer que
+  não há nada a fazer não é preciso falar com o NotebookLM.
+- `--limite` negativo é recusado (exit 3).
+
+### Documentação
+- `SKILL.md` ganha a tabela de todas as flags — omitia **5 das 11** (`--assunto`,
+  `--limite`, `--forcar`, `--executavel`, `--ignorar-idade`) —, a seção "Retomar" e as
+  convenções desta leva, cada uma com o número medido. Há teste que falha quando uma
+  flag do `argparse` não está no `SKILL.md`. As convenções seguem no `SKILL.md`:
+  movê-las para um `CONVENCOES.md` próprio exige a entrada no índice "Por skill" do
+  `CLAUDE.md` da raiz (o CI confere o par), e a raiz não foi tocada nesta leva.
+- `docs/CONTRATO-DE-DADOS.md` dizia que a `concurso-notebooklm` lê `fontes_notebook`.
+  Não lê: sobe o que a seção 1 do pacote lista, e quem lê o campo é a
+  `concurso-aprofunda`, ao montar essa lista. Corrigido, junto com a linha que dava a
+  `concurso-publica` como leitora de `notebooklm_fontes_subidas` e com o formato novo
+  do `pedido_em`.
+
+### Testes
+- 23 novos (53 → 76). Contra a 0.5.0, **20 falham**: 14 numa asserção — entre eles
+  `test_retomar_depois_da_quota_nao_pede_de_novo_o_que_esta_em_voo`,
+  `test_falha_de_generate_nao_e_lida_como_quota`, `test_pedido_em_guarda_a_hora`,
+  `test_pacote_sem_tarefa_nao_ganha_notebook`,
+  `test_limite_conta_trabalho_e_nao_pacote_ja_concluido` e
+  `test_bak_nao_conta_como_midia_feita` — e 6 por API que não existia (o relógio
+  injetável do teto de idade, `eh_quota`, `aviso_de_versao`, `FAIXA_VERIFICADA`,
+  `NIVEIS`). Para o teto de idade, cujo teste depende do relógio injetável, o defeito
+  foi reproduzido à parte na API antiga, e é de lá que saem os 20 minutos e as 23h50.
+  Os 3 que passam nos dois lados são guardas do que **não** podia mudar: o
+  `RATE_LIMITED` real segue quota, `--midias nada` segue criando o notebook, e o ciclo
+  run → coleta → run fecha.
+
 ## [0.5.0] - 2026-08-12
 
 ### Corrigido

@@ -826,6 +826,643 @@ def test_relatorio_nunca_carrega_cookie():
             assert proibido not in texto, proibido
 
 
+# --------------------------------------------------------------------------- #
+# 0.6.0 — retomada, quota, teto de idade, pacote ocioso, versão da CLI
+#
+# Os defeitos desta leva moravam na `PortaCLI` e na fiação dos dois comandos, que a
+# `PortaFalsa` não alcança. Por isso boa parte dos testes abaixo roda o comando de
+# verdade contra um executável falso (`cli_falsa.py`) — a porta real, sem rede.
+# --------------------------------------------------------------------------- #
+import re                         # noqa: E402
+import shlex                      # noqa: E402
+from datetime import datetime     # noqa: E402
+
+CLI_FALSA = Path(__file__).resolve().with_name("cli_falsa.py")
+
+
+def _montar_materia(d: Path, aprofundamentos: list) -> Path | None:
+    """Vários pacotes de verdade numa matéria — `[(assunto, "nivel--fonte"), …]`.
+
+    Devolve a pasta `assuntos`, ou None se a skill irmã não existe. Os pacotes saem
+    do `notebooklm_pack.py`, como em `_montar_pacote`: nada escrito à mão.
+    """
+    ger = _gerador()
+    if ger is None:
+        return None
+    raiz = d / "assuntos"
+    for assunto, aprof in aprofundamentos:
+        pasta = raiz / assunto / aprof
+        pasta.mkdir(parents=True, exist_ok=True)
+        (pasta / f"{assunto}--{aprof}--X_2026.md").write_text(
+            f'---\ntitle: "{assunto.title()}"\naprofundamento: "{aprof}"\n'
+            f'nivel: {aprof.split("--")[0]}\nfontes: "Pestana"\nstatus: concluido\n---\n'
+            f"Resumo de {assunto}.\n", encoding="utf-8")
+    subprocess.run([sys.executable, str(ger), "--assuntos-dir", str(raiz),
+                    "--concurso", "X_2026", "--materia", "Português"],
+                   capture_output=True, text=True)
+    return raiz
+
+
+def _cli_falsa(d: Path, roteiro: dict | None = None):
+    """Um `notebooklm` de mentira no disco: `(executavel, pasta_de_estado)`.
+
+    Devolve `(None, None)` onde não dá para executar arquivo do diretório temporário
+    (tmp montado `noexec`) — o teste então se abstém, como faz sem a skill irmã.
+    """
+    estado = d / "cli-falsa"
+    estado.mkdir(exist_ok=True)
+    (estado / "roteiro.json").write_text(json.dumps(roteiro or {}), encoding="utf-8")
+    exe = d / "notebooklm-falso"
+    exe.write_text(
+        "#!/bin/sh\n"
+        f"NLM_FALSA_DIR={shlex.quote(str(estado))} exec {shlex.quote(sys.executable)} "
+        f'{shlex.quote(str(CLI_FALSA))} "$@"\n', encoding="utf-8")
+    exe.chmod(0o755)
+    try:
+        subprocess.run([str(exe), "--version"], capture_output=True, text=True, timeout=30)
+    except OSError:
+        return None, None
+    (estado / "chamadas.jsonl").unlink(missing_ok=True)     # a sondagem não conta
+    return str(exe), estado
+
+
+def _chamadas(estado: Path, *prefixo: str) -> list:
+    """Os argv que o executável falso recebeu e que começam por `prefixo`."""
+    log = estado / "chamadas.jsonl"
+    if not log.is_file():
+        return []
+    todos = [json.loads(linha)["argv"] for linha in log.read_text(encoding="utf-8").splitlines()]
+    return [a for a in todos if tuple(a[:len(prefixo)]) == prefixo]
+
+
+def _cli(script: str, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, str(ROOT / script), *args],
+                          capture_output=True, text=True)
+
+
+def _sidecar(pasta: Path) -> dict:
+    return json.loads((pasta / exe_mod.SIDECAR).read_text(encoding="utf-8"))
+
+
+# -- N1: retomar depois da quota --------------------------------------------- #
+def test_retomar_depois_da_quota_nao_pede_de_novo_o_que_esta_em_voo():
+    """A saída 4 manda repetir o MESMO comando — e repetir gastava a quota em dobro.
+
+    O plano só olhava o disco. Mídia pedida e ainda não coletada não tem arquivo,
+    então voltava a ser tarefa; o executor a pedia de novo e trocava o `task_id` do
+    sidecar pelo novo, deixando a geração anterior órfã no notebook. Medido aqui:
+    3 pacotes, a quota estoura no terceiro — a retomada pedia 3 gerações quando só
+    1 faltava. As 2 que já estavam em voo saíam em duplicata, da quota do dia
+    seguinte.
+    """
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        assuntos = _montar_materia(d, [("crase", "padrao--pestana"),
+                                       ("regencia", "padrao--pestana"),
+                                       ("sintaxe", "padrao--pestana")])
+        exe, estado = _cli_falsa(d, {"generate": ["ok", "ok", "quota"]})
+        if assuntos is None or exe is None:
+            return
+        comando = ("nlm_run.py", "--assuntos-dir", str(assuntos), "--executavel", exe)
+        em_voo = [assuntos / a / "padrao--pestana" for a in ("crase", "regencia")]
+
+        dia1 = _cli(*comando)
+        assert dia1.returncode == 4, (dia1.returncode, dia1.stderr)
+        assert len(_chamadas(estado, "generate")) == 3
+        antes = [_sidecar(p)["tarefas"] for p in em_voo]
+        assert all(len(t) == 1 for t in antes), antes
+
+        dia2 = _cli(*comando)              # o MESMO comando, como a mensagem manda
+        pedidas = len(_chamadas(estado, "generate")) - 3
+        assert pedidas == 1, (
+            f"a retomada pediu {pedidas} geração(ões) e só 1 faltava: "
+            f"{pedidas - 1} já estava(m) em voo e saiu(íram) em duplicata")
+        assert [_sidecar(p)["tarefas"] for p in em_voo] == antes, \
+            "o task_id em voo foi trocado: a geração anterior ficou órfã no notebook"
+        assert dia2.returncode == 0, (dia2.returncode, dia2.stderr)
+        saida = json.loads(dia2.stdout)
+        assert saida["disparadas"] == 1, saida
+        motivos = [m for item in saida["itens"] for _, m in item["pulados"]]
+        assert sum("já pedida" in m for m in motivos) == 2, motivos
+        # e a mensagem da quota tem de mandar coletar: havia 2 mídias em voo, e
+        # "retome amanhã com o mesmo comando" era a instrução inteira
+        assert "nlm_coleta.py" in dia1.stderr, \
+            "parou na quota sem dizer que há o que coletar"
+
+
+def test_executar_de_novo_nao_troca_o_task_id_em_voo():
+    """A mesma regra na última linha de defesa: quem escreve o sidecar.
+
+    O plano pode errar — é o executor que troca o `task_id`, então é ele que tem de
+    se recusar. Tarefa em voo que chega de novo é pulada e relatada, nunca pedida.
+    """
+    with tempfile.TemporaryDirectory() as d:
+        caminho = _montar_pacote(Path(d))
+        if caminho is None:
+            return
+        pac = pac_mod.ler(caminho)
+        porta = porta_mod.PortaFalsa()
+        tarefas, _ = plano_mod.planejar(pac, [("podcast", "deep-dive")])
+        exe_mod.executar(pac, tarefas, porta)
+        primeiro = _sidecar(pac.pasta)["tarefas"]
+
+        rel = exe_mod.executar(pac_mod.ler(caminho), tarefas, porta)
+        pedidos = [k for k, _ in porta.chamadas].count("gerar")
+        assert pedidos == 1, f"`gerar` chamado {pedidos}×: a mídia em voo foi pedida de novo"
+        assert _sidecar(pac.pasta)["tarefas"] == primeiro, "o task_id em voo foi trocado"
+        assert not rel.disparadas, rel.disparadas
+        assert [t for t, _ in rel.pulados] == ["podcast"], rel.pulados
+
+
+def test_dry_run_nao_conta_o_que_esta_em_voo_como_backlog():
+    """O dry-run é o relatório honesto do backlog — e mídia já pedida não é backlog."""
+    with tempfile.TemporaryDirectory() as d:
+        caminho = _montar_pacote(Path(d))
+        if caminho is None:
+            return
+        pac = pac_mod.ler(caminho)
+        tarefas, _ = plano_mod.planejar(pac, [("podcast", "deep-dive")])
+        exe_mod.executar(pac, tarefas, porta_mod.PortaFalsa())
+
+        r = _cli("nlm_run.py", "--aprofundamento", str(caminho.parent), "--dry-run")
+        assert r.returncode == 0, r.stderr
+        saida = json.loads(r.stdout)
+        assert saida["a_disparar"] == 0, f"mídia em voo listada como a disparar: {saida}"
+        pulados = saida["itens"][0]["pulados"]
+        assert pulados and "já pedida" in pulados[0]["motivo"], pulados
+
+
+def test_forcar_nao_duplica_o_que_ja_esta_em_voo():
+    """`--forcar` regera o que JÁ EXISTE. O que está em voo já está sendo gerado:
+    pedir de novo não força nada, só duplica — e é o `--forcar` repetido depois de
+    uma quota que faria isso com a matéria inteira."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        assuntos = _montar_materia(d, [("crase", "padrao--pestana")])
+        exe, estado = _cli_falsa(d)
+        if assuntos is None or exe is None:
+            return
+        comando = ("nlm_run.py", "--assuntos-dir", str(assuntos),
+                   "--executavel", exe, "--forcar")
+        _cli(*comando)
+        _cli(*comando)
+        pedidas = len(_chamadas(estado, "generate"))
+        assert pedidas == 1, f"{pedidas} gerações para uma mídia só"
+
+
+def test_ciclo_inteiro_pela_porta_de_verdade():
+    """Run → coleta → run, com a `PortaCLI` real falando com o executável falso.
+
+    Até aqui nenhuma operação da `PortaCLI` tinha teste — só `achar_executavel` e
+    `disponivel`. É o ciclo que sustenta a retomada: depois de coletada, a mídia
+    está no disco e o run seguinte não pede nada.
+    """
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        assuntos = _montar_materia(d, [("crase", "padrao--pestana")])
+        exe, estado = _cli_falsa(d)
+        if assuntos is None or exe is None:
+            return
+        alvo = ("--assuntos-dir", str(assuntos), "--executavel", exe)
+        pasta = assuntos / "crase" / "padrao--pestana"
+
+        r1 = _cli("nlm_run.py", *alvo)
+        assert r1.returncode == 0, (r1.returncode, r1.stderr)
+        c = _cli("nlm_coleta.py", *alvo)
+        assert c.returncode == 0, (c.returncode, c.stderr, c.stdout)
+        pac = pac_mod.ler(pasta / "_fonte-notebooklm.md")
+        assert (pasta / pac.arquivo_de("podcast")).is_file(), "a mídia não foi salva"
+        assert pac.status == "completo", pac.status
+        assert _sidecar(pasta)["tarefas"] == []
+
+        r2 = _cli("nlm_run.py", *alvo)
+        assert r2.returncode == 0, (r2.returncode, r2.stderr)
+        assert len(_chamadas(estado, "generate")) == 1
+        assert len(_chamadas(estado, "create")) == 1
+
+
+# -- N2: o que é quota, e o que só parece ------------------------------------ #
+def test_falha_de_generate_nao_e_lida_como_quota():
+    """`"rate" in msg` casava com a palavra `generate`.
+
+    `_rodar` compõe a mensagem com o nome do comando — "`generate audio` falhou
+    (rc=1)" — e gene-RATE contém `rate`. Das 5 mensagens que `_rodar` levanta, 3
+    carregam o nome do comando (timeout, saída não-JSON e rc≠0), e para o generate
+    as 3 saíam como quota: exit 4, "retome amanhã", e o laço parava ali. Erro de
+    uso de uma versão de outra faixa (rc=2) entrava na mesma conta.
+    """
+    with tempfile.TemporaryDirectory() as d:
+        falhas = ["rc1", "uso", "lixo", "dorme"]
+        exe, _ = _cli_falsa(Path(d), {"generate": falhas})
+        if exe is None:
+            return
+        porta = porta_mod.PortaCLI(exe, timeout=1)
+        lidas = {f: porta.gerar("nb-1", "podcast", "um prompt", {"variante": "deep-dive"})
+                 for f in falhas}
+        como_quota = [f for f, r in lidas.items() if r.estado == porta_mod.SEM_QUOTA]
+        assert not como_quota, (
+            f"{len(como_quota)} de {len(falhas)} falhas de transporte do generate "
+            f"lidas como quota: {como_quota}")
+        assert all(r.estado == porta_mod.FALHOU for r in lidas.values()), lidas
+
+
+def test_rate_limit_de_verdade_continua_sendo_quota():
+    """O outro lado do conserto: não perder o caso real.
+
+    O envelope é o que a 0.7.3 devolve de fato (`code: RATE_LIMITED`), e a task
+    vazia segue valendo — é como o servidor recusa sem erro explícito, e o sinal
+    sobrevive a mudança de mensagem.
+    """
+    with tempfile.TemporaryDirectory() as d:
+        exe, _ = _cli_falsa(Path(d), {"generate": ["quota", "sem-task", "falha"]})
+        if exe is None:
+            return
+        porta = porta_mod.PortaCLI(exe)
+        pedir = lambda: porta.gerar("nb-1", "podcast", "um prompt", {})   # noqa: E731
+        assert pedir().estado == porta_mod.SEM_QUOTA, "o RATE_LIMITED real deixou de ser quota"
+        assert pedir().estado == porta_mod.SEM_QUOTA, "task vazia deixou de ser quota"
+        assert pedir().estado == porta_mod.FALHOU, "GENERATION_FAILED não é quota"
+
+
+def test_quota_se_reconhece_por_termo_inteiro():
+    """Só o que a CLI disse conta, e por termo inteiro — nunca por pedaço de palavra."""
+    sim = [("RATE_LIMITED", "Audio generation rate limited by Google."),
+           ("RATE_LIMITED", "Error: Rate limited. Retry after 30s."),
+           ("NOTEBOOKLM_ERROR", "Error: Daily quota exceeded"),
+           ("", "429 Too Many Requests"),
+           ("", "You have reached your daily limit")]
+    nao = [("", ""),
+           ("GENERATION_FAILED", "Audio generation failed"),
+           ("AUTH_ERROR", "Authentication error: session expired"),
+           ("NOTEBOOKLM_ERROR", "Error: could not generate audio"),
+           ("VALIDATION_ERROR", "Validation error: separate the sources; unlimited length"),
+           ("NETWORK_ERROR", "Network error: connection reset; moderate load")]
+    for codigo, mensagem in sim:
+        assert porta_mod.eh_quota(codigo, mensagem), (codigo, mensagem)
+    for codigo, mensagem in nao:
+        assert not porta_mod.eh_quota(codigo, mensagem), (codigo, mensagem)
+
+
+def test_falha_de_generate_sai_2_e_o_laco_continua():
+    """A consequência do N2 no comando: falha isolada é 2, e é do ITEM.
+
+    Lida como quota, ela saía 4 com "retome amanhã" e interrompia a matéria no
+    primeiro tropeço — porque quota é da conta, e o laço para nela de propósito.
+    """
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        assuntos = _montar_materia(d, [("crase", "padrao--pestana"),
+                                       ("regencia", "padrao--pestana")])
+        exe, estado = _cli_falsa(d, {"generate": ["rc1", "ok"]})
+        if assuntos is None or exe is None:
+            return
+        r = _cli("nlm_run.py", "--assuntos-dir", str(assuntos), "--executavel", exe)
+        assert r.returncode == 2, (r.returncode, r.stderr)
+        assert "quota" not in r.stderr.lower(), r.stderr
+        assert len(_chamadas(estado, "generate")) == 2, "o laço parou na primeira falha"
+        assert json.loads(r.stdout)["disparadas"] == 1
+
+
+# -- N3: o teto de idade ------------------------------------------------------ #
+class _PortaQueAindaGera(porta_mod.PortaFalsa):
+    """Nada fica pronto: a listagem não traz a tarefa. É o que se vê para tarefa em
+    geração — e também para tarefa morta, daí o teto de idade."""
+
+    def estados(self, nb):
+        self._reg("estados", nb=nb)
+        return {}
+
+
+def test_pedido_em_guarda_a_hora():
+    """Sem a hora no sidecar não há como medir horas: `pedido_em` era só a data, e
+    o "teto de 6 h" multiplicava dias inteiros por 24."""
+    with tempfile.TemporaryDirectory() as d:
+        caminho = _montar_pacote(Path(d))
+        if caminho is None:
+            return
+        pac = pac_mod.ler(caminho)
+        tarefas, _ = plano_mod.planejar(pac, [("podcast", "deep-dive")])
+        exe_mod.executar(pac, tarefas, porta_mod.PortaFalsa())
+        quando = _sidecar(pac.pasta)["tarefas"][0]["pedido_em"]
+        assert len(quando) > 10 and datetime.fromisoformat(quando), \
+            f"`pedido_em` guarda só a data ({quando!r}): não dá para medir horas"
+
+
+def test_teto_de_idade_e_em_horas_de_relogio():
+    """ "Desiste após 6 h" era, na prática, a virada do dia.
+
+    `_dias(pedido, hoje) * 24 > 6` só é verdade com um dia inteiro de diferença.
+    Pedida às 23:50 e coletada à 00:10 — 20 minutos — a tarefa era dada por morta e
+    saía do sidecar (e o run seguinte a pedia de novo). Pedida às 08:00 e coletada
+    às 23:59 — 16 h — seguia viva. O que o código faz tem de ser o que ele diz.
+    """
+    with tempfile.TemporaryDirectory() as d:
+        caminho = _montar_pacote(Path(d))
+        if caminho is None:
+            return
+        pac = pac_mod.ler(caminho)
+        tarefas, _ = plano_mod.planejar(pac, [("podcast", "deep-dive")])
+        porta = _PortaQueAindaGera()
+        teto = exe_mod.IDADE_MAXIMA_H
+        assert teto == 6, "os horários abaixo supõem o teto de 6 h"
+
+        # 20 minutos, do outro lado da meia-noite: viva
+        exe_mod.executar(pac, tarefas, porta, agora=datetime(2026, 8, 12, 23, 50))
+        rel = exe_mod.coletar(pac_mod.ler(caminho), porta, agora=datetime(2026, 8, 13, 0, 10))
+        assert not rel.falhas, f"20 minutos de espera e a coleta desistiu: {rel.falhas}"
+        assert len(_sidecar(pac.pasta)["tarefas"]) == 1, "o task_id foi descartado"
+
+        # 5h59 depois do pedido: ainda dentro do teto
+        rel = exe_mod.coletar(pac_mod.ler(caminho), porta, agora=datetime(2026, 8, 13, 5, 49))
+        assert not rel.falhas, rel.falhas
+
+        # 6h01: passou do teto — mas com --ignorar-idade a tarefa fica
+        rel = exe_mod.coletar(pac_mod.ler(caminho), porta, agora=datetime(2026, 8, 13, 5, 51),
+                              forcar_idade=True)
+        assert not rel.falhas and len(_sidecar(pac.pasta)["tarefas"]) == 1
+
+        # 6h01, sem a flag: desiste, e a mensagem diz o teto que foi aplicado
+        rel = exe_mod.coletar(pac_mod.ler(caminho), porta, agora=datetime(2026, 8, 13, 5, 51))
+        assert rel.falhas, "6h01 pendente e a coleta não desistiu"
+        assert f"{teto} h" in rel.falhas[0][1], rel.falhas
+        assert _sidecar(pac.pasta)["tarefas"] == []
+
+        # e o caso espelhado: tudo no MESMO dia. Pedida às 08:00, às 14:01 já são
+        # 6h01 — antes ela seguia viva até a meia-noite, 16 h depois do pedido
+        exe_mod.executar(pac_mod.ler(caminho), tarefas, porta, agora=datetime(2026, 8, 14, 8, 0))
+        rel = exe_mod.coletar(pac_mod.ler(caminho), porta, agora=datetime(2026, 8, 14, 13, 59))
+        assert not rel.falhas, rel.falhas
+        rel = exe_mod.coletar(pac_mod.ler(caminho), porta, agora=datetime(2026, 8, 14, 14, 1))
+        assert rel.falhas, "6h01 pendente no mesmo dia e a coleta não desistiu"
+
+
+def test_sidecar_so_com_data_nao_mata_tarefa_por_falta_da_hora():
+    """Sidecar gravado até a 0.5.0 traz `pedido_em` só com a data.
+
+    A hora não foi guardada, e inventá-la seria fingir precisão: supor meia-noite
+    daria "24 h" a uma tarefa pedida às 23:50 e coletada dez minutos depois. A data
+    sozinha vale como o FIM daquele dia — o engano possível é esperar demais, nunca
+    matar tarefa viva.
+    """
+    with tempfile.TemporaryDirectory() as d:
+        caminho = _montar_pacote(Path(d))
+        if caminho is None:
+            return
+        pac = pac_mod.ler(caminho)
+        tarefas, _ = plano_mod.planejar(pac, [("podcast", "deep-dive")])
+        porta = _PortaQueAindaGera()
+        exe_mod.executar(pac, tarefas, porta)
+        side = _sidecar(pac.pasta)
+        side["tarefas"][0]["pedido_em"] = "2026-08-12"       # a forma da 0.5.0
+        (pac.pasta / exe_mod.SIDECAR).write_text(json.dumps(side), encoding="utf-8")
+
+        rel = exe_mod.coletar(pac_mod.ler(caminho), porta, agora=datetime(2026, 8, 13, 0, 10))
+        assert not rel.falhas, f"tarefa de ontem à noite dada por morta: {rel.falhas}"
+        rel = exe_mod.coletar(pac_mod.ler(caminho), porta, agora=datetime(2026, 8, 13, 5, 59))
+        assert not rel.falhas, rel.falhas
+        rel = exe_mod.coletar(pac_mod.ler(caminho), porta, agora=datetime(2026, 8, 13, 6, 1))
+        assert rel.falhas, "passou do teto contado do fim do dia e não desistiu"
+
+    # Sem saber quando foi pedida — ausente, ilegível, ou com fuso (editada à mão),
+    # que não se subtrai da hora local — não se desiste, e sobretudo não se quebra.
+    for ruim in ("", "ontem", None, "2026-08-12T10:00:00+00:00"):
+        assert exe_mod.idade_em_horas(ruim, datetime(2026, 8, 20)) == 0.0, repr(ruim)
+
+
+def test_ajuda_da_coleta_anuncia_o_teto_que_o_codigo_usa():
+    """A ajuda dizia "6h" num literal solto, ao lado de um código que media dias.
+    Agora o número sai da constante — mudar um sem o outro deixa de ser possível."""
+    teto = f"{exe_mod.IDADE_MAXIMA_H} h"
+    r = _cli("nlm_coleta.py", "--help")
+    assert r.returncode == 0, r.stderr
+    assert teto in " ".join(r.stdout.split()), r.stdout
+    # o SKILL.md não tem como citar a constante — então o teste cita por ele
+    skill = ROOT.parent / "SKILL.md"
+    if skill.is_file():
+        assert f"**{teto}**" in skill.read_text(encoding="utf-8"), \
+            f"o SKILL.md não anuncia o teto de {teto}"
+
+
+# -- N4: pacote sem tarefa, teto e nível -------------------------------------- #
+def test_pacote_sem_tarefa_nao_ganha_notebook():
+    """Podcast já no disco (feito à mão no Estúdio) e pacote sem notebook: o plano
+    não tinha tarefa nenhuma, e mesmo assim o executor criava um notebook vazio e
+    subia as fontes — 1 notebook órfão por pacote já pronto da matéria."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        assuntos = _montar_materia(d, [("crase", "padrao--pestana")])
+        exe, estado = _cli_falsa(d)
+        if assuntos is None or exe is None:
+            return
+        pasta = assuntos / "crase" / "padrao--pestana"
+        pac = pac_mod.ler(pasta / "_fonte-notebooklm.md")
+        (pasta / pac.arquivo_de("podcast")).write_bytes(b"feito a mao no Estudio")
+
+        r = _cli("nlm_run.py", "--assuntos-dir", str(assuntos), "--executavel", exe)
+        criados = len(_chamadas(estado, "create"))
+        assert criados == 0, f"{criados} notebook criado para pacote sem tarefa nenhuma"
+        assert not _chamadas(estado, "source", "add"), "subiu fonte para notebook que não devia existir"
+        assert r.returncode == 0, (r.returncode, r.stderr)
+        assert pac_mod.ler(pasta / "_fonte-notebooklm.md").notebook_id == ""
+        # pulado não é silêncio: vai no JSON, com o motivo
+        ocioso = json.loads(r.stdout)["sem_nada_a_fazer"]
+        assert [i["assunto"] for i in ocioso] == ["crase"], ocioso
+        assert ocioso[0]["pulados"], ocioso
+
+
+def test_midias_nada_continua_criando_o_notebook():
+    """O contrário do anterior, para o conserto não levar junto o que é pedido de
+    propósito: `--midias nada` É "crie o notebook e suba as fontes, sem mídia"."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        assuntos = _montar_materia(d, [("crase", "padrao--pestana")])
+        exe, estado = _cli_falsa(d)
+        if assuntos is None or exe is None:
+            return
+        r = _cli("nlm_run.py", "--assuntos-dir", str(assuntos), "--executavel", exe,
+                 "--midias", "nada")
+        assert r.returncode == 0, (r.returncode, r.stderr)
+        assert len(_chamadas(estado, "create")) == 1
+        assert len(_chamadas(estado, "source", "add")) == 1
+        assert not _chamadas(estado, "generate")
+
+
+def test_limite_conta_trabalho_e_nao_pacote_ja_concluido():
+    """`--limite N` cortava os N primeiros PACOTES, concluídos ou não.
+
+    No segundo dia os N primeiros são justamente os que já foram feitos: o comando
+    rodava, dizia "0 disparadas" e nunca passava deles. Aqui o primeiro pacote está
+    concluído de verdade (notebook criado, podcast no disco) e `--limite 1` tem de
+    alcançar o segundo.
+    """
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        assuntos = _montar_materia(d, [("crase", "padrao--pestana"),
+                                       ("regencia", "padrao--pestana"),
+                                       ("sintaxe", "padrao--pestana")])
+        exe, estado = _cli_falsa(d)
+        if assuntos is None or exe is None:
+            return
+        alvo = ("--assuntos-dir", str(assuntos), "--executavel", exe)
+        _cli("nlm_run.py", *alvo, "--assunto", "crase")
+        _cli("nlm_coleta.py", *alvo)
+        assert len(_chamadas(estado, "generate")) == 1
+
+        seco = _cli("nlm_run.py", *alvo, "--limite", "1", "--dry-run")
+        plano = json.loads(seco.stdout)
+        assert plano["a_disparar"] == 1, f"o teto foi gasto com pacote concluído: {plano}"
+
+        r = _cli("nlm_run.py", *alvo, "--limite", "1")
+        assert r.returncode == 0, (r.returncode, r.stderr)
+        assert len(_chamadas(estado, "generate")) == 2, \
+            "`--limite 1` não saiu do pacote que já estava concluído"
+        assert _sidecar(assuntos / "regencia" / "padrao--pestana")["tarefas"], "era a vez da regência"
+        assert not (assuntos / "sintaxe" / "padrao--pestana" / exe_mod.SIDECAR).exists(), \
+            "o teto de 1 deixou passar o terceiro"
+
+
+def test_filtro_por_nivel():
+    """Com os dois níveis de cada assunto no vault, rodar a matéria pedia 2 podcasts
+    por assunto — e a quota é diária. `--nivel` escolhe um."""
+    with tempfile.TemporaryDirectory() as d:
+        assuntos = _montar_materia(Path(d), [("crase", "padrao--pestana"),
+                                             ("crase", "detalhado--pestana"),
+                                             ("regencia", "padrao--pestana")])
+        if assuntos is None:
+            return
+        r = _cli("nlm_run.py", "--assuntos-dir", str(assuntos), "--nivel", "detalhado",
+                 "--dry-run")
+        assert r.returncode == 0, r.stderr
+        itens = json.loads(r.stdout)["itens"]
+        assert [(i["assunto"], i["pacote"]) for i in itens] == \
+            [("crase", "detalhado--pestana")], itens
+        r = _cli("nlm_run.py", "--assuntos-dir", str(assuntos), "--nivel", "padrao",
+                 "--dry-run")
+        assert json.loads(r.stdout)["a_disparar"] == 2
+        # a coleta compartilha a seleção de pacotes — o filtro vale para ela também
+        c = _cli("nlm_coleta.py", "--assuntos-dir", str(assuntos), "--nivel", "padrao",
+                 "--dry-run")
+        assert c.returncode == 0, c.stderr
+
+
+def test_niveis_sao_os_da_concurso_aprofunda():
+    """Guarda cruzada: o nível é o prefixo da pasta `{nivel}--{fonte}`, e quem define
+    os níveis é o `aprofundamento_id.py` da skill irmã. Nível novo lá avisa aqui."""
+    aqui = Path(__file__).resolve()
+    rel = Path("concurso-aprofunda") / "scripts" / "aprofundamento_id.py"
+    fonte = next((c for c in (aqui.parents[3] / rel, aqui.parents[4] / "skills" / rel)
+                  if c.exists()), None)
+    if fonte is None:
+        return
+    m = re.search(r"^NIVEIS\s*=\s*\(([^)]*)\)", fonte.read_text(encoding="utf-8"), re.M)
+    assert m, "não achei NIVEIS no aprofundamento_id.py"
+    assert tuple(re.findall(r'"([a-z]+)"', m.group(1))) == plano_mod.NIVEIS
+
+
+# -- N5: `.bak` e a versão da CLI --------------------------------------------- #
+def test_bak_nao_conta_como_midia_feita():
+    """Renomear o podcast para `.m4a.bak` é o gesto natural de quem quer gerar de
+    novo — e o glob `prefixo.*` casava o backup: "já existe", nunca regerado.
+
+    É o terceiro sufixo que esse glob deixa passar (`.parcial` e `.desconhecido`
+    saíram na 0.4.0). A lista de exclusão virou lista de ACEITE: feito é o nome
+    exato com extensão que o site lê, a mesma regra que ele usa para publicar.
+    """
+    with tempfile.TemporaryDirectory() as d:
+        pasta = Path(d)
+        pac = pac_mod.Pacote(caminho=pasta / "_fonte-notebooklm.md",
+                             campos={"arquivo_podcast": "podcast-crase.m4a",
+                                     "arquivo_report": "report-crase.md"})
+
+        (pasta / "podcast-crase.m4a.bak").write_bytes(b"a versao anterior")
+        assert plano_mod.ja_existe(pac, "podcast") is False, "o .bak contou como feito"
+        # as outras formas de backup que o repositório usa, e resto de download
+        for nome in ("report-crase.bak.md", "report-crase.md.bak", "report-crase.md.crdownload"):
+            (pasta / nome).write_bytes(b"x")
+        assert plano_mod.ja_existe(pac, "report") is False, "backup do report contou como feito"
+
+        # o que o site lê continua contando — inclusive em outra extensão aceita
+        (pasta / "podcast-crase.MP3").write_bytes(b"ID3")
+        assert plano_mod.ja_existe(pac, "podcast") is True
+        (pasta / "report-crase.pdf").write_bytes(b"%PDF")
+        assert plano_mod.ja_existe(pac, "report") is True
+
+
+def test_versao_fora_da_faixa_avisa_sem_travar():
+    """Nesta máquina há duas instalações: 0.3.4 no PATH e 0.7.3 na `.venv`.
+
+    Fora de um projeto com `.venv`, o comando pega a do PATH — a faixa que guarda a
+    credencial em outro caminho e aceita outras flags — e nada dizia isso: o sintoma
+    era um `Auth not found` sem causa aparente. O aviso sai ANTES de tocar a rede e
+    vai também no JSON; não trava, porque a faixa pode estar só desatualizada.
+    """
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        assuntos = _montar_materia(d, [("crase", "padrao--pestana"),
+                                       ("regencia", "padrao--pestana")])
+        exe, estado = _cli_falsa(d, {"versao": "0.3.4"})
+        if assuntos is None or exe is None:
+            return
+        alvo = ("--assuntos-dir", str(assuntos), "--executavel", exe)
+
+        r = _cli("nlm_run.py", *alvo, "--assunto", "crase")
+        assert "0.3.4" in r.stderr and "0.7.3" in r.stderr, \
+            f"versão fora da faixa e nenhum aviso: {r.stderr!r}"
+        saida = json.loads(r.stdout)
+        assert "0.3.4" in saida.get("aviso_versao", ""), saida
+        assert r.returncode == 0 and saida["disparadas"] == 1, "o aviso travou a execução"
+        c = _cli("nlm_coleta.py", *alvo)
+        assert "0.3.4" in c.stderr, f"a coleta não avisou: {c.stderr!r}"
+
+        # dentro da faixa: silêncio
+        (estado / "roteiro.json").write_text(json.dumps({"versao": "0.7.3"}), encoding="utf-8")
+        r = _cli("nlm_run.py", *alvo, "--assunto", "regencia")
+        assert "AVISO" not in r.stderr, r.stderr
+        assert "aviso_versao" not in json.loads(r.stdout)
+
+
+def test_aviso_de_versao_cobre_abaixo_acima_e_ilegivel():
+    assert porta_mod.aviso_de_versao("0.7.3") == ""
+    assert porta_mod.aviso_de_versao("0.7.12") == ""
+    for fora in ("0.3.4", "0.7.2", "0.8.0", "1.0.0"):
+        assert fora in porta_mod.aviso_de_versao(fora), fora
+    # versão ilegível não é versão boa: avisa, sem inventar número
+    assert porta_mod.aviso_de_versao(""), "versão ilegível passou em silêncio"
+
+
+def test_faixa_verificada_e_a_do_requirements():
+    """Guarda cruzada: a faixa mora em dois lugares (o `pip` lê um, o aviso lê o
+    outro). Subir a faixa no `requirements.txt` sem subir aqui faria o aviso
+    disparar para a versão recém-instalada."""
+    req = ROOT.parent / "requirements.txt"
+    if not req.is_file():
+        return
+    m = re.search(r"^notebooklm-py>=([\d.]+),<([\d.]+)", req.read_text(encoding="utf-8"), re.M)
+    assert m, "não achei o pin da notebooklm-py no requirements.txt"
+    tupla = lambda v: tuple(int(x) for x in v.split("."))      # noqa: E731
+    minima, teto = porta_mod.FAIXA_VERIFICADA
+    assert tupla(m.group(1)) == minima, (m.group(1), minima)
+    assert tupla(m.group(2)) == teto, (m.group(2), teto)
+
+
+# -- D1: a documentação que o agente lê --------------------------------------- #
+def test_skill_md_documenta_toda_flag_dos_comandos():
+    """O `SKILL.md` é o que o agente lê para montar o comando. Ele omitia `--limite`,
+    `--forcar`, `--assunto`, `--executavel` e `--ignorar-idade` — 5 das 11 flags —,
+    e flag que não está lá não existe para quem executa a skill."""
+    skill = ROOT.parent / "SKILL.md"
+    if not skill.is_file():
+        return
+    txt = skill.read_text(encoding="utf-8")
+    faltando = []
+    for script in ("nlm_run.py", "nlm_coleta.py"):
+        fonte = (ROOT / script).read_text(encoding="utf-8")
+        for flag in re.findall(r'add_argument\("(--[a-z-]+)"', fonte):
+            if not re.search(re.escape(flag) + r"(?![a-z-])", txt):
+                faltando.append(f"{script} {flag}")
+    assert not faltando, f"flags fora do SKILL.md: {faltando}"
+
+
 def _run_standalone():
     fns = [v for k, v in sorted(globals().items())
            if k.startswith("test_") and callable(v)]
