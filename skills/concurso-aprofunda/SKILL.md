@@ -1,6 +1,6 @@
 ---
 name: concurso-aprofunda
-version: 0.16.0
+version: 0.17.0
 description: Use quando o usuário já tem uma preparação de concurso montada no vault (pela skill concurso-prep) e quer APROFUNDAR uma matéria a partir de um material denso — tipicamente um livro de referência (PDF/EPUB) que está no vault. A skill localiza no livro cada assunto já mapeado daquela matéria (via sumário ou busca por densidade de termos), gera um arquivo .md por assunto no vault com resumo completo próprio + ponteiros de página + trechos-âncora curtos citados (Modelo 2, sem copiar a obra), e produz flashcards nativos (Obsidian + Anki). Prepara também o insumo para a Etapa NotebookLM (podcast, mapa mental), tratada separadamente. Suporta DOIS NÍVEIS de profundidade (padrao = resumo de revisão; detalhado = tratamento exaustivo com exemplos resolvidos e questões comentadas) e VÁRIOS APROFUNDAMENTOS por assunto (fontes diferentes convivem lado a lado). Triggers - "aprofundar português com o livro X", "pegar os assuntos do livro", "mapear o livro de referência", "gerar flashcards do assunto", "extrair assuntos do material para o vault", "aprofundar mais/mais detalhado esse assunto", "aprofundar com outro livro/outra fonte", "versão detalhada do assunto".
 ---
 
@@ -401,12 +401,13 @@ publica como página com prompts copiáveis. A geração da mídia acontece fora
    > entram só localização e trechos curtos citados. Mais profundidade é mais
    > análise própria, NUNCA mais transcrição.
 
-   FLASHCARDS: ACRESCENTAR, NUNCA REGENERAR. O plugin Spaced Repetition ancora o
-   histórico de revisão no TEXTO DA FRENTE do cartão. Leia o `cards.json` que veio
-   junto na pasta, PRESERVE os fronts existentes literalmente e acrescente os novos;
-   só então rode o `flashcards_gen.py` (etapa 6) com o `--aprofundamento` NOVO.
-   Reescrever a frente de um card zera o histórico do usuário — é perda de trabalho
-   mesmo sem apagar arquivo nenhum.
+   FLASHCARDS: ACRESCENTAR, NUNCA REGENERAR. O plugin Spaced Repetition grava o
+   histórico de revisão DENTRO do `.md` do baralho (comentário `<!--SR:…-->` abaixo
+   de cada cartão): regerar o arquivo apaga o histórico. Produza o `cards.json` só
+   com os cartões NOVOS (os que a fonte nova trouxe) e rode a etapa 6 com
+   `--acrescentar` e o `--aprofundamento` NOVO — o script anexa ao fim os cartões
+   cuja frente ainda não está no baralho e não muda um byte do resto. `--forcar`
+   regenera (com backup) e perde o histórico: só com pedido explícito do usuário.
 
    Ao fim, `status: revisar` até o usuário conferir (o script já rebaixa).
 
@@ -416,7 +417,13 @@ publica como página com prompts copiáveis. A geração da mídia acontece fora
    - IMPORTANTE: a --out-dir é a pasta do APROFUNDAMENTO
      (assuntos/{assunto}/{nivel}--{fonte}/), não a do assunto.
    - Passe --aprofundamento <id> (ou --nome-base) E --concurso: sem eles os
-     arquivos saem com o nome legado e o wikilink do .md não resolve.
+     arquivos saem com o nome legado, o wikilink do .md não resolve e o baralho
+     fica fora de `#flashcards/<concurso>/<materia>` (misturado a outros concursos).
+   - Cartão simples (`?`) é o padrão. `--reverso` (`??`) dobra o baralho: só para
+     pares e vocabulário. Não ponha linha em branco dentro de front/back — o script
+     une os parágrafos e avisa.
+   - Baralho já existe? O script NÃO regenera: reporta em `ja_existiam`. Para somar
+     cartões, `--acrescentar`.
      Cada aprofundamento tem seus próprios flashcards, derivados da sua fonte.
    - No nível `detalhado`, gere mais cartões (cobrindo casos especiais e exceções)
    - Saída: flashcards-{slug}.md (Obsidian) + .csv (Anki)
@@ -514,6 +521,7 @@ Em `scripts/`:
 - `build_subject_md.py` — **(Subsistema B)** gera o arcabouço .md por assunto
 - `validar_assuntos.py` — confere que cada `.md` de assunto tem as seções obrigatórias do template (`--corrigir` acrescenta o que falta, com backup). Existe porque 25 assuntos foram escritos fora do template e perderam a seção das tarefas, sem erro nenhum
 - `flashcards_gen.py` — geração nativa de flashcards (Obsidian + Anki). Passe `--aprofundamento`/`--nome-base` para o nome do arquivo casar com o wikilink do `.md`
+- `migrar_baralhos.py` — leva baralhos gravados até a 0.16 para o formato atual (`??`→`?`, tag `flashcards/<concurso>/<materia>`; `--unir-orfaos` cola a resposta cortada por linha em branco). Simula por padrão; `--aplicar` grava com backup
 - `ampliar_aprofundamento.py` — **acrescenta fonte(s) a um aprofundamento existente** (modos `ampliar`/`derivar`), renomeando pasta, arquivos, mídia e wikilinks e preservando o notebook já criado (dry-run por padrão)
 - `renomear_aprof.py` — máquina de renomeação compartilhada pelo migrador e pelo ampliador: quais arquivos viajam e como o wikilink é reescrito. **Não reimplemente**: há teste que trava a identidade das funções
 - `migrar_aprofundamentos.py` — move material antigo para o padrão de pastas atual e reescreve os wikilinks (dry-run por padrão)

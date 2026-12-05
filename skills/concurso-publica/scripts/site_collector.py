@@ -279,18 +279,72 @@ def contar_progresso(corpo: str) -> dict:
     return {"total": feitos + abertos, "feitos": feitos}
 
 
-def contar_cards(fc_md: Path) -> int:
-    """Conta cartões no formato multiline (linhas '??' isoladas) ou singleline (::)."""
+_TAG_SOLTA_RE = re.compile(r"#[\w/\-]+")
+_BARALHOS_SEM_CARTAO: list[str] = []
+
+
+def cartoes_do_baralho(txt: str) -> list[dict]:
+    """Cartões de um `flashcards-*.md`, lidos como o plugin Spaced Repetition lê.
+
+    O plugin trabalha por BLOCOS separados por linha em branco. Num bloco com `?`
+    (cartão simples) ou `??` (cartão + reverso) sozinho numa linha, a frente é o
+    que vem antes e o verso o que vem depois — as duas podem ter várias linhas.
+    Fora desses blocos, `P::R` (ou `P:::R`) é um cartão de uma linha.
+
+    Até a 0.25 o site só entendia `??`: baralho com `?` dava 0 cartões e o quiz
+    sumia sem aviso; frente de duas linhas perdia a primeira; `::` dentro de uma
+    resposta multi-linha virava um cartão falso; `P:::R` saía com verso ":R".
+    O quiz mostra só a ida (frente -> verso), nos dois separadores.
+    """
+    txt = re.sub(r"^---\s*\n.*?\n---\s*\n", "", txt, count=1, flags=re.DOTALL)
+    txt = re.sub(r"<!--.*?-->", "", txt, flags=re.DOTALL)
+    cards = []
+    for bloco in re.split(r"\n[ \t]*\n", txt):
+        linhas = [l.strip() for l in bloco.split("\n") if l.strip()]
+        sep = next((i for i, l in enumerate(linhas) if l in ("?", "??")), None)
+        if sep is not None:
+            frente = [l for l in linhas[:sep] if not _TAG_SOLTA_RE.fullmatch(l)]
+            verso = linhas[sep + 1:]
+            if frente and verso and not frente[0].startswith((">", "#")):
+                cards.append({"f": " ".join(frente), "v": " ".join(verso)})
+            continue
+        for l in linhas:
+            if l.startswith((">", "#", "-")):
+                continue
+            for s3 in (":::", "::"):
+                if s3 in l:
+                    f, _, v = l.partition(s3)
+                    if f.strip() and v.strip():
+                        cards.append({"f": f.strip(), "v": v.strip()})
+                    break
+    return cards
+
+
+def ler_baralho(fc_md: Path) -> list[dict]:
     try:
-        txt = fc_md.read_text(encoding="utf-8")
-    except Exception:
-        return 0
-    multi = len(re.findall(r"^\?\?\s*$", txt, re.MULTILINE))
-    if multi:
-        return multi
-    # singleline: linhas com '::' fora do frontmatter
-    corpo = re.sub(r"^---.*?---\s*\n", "", txt, flags=re.DOTALL)
-    return len([l for l in corpo.split("\n") if "::" in l and not l.startswith(">")])
+        return cartoes_do_baralho(fc_md.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        return []
+
+
+def contar_cards(fc_md: Path) -> int:
+    """Conta os cartões com o MESMO leitor que monta o quiz — contador e quiz já
+    divergiram (o contador só olhava `??`)."""
+    n = len(ler_baralho(fc_md))
+    if n == 0 and fc_md.exists():
+        # Baralho que existe e não rende cartão é formato que o site não entende
+        # (ou arquivo vazio). Some do site sem sintoma se ninguém avisar.
+        _BARALHOS_SEM_CARTAO.append(str(fc_md))
+    return n
+
+
+def avisar_baralhos_sem_cartao() -> list[str]:
+    if _BARALHOS_SEM_CARTAO:
+        sys.stderr.write(
+            f"AVISO: {len(_BARALHOS_SEM_CARTAO)} baralho(s) sem nenhum cartão legível "
+            f"— o quiz NÃO aparece para eles: "
+            + ", ".join(Path(b).name for b in _BARALHOS_SEM_CARTAO) + "\n")
+    return list(_BARALHOS_SEM_CARTAO)
 
 
 # Catálogo de mídias geráveis (Estúdio do NotebookLM + nativas da skill).
@@ -1663,6 +1717,7 @@ def avisar_rotulos_extras(escopos: list[dict]) -> list[str]:
 
 def coletar_concurso(base: Path) -> dict:
     _DESCARTADOS_PLACEHOLDER.clear()    # a coleta é chamável mais de uma vez no processo
+    _BARALHOS_SEM_CARTAO.clear()
     meta = {}
     meta_path = base / ".meta.json"
     if meta_path.exists():
@@ -1708,6 +1763,7 @@ def coletar_concurso(base: Path) -> dict:
     calcular_cobertura(escopos)
     avisar_rotulos_extras(escopos)
     descartados = avisar_placeholders()
+    baralhos_sem_cartao = avisar_baralhos_sem_cartao()
 
     return {
         "concurso": base.name,
@@ -1724,6 +1780,7 @@ def coletar_concurso(base: Path) -> dict:
         # no modelo, não só no stderr: quem consome a coleta é o builder, e
         # arquivo que sumiu da publicação precisa ser contável
         "descartados_placeholder": descartados,
+        "baralhos_sem_cartao": baralhos_sem_cartao,
         # alias de compatibilidade: `--modelo site-model.json` é contrato público e
         # documentado no SKILL.md. Sai numa versão futura, com aviso.
         "cargos": escopos,
