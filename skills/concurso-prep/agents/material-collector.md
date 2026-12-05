@@ -146,11 +146,18 @@ em **HTML**, não em PDF — por isso a conversão HTML→MD e HTML→PDF.
        --formatos md,pdf \
        --whitelist "<fontes_leis do config>"
    ```
-4. O script baixa o HTML, extrai o texto, gera:
+4. O script baixa o HTML, extrai o texto **vigente** e gera:
    - `{slug}.md` — com frontmatter Obsidian, capítulos/artigos realçados, link para a fonte
+     e `trechos_revogados_omitidos: N` (a redação riscada no Planalto **não** entra;
+     `--manter-revogado` a guarda como `~~riscado~~`)
    - `{slug}.pdf` — via weasyprint (se disponível) ou reportlab (fallback)
-5. Exit codes: `0` ambos ok · `2` md ok mas pdf falhou (registrar em falhas) ·
-   `1` erro de rede · `4` domínio fora da whitelist.
+   O stdout é **uma linha JSON** (`gravados`, `inalterados`, `preservados`, `backups`,
+   `trechos_revogados`) — leia dali, não do stderr.
+5. Exit codes: `0` ok · `2` md ok mas pdf falhou (registrar em falhas) · `1` erro de rede ·
+   `4` domínio fora da whitelist · `5` a página não trouxe a lei (nada gravado) ·
+   `6` **já existe um `.md` diferente** e ele foi preservado — pode ser anotação do
+   usuário ou a lei mudou: **não use `--forcar` por conta própria**, registre em
+   pendências e reporte · `7` a fonte é PDF/binário (use `fetch_pdf.py`).
 6. Falhas vão para `.logs/{ORGAO}_{ANO}/downloads-falhos.md` (item 15).
 
 > Observação: `fetch_pdf.py` (download direto de PDF) continua disponível para o

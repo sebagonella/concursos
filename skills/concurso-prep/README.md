@@ -369,7 +369,7 @@ concurso-prep/
 │   └── templates/              # 15 templates .md.tpl
 ├── scripts/
 │   ├── extract_edital.py       # PDF/DOCX/MD → texto
-│   ├── fetch_lei.py            # lei/decreto de fonte oficial → MD + PDF (item 9)
+│   ├── fetch_lei.py            # lei/decreto de fonte oficial → MD (só o vigente) + PDF (item 9)
 │   ├── fetch_pdf.py            # download robusto (fonte que já serve PDF nativo)
 │   ├── slugify.py              # nomes de pasta UPPERCASE
 │   ├── materia_id.py           # FONTE DE VERDADE da identidade de matéria
@@ -388,7 +388,7 @@ concurso-prep/
 
 ## 📜 Changelog
 
-Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.14.0** — três silêncios viraram aviso nomeado: erro de encoding fazia três checks aprovarem em branco (e ainda derrubava o validador por dois caminhos), e `migrar_meta` marcava matéria como comum a todos os cargos por omissão. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
+Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.15.0** — a lei baixada passa a ser a lei vigente: `fetch_lei.py` omite a redação revogada (a LGPD trazia o Art. 55-A seis vezes), deixa de zerar páginas com `<meta>` fora do `<head>`, recusa fonte em PDF e não sobrescreve `.md` anotado.
 
 ---
 
