@@ -5,6 +5,51 @@ Todas as mudanças notáveis da skill `concurso-prep` são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.16.0] - 2026-12-05
+
+### Adicionado
+- **Concurso inaugural: `--modo previsto --base composta`.** O modo previsto exigia
+  o edital anterior do mesmo concurso como proxy — e o primeiro concurso de um órgão
+  não tem um (caso real: a ANPD, com banca contratada e 50 vagas autorizadas, só tinha
+  no histórico um processo seletivo simplificado). A base passa a poder ser
+  **composta**: documentos oficiais do próprio concurso e a lei da carreira dão o que
+  é **certo**; editais de referência (mesma banca, órgãos análogos) dão o que é
+  **provável**, por frequência; o resto é **especulativo** e fica fora do plano de
+  estudo.
+- **`compor_base.py`**: a parte que é conta. Agrupa matérias e tópicos entre as
+  referências (com a mesma medida de "mesmo tema" do `diff_editais.py`), conta em
+  quantas referências distintas cada um aparece e classifica. Não funde disciplina de
+  nome parecido por conta própria — lista os pares em `candidatas_a_equivalencia` e
+  espera o `--equivalencias` do agente. A saída **cumpre o contrato da Etapa 2**
+  (passa no `validate_parsed.py`), então o resto do fluxo roda sem saber que a base é
+  composta; `materias[].topicos` leva só certo + provável, que é o que o diff
+  comparará com o edital oficial. Estrutura da prova sai marcada `estimada: true`.
+  Exige ≥ 2 referências, avisa referência de outra banca, e `--out` não sobrescreve
+  base ajustada à mão sem `--forcar` (que faz `.bak`).
+- Três regras saíram do **primeiro ensaio com editais reais** (ANVISA e ANA 2024,
+  ANAC e ANTT 2023, para a ANPD), que a versão só-fixture não pegava:
+  - **Uma referência só nunca é "provável".** Com 2 editais e limiar 0,5, a fração
+    sozinha pôs 65 matérias no plano, entre elas Farmacologia e Hidrologia.
+  - **Matéria que só aparece como específica de um cargo não é provável**: fica
+    fora do plano com `depende_de_especialidade: true`. Microeconomia está em 3 dos
+    4 editais — sempre no cargo de Economia.
+  - **Candidata a equivalência só entre editais diferentes, por palavra inteira**
+    (nome ou conteúdo). A comparação letra a letra propunha "Hidrologia ~
+    Toxicologia" e "Língua Portuguesa ~ Língua Inglesa" (29 pares com 2 editais;
+    17 com 4, depois da correção).
+  - O mesmo nome de banca escrito de dois jeitos (`Cebraspe` × `Cebraspe (Centro
+    Brasileiro de…)`) deixou de ser avisado como "outra banca".
+  - **Matéria certa fica com o nome e a redação do documento oficial.** Fundida por
+    equivalência com a disciplina da ANVISA onde a LGPD é cobrada, "Proteção de dados
+    pessoais" saía chamada "Transparência e Confidencialidade". E a equivalência
+    passou a usar o nome de quem dá o id ao grupo, não o mais frequente.
+- Template `dossie-base-composta.md.tpl` (o que se sabe, com fonte e data; os três
+  níveis; o que **não** se sabe; o gatilho da reconciliação).
+- 17 testes (`test_base_composta_*`, o fixture conferido contra o schema).
+
+### Sem mudança
+- Reconciliação: quando o edital sair, é o `--reconciliar` de sempre (CASO A).
+
 ## [1.15.0] - 2026-12-05
 
 ### Corrigido
