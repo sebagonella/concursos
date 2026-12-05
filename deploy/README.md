@@ -39,12 +39,25 @@ CFG
 ./deploy/deploy.sh --setup
 ```
 
-O `--setup` cria `/opt/concursos/`, copia `docker-compose.yml` e `nginx.conf`, e sobe o container.
+O `--setup` cria `/opt/concursos/`, copia `docker-compose.yml` e `nginx.conf`, e sobe o container. Enquanto não houver conteúdo, deixa em `site/` uma página de espera ("Site ainda não publicado").
 
 > As variáveis antigas `BEELINK_HOST/USER/DIR` continuam aceitas como fallback,
 > para não quebrar um `deploy.env` já existente de quando o servidor era o beelink.
 
 > Se `/opt` exigir root, use um caminho do seu usuário (ex.: `CONCURSOS_DIR=$HOME/concursos`).
+
+### Repetir o `--setup` (compose ou `nginx.conf` novos)
+
+O `--setup` é o único caminho que leva `docker-compose.yml` e `nginx.conf` para o servidor, então mudou um deles, rode de novo. Ele pode ser repetido com o site no ar:
+
+- **não toca no site publicado** — a página de espera só é gravada quando `site/` ainda não tem `index.html`;
+- **aceita a porta ocupada pelo próprio container** (pergunta ao `docker compose` quem a publica); porta tomada por outro processo continua abortando;
+- **não recria o container por conta própria**: o `docker compose up -d` só o recria quando o **compose** mudou. O `nginx.conf` entra por bind mount e o nginx o lê uma vez, ao subir — arquivo novo no disco, configuração antiga valendo, sem erro nenhum. Para ele valer, reinicie (o site sai do ar por um instante); o próprio `--setup` imprime o comando quando encontra o container no ar:
+
+```bash
+./deploy/deploy.sh --setup
+ssh <user>@<host> "cd /opt/concursos && docker compose restart"
+```
 
 ### Resolver o nome `concursos.casa`
 
@@ -71,7 +84,7 @@ Toda vez que você atualizar o concurso no vault:
 | `--dry-run` | mostra exatamente o que mudaria no servidor, sem enviar (o build local é refeito) |
 | `--so-build` | gera o site local e para (bom para conferir antes) |
 | `--so-este` | constrói só o concurso pedido; avisa quais vão como estão |
-| `--setup` | primeira instalação / recriar o container |
+| `--setup` | primeira instalação; repetível para reenviar compose e `nginx.conf`, sem tocar no site publicado ([detalhe](#repetir-o---setup-compose-ou-nginxconf-novos)) |
 
 Um comando basta, mesmo com vários concursos publicados: o deploy **reconstrói todos os
 concursos presentes no build** antes de enviar — [por quê](#por-que-o-deploy-reconstrói-todos-os-concursos-e-não-só-o-que-você-pediu).
@@ -126,8 +139,21 @@ remoção é mesmo intencional (um concurso encerrado, por exemplo):
 ./deploy/deploy.sh --concurso-dir <...> --permitir-remocao
 ```
 
-que segue em frente **listando** o que será removido. Coberto por quatro casos em
+que segue em frente **listando** o que será removido. Coberto em
 `scripts/tests/test_deploy.sh`.
+
+A guarda depende de **conseguir perguntar ao servidor** o que está publicado. Se a
+listagem falha — ssh fora do ar, `site/` inexistente, `find` do servidor sem `-printf` —
+o deploy **aborta antes do `rsync`** em vez de tratar "não sei" como "servidor vazio":
+
+```
+❌ ABORTADO: não consegui listar os concursos publicados em
+   <user>@<host>:/opt/concursos/site — e sem essa lista não dá para saber o que o
+   'rsync --delete' removeria. Nada foi enviado.
+```
+
+Vale também com `--permitir-remocao`, que autoriza remover o que a lista **mostrou**,
+não enviar às cegas. Se a pasta ainda não existe, falta o `--setup`.
 
 ### Por que o deploy reconstrói todos os concursos, e não só o que você pediu
 
@@ -155,9 +181,9 @@ descobre de onde cada um veio pelo campo `origem` do manifesto
 ```
 🏗️  Gerando o site — 2 concursos no build:
    [1/2] SEDES_2026
-         ✓ 412 páginas
+         ✓ <n> páginas
    [2/2] BB_2027_PREVISTO
-         ✓ 190 páginas
+         ✓ <n> páginas
 🚀 Enviando para ...
 ```
 
@@ -213,7 +239,7 @@ ssh <user>@<host> "find ${CONCURSOS_DIR:-/opt/concursos}/site -type f ! -perm -o
 
 **"Não resolve o nome"** — falta o registro DNS local (ou a entrada no `hosts`). Teste primeiro pelo IP: `http://IP-DO-SERVIDOR:8099/`.
 
-**Porta ocupada** — o `--setup` confere antes de subir e diz quem está usando. Para trocar, basta a variável; o mapeamento do compose a segue:
+**Porta ocupada** — o `--setup` confere antes de subir e diz quem está usando. Ocupada pelo **próprio** container do site não conta: é o `--setup` sendo [repetido](#repetir-o---setup-compose-ou-nginxconf-novos), e ele segue. Para trocar, basta a variável; o mapeamento do compose a segue:
 
 ```bash
 CONCURSOS_PORTA=8100 ./deploy/deploy.sh --setup   # ou fixe em deploy/deploy.env
@@ -221,11 +247,15 @@ CONCURSOS_PORTA=8100 ./deploy/deploy.sh --setup   # ou fixe em deploy/deploy.env
 
 A porta interna do nginx é sempre 80 e não muda. Para ver o que ocupa uma porta no servidor: `ss -ltnp | grep 8099`.
 
-**403 Forbidden** — `site/` está vazio: sem `index.html` e com o autoindex desligado, o nginx recusa a listagem. **Não** é o estado normal depois do `--setup`: ele escreve um `index.html` de espera justamente para você ver uma página em vez deste erro (`deploy.sh`, bloco `PLACEHOLDER`). Um 403 na raiz significa que o `--setup` não rodou, ou que algo esvaziou o diretório — um `rsync --delete` a partir de um build vazio, por exemplo. O container está bom — confirme com `curl -s http://concursos.casa:8099/healthz`, que responde `ok` mesmo com o site vazio. A correção é publicar:
+**403 Forbidden** — `site/` está vazio: sem `index.html` e com o autoindex desligado, o nginx recusa a listagem. **Não** é o estado normal depois do `--setup`: ele escreve um `index.html` de espera justamente para você ver uma página em vez deste erro (`deploy.sh`, bloco `PLACEHOLDER`) — e só quando ainda não há `index.html`, nunca por cima de um site publicado. Um 403 na raiz significa que o `--setup` não rodou, ou que algo esvaziou o diretório — um `rsync --delete` a partir de um build vazio, por exemplo. O container está bom — confirme com `curl -s http://concursos.casa:8099/healthz`, que responde `ok` mesmo com o site vazio. A correção é publicar:
 
 ```bash
 ./deploy/deploy.sh --concurso-dir <vault>/30_AREAS/CARREIRA/CONCURSOS/SEDES_2026
 ```
+
+**403 num endereço com ponto na frente** (`…/sedes_2026/.concurso.json`) — é de propósito. O manifesto que o gerador grava em cada concurso vai junto no `rsync` e traz o caminho absoluto do vault na máquina de quem publicou; o `nginx.conf` nega todo arquivo oculto (`location ~ /\.`). Nenhuma página do site aponta para um.
+
+**Acento virando lixo num `.md` aberto direto no navegador** — o `nginx.conf` declara `charset utf-8` também para markdown; se acontece, o mais provável é o servidor ainda estar com o `nginx.conf` antigo em uso: [repita o `--setup` e reinicie o container](#repetir-o---setup-compose-ou-nginxconf-novos).
 
 **Container reiniciando** — `docker compose logs` no servidor. Se for OOM, aumente `mem_limit` (improvável nesse porte).
 

@@ -37,6 +37,9 @@ PREFIXOS_RENOMEAR = ("flashcards-", "podcast-", "mapa-mental-", "video-", "repor
 # recriar o notebook do zero.
 ACOMPANHAM = ("cards.json", "_fonte-notebooklm.md", "_fonte-notebooklm.bak.md",
               "_notebooklm-estado.json")
+# As gerações anteriores do backup do pacote (`_fonte-notebooklm.md.bak`,
+# `.md.2.bak`…) têm nome variável e não cabem na lista acima: casam pelo prefixo.
+PREFIXO_PACOTE = "_fonte-notebooklm."
 
 # os três finais possíveis de um wikilink: com alias, com alias dentro de tabela,
 # e sem alias
@@ -117,7 +120,7 @@ def planejar_movimentos(origem: Path, md_principal: Path, base_novo: str,
         elif nome.startswith(PREFIXOS_RENOMEAR):
             prefixo = next(x for x in PREFIXOS_RENOMEAR if nome.startswith(x))
             novo = f"{prefixo}{base_novo}{p.suffix}"
-        elif nome in ACOMPANHAM:
+        elif nome in ACOMPANHAM or nome.startswith(PREFIXO_PACOTE):
             novo = nome
         elif formato == "legado-plano":
             continue        # arquivo alheio ao aprofundamento: não mexe

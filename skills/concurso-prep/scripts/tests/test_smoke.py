@@ -1094,6 +1094,625 @@ def test_materia_extraida_sem_mapa_para_conferir_vira_pendencia():
         assert mm.topicos_do_mapa(p, "Inexistente") == []
 
 
+
+# --------------------------------------------------------------------------- #
+# fetch_lei — a lei baixada tem de ser a lei VIGENTE
+# --------------------------------------------------------------------------- #
+import fetch_lei as fl  # noqa: E402
+
+# Recortes do HTML real do Planalto (Lei 13.709 e Lei 9.613, dez/2026): o
+# revogado vem ora em <strike>, ora em <span style="…line-through">, a quebra de
+# linha do fonte cai no meio da frase, e a 9.613 abre com <meta> FORA do <head>.
+_LEI_HTML = """<html>
+<meta name="GENERATOR" content="Microsoft FrontPage 6.0">
+<head><title>L9613</title><link rel="stylesheet" href="x.css">
+<style>p { margin: 0 }</style></head>
+<body>
+<p ALIGN="center"><small><font face="Arial"><a name="capitulovi"></a>CAPÍTULO VI</font></small></p>
+<p ALIGN="justify" style="text-indent:1cm"><small><font face="Arial">
+<a name="art10"></a>Art. 10. As pessoas referidas no art. 9º manterão cadastro
+atualizado, nos termos de instruções emanadas das autoridades competentes.</font></small></p>
+<p ALIGN="justify" style="text-indent:1cm"><strike><small><font face="Arial">
+<a name="art10ii"></a>II - manterão registro de toda transação em moeda nacional
+que ultrapassar limite fixado;</font></small></strike></p>
+<p ALIGN="justify"><font face="Arial">II - manterão registro de toda transação em
+moeda nacional ou estrangeira; <a href="x#art2">(Redação dada pela Lei nº 12.683, de 2012)</a></font></p>
+<p align="justify" class="Artigo"><a name="art55a"></a>
+ <span style="color: black; text-decoration:line-through">
+  Art. 55-A. Fica criada, sem aumento de despesa, a Autoridade Nacional de Proteção
+  de Dados - ANPD, órgão da administração pública federal.
+  <a href="../Mpv/mpv869.htm#art1">(Incluído pela Medida Provisória nº 869, de 2018)</a>
+ </span></p>
+<p align="justify" class="Artigo"><span style="color: black">
+  Art. 55-A. Fica criada a Agência Nacional de Proteção de Dados (ANPD), autarquia
+  de natureza especial. <a href="x">(Redação dada pela Lei nº 15.352, de 2026)</a></span></p>
+<p><strike>Art. 13. O procedimento será regulado por decreto.</strike>
+ <a href="x">(Revogado pela Lei nº 13.974, de 2020)</a></p>
+<p>Art. 16. <strike>O Coaf será composto por servidores públicos.</strike></p>
+<p>Art. 16. <a href="x">(Revogado pela Lei nº 13.974, de 2020)</a></p>
+<p><strike>Art. 17. Texto antigo um.</p>
+<p>Parágrafo único. Texto antigo dois.</strike></p>
+<p>Art. 18. Esta Lei entra em vigor na data de sua publicação.</p>
+</body></html>"""
+
+
+def test_fetch_lei_meta_e_link_nao_zeram_a_pagina():
+    """`meta` e `link` são elementos vazios; em _SKIP, o contador nunca voltava a
+    zero e a Lei 9.613 saía com 0 caracteres (e exit 5, 'a página não é a lei')."""
+    txt = fl.html_para_texto(_LEI_HTML)
+    assert "Art. 18. Esta Lei entra em vigor" in txt, txt[:200]
+    assert "L9613" not in txt and "margin" not in txt     # <title> e <style> seguem fora
+
+
+def test_fetch_lei_omite_redacao_riscada():
+    """A LGPD do vault trazia o Art. 55-A seis vezes — cinco revogadas, sem marca."""
+    txt, n = fl.extrair(_LEI_HTML)
+    assert txt.count("Art. 55-A") == 1, txt
+    assert "Agência Nacional de Proteção de Dados" in txt
+    assert "Autoridade Nacional" not in txt and "Medida Provisória nº 869" not in txt
+    assert txt.count("II - manterão registro") == 1 and "ou estrangeira" in txt
+    assert n == 6, n       # inciso II, 55-A, 13, 16, 17 e o parágrafo único
+
+
+def test_fetch_lei_riscado_mal_aninhado_continua_riscado():
+    """<p><strike>…</p><p>…</strike></p>: o navegador risca os dois parágrafos."""
+    txt = fl.html_para_texto(_LEI_HTML)
+    assert "Texto antigo um" not in txt and "Texto antigo dois" not in txt
+    assert "Art. 18." in txt                # e o risco TERMINA onde a tag fecha
+
+
+def test_fetch_lei_revogado_guarda_o_rotulo_e_a_nota():
+    """Riscado + nota '(Revogado pela…)' fora do risco: sem o rótulo a nota fica
+    órfã. E rótulo sem texto ('Art. 16.' sozinho) não é artigo."""
+    linhas = fl.html_para_texto(_LEI_HTML).split("\n")
+    assert "Art. 13. (Revogado pela Lei nº 13.974, de 2020)" in linhas, linhas
+    assert "Art. 16. (Revogado pela Lei nº 13.974, de 2020)" in linhas
+    assert "Art. 16." not in linhas
+
+
+def test_fetch_lei_quebra_do_fonte_nao_parte_o_artigo():
+    """Quebra de linha dentro do texto HTML é espaço; virava parágrafo novo e o
+    artigo era cortado no meio da frase (e deixava de casar com ART_RE)."""
+    linhas = fl.html_para_texto(_LEI_HTML).split("\n")
+    art10 = [l for l in linhas if l.startswith("Art. 10.")]
+    assert art10 and art10[0].endswith("autoridades competentes."), art10
+
+
+def test_fetch_lei_manter_revogado_vira_riscado_de_markdown():
+    txt, n = fl.extrair(_LEI_HTML, manter_revogado=True)
+    assert n == 6
+    assert "~~Art. 13. O procedimento será regulado por decreto.~~ (Revogado" in txt, txt
+    assert txt.count("Art. 55-A") == 2 and "~~Art. 55-A. Fica criada, sem aumento" in txt
+    assert "\x02" not in txt and "\x03" not in txt and "~~~~" not in txt
+
+
+def test_fetch_lei_markdown_declara_quantos_trechos_sairam():
+    """Omitir sem contar seria trocar um silêncio por outro."""
+    txt, n = fl.extrair(_LEI_HTML)
+    md = fl.texto_para_markdown(txt, "Lei X", "https://exemplo/lei", n)
+    assert "trechos_revogados_omitidos: 6" in md
+    assert "6 parágrafo(s) com redação revogada foram omitidos" in md
+    assert "**Art. 55-A**. Fica criada a Agência" in md
+
+
+def _rodar_fetch_lei(html_path, out, *extra):
+    r = subprocess.run(
+        [sys.executable, str(ROOT / "fetch_lei.py"), html_path.as_uri(),
+         "--slug", "lei-teste", "--out-dir", str(out), "--formatos", "md", *extra],
+        capture_output=True, text=True)
+    rel = json.loads(r.stdout) if r.stdout.strip().startswith("{") else None
+    return r.returncode, rel, r.stderr
+
+
+def _html_de_lei_grande(tmp, extra=""):
+    corpo = "".join(f"<p>Art. {i}. Dispositivo vigente número {i} desta lei de teste.</p>"
+                    for i in range(1, 40))
+    f = tmp / "lei.htm"
+    f.write_text(f"<html><head><meta charset='utf-8'></head><body>{corpo}{extra}</body></html>",
+                 encoding="utf-8")
+    return f
+
+
+def test_fetch_lei_nao_sobrescreve_md_anotado():
+    """Rebaixar a lei apagava as anotações feitas no .md, sem backup e com exit 0."""
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        html = _html_de_lei_grande(tmp)
+        out = tmp / "leis"
+        rc, rel, _ = _rodar_fetch_lei(html, out)
+        assert rc == 0 and "md" in rel["gravados"], rel
+        md = out / "lei-teste.md"
+
+        rc, rel, _ = _rodar_fetch_lei(html, out)          # igual à fonte: no-op
+        assert rc == 0 and "md" in rel["inalterados"] and not rel["gravados"], rel
+
+        anotado = md.read_text(encoding="utf-8") + "\n> minha anotação\n"
+        md.write_text(anotado, encoding="utf-8")
+        rc, rel, err = _rodar_fetch_lei(html, out)
+        assert rc == 6, (rc, err)
+        assert "md" in rel["preservados"] and not rel["gravados"], rel
+        assert md.read_text(encoding="utf-8") == anotado
+
+
+def test_fetch_lei_forcar_faz_backup_e_backup_nao_apaga_backup():
+    """O segundo --forcar destruía a única cópia do original."""
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        html = _html_de_lei_grande(tmp)
+        out = tmp / "leis"
+        _rodar_fetch_lei(html, out)
+        md = out / "lei-teste.md"
+        md.write_text(md.read_text(encoding="utf-8") + "\n> anotação 1\n", encoding="utf-8")
+        rc, rel, _ = _rodar_fetch_lei(html, out, "--forcar")
+        assert rc == 0 and rel["backups"]["md"].endswith("lei-teste.md.bak"), rel
+        assert "anotação 1" in (out / "lei-teste.md.bak").read_text(encoding="utf-8")
+        assert "anotação" not in md.read_text(encoding="utf-8")
+
+        md.write_text(md.read_text(encoding="utf-8") + "\n> anotação 2\n", encoding="utf-8")
+        rc, rel, _ = _rodar_fetch_lei(html, out, "--forcar")
+        assert rc == 0 and rel["backups"]["md"].endswith("lei-teste.md.2.bak"), rel
+        assert "anotação 1" in (out / "lei-teste.md.bak").read_text(encoding="utf-8")
+        assert "anotação 2" in (out / "lei-teste.md.2.bak").read_text(encoding="utf-8")
+
+
+def test_fetch_lei_norma_toda_riscada_falha_alto():
+    """Norma revogada inteira (ou <strike> nunca fechado) não vira .md vazio."""
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        f = tmp / "lei.htm"
+        corpo = "".join(f"<p>Art. {i}. Dispositivo revogado número {i} desta lei.</p>"
+                        for i in range(1, 40))
+        f.write_text(f"<html><body><strike>{corpo}</strike></body></html>", encoding="utf-8")
+        rc, rel, err = _rodar_fetch_lei(f, tmp / "leis")
+        assert rc == 5 and "riscados" in err, (rc, err)
+        assert not (tmp / "leis" / "lei-teste.md").exists()
+
+
+
+def test_fetch_lei_recusa_fonte_em_pdf():
+    """As circulares do Bacen são servidas em PDF: os bytes eram decodificados como
+    texto e viravam um .md de 230 mil caracteres de lixo, com exit 0."""
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        f = tmp / "norma.pdf"
+        f.write_bytes(b"%PDF-1.7\n" + b"1 0 obj << /Length 9000 >> stream " + b"x" * 9000)
+        rc, rel, err = _rodar_fetch_lei(f, tmp / "leis")
+        assert rc == 7 and "fetch_pdf.py" in err, (rc, err)
+        assert not (tmp / "leis" / "lei-teste.md").exists()
+
+
+
+# --------------------------------------------------------------------------- #
+# compor_base — concurso inaugural: sem edital anterior, a base é composta
+# --------------------------------------------------------------------------- #
+import compor_base as cb  # noqa: E402
+
+
+def _referencia(sigla, ano, materias, banca="Cebraspe", total=120,
+                cargos=("ESPECIALISTA",)):
+    """Um edital de referência no contrato da Etapa 2 — o que o edital-parser devolve.
+    Matéria com 5º elemento é de só aqueles cargos; sem ele, de todos."""
+    return {
+        "orgao": f"Agência {sigla}", "orgao_sigla": sigla, "ano": ano, "banca": banca,
+        "datas_chave": {"prova_data": f"{ano}-04-21"},
+        "cargos_validados": [{"nome_completo": f"Especialista {c}", "sigla": c} for c in cargos],
+        "estrutura_prova": {"objetiva": {"total_questoes": total},
+                            "discursiva": {"presente": True}},
+        "materias": [{"nome": m[0], "materia_id": m[1], "tipo": m[2], "subitem_edital": "14.2",
+                      "topicos": m[3], "cargos_ids": list(m[4] if len(m) > 4 else cargos)}
+                     for m in materias],
+    }
+
+
+_PT = ["1 Compreensão e interpretação de textos de gêneros variados.",
+       "2 Domínio da ortografia oficial."]
+_REFS = [
+    _referencia("ANVISA", 2024, [
+        ("Língua Portuguesa", "lingua-portuguesa", "gerais", _PT),
+        ("Transparência e Confidencialidade", "transparencia-confidencialidade", "gerais",
+         ["1 Lei nº 13.709/2018 (Lei Geral de Proteção de Dados Pessoais)."]),
+        ("Gestão de Projetos", "gestao-projetos", "gerais", ["1 Conceitos básicos de projetos."]),
+    ]),
+    _referencia("ANA", 2024, [
+        ("Língua Portuguesa", "lingua-portuguesa", "gerais",
+         ["1 Compreensão e interpretação de textos de gêneros variados.",
+          "2 Reescrita de frases e parágrafos do texto."]),
+        ("Raciocínio Lógico", "raciocinio-logico", "gerais", ["1 Estruturas lógicas."]),
+    ]),
+    _referencia("ANATEL", 2024, [
+        ("Português", "portugues", "gerais", _PT),
+        ("Proteção de Dados", "protecao-dados", "especificos_comuns",
+         ["1 Lei nº 13.709/2018 (Lei Geral de Proteção de Dados Pessoais) e alterações."]),
+    ], total=100),
+]
+
+
+def _compor(tmp, refs=_REFS, *extra, certos=None, equivalencias=None):
+    arquivos = []
+    for i, r in enumerate(refs):
+        f = tmp / f"ref-{i}.json"
+        f.write_text(json.dumps(r, ensure_ascii=False), encoding="utf-8")
+        arquivos.append(str(f))
+    cmd = [sys.executable, str(ROOT / "compor_base.py"), "--referencias", *arquivos,
+           "--orgao", "Agência Nacional de Proteção de Dados", "--sigla", "ANPD",
+           "--ano", "2027", "--banca", "Cebraspe", "--cargo", "Especialista em Regulação",
+           "--cargo-sigla", "ESPECIALISTA", *extra]
+    for nome, dado in (("--certos", certos), ("--equivalencias", equivalencias)):
+        if dado is not None:
+            f = tmp / f"{nome.strip('-')}.json"
+            f.write_text(json.dumps(dado, ensure_ascii=False), encoding="utf-8")
+            cmd += [nome, str(f)]
+    return subprocess.run(cmd, capture_output=True, text=True)
+
+
+def test_fixture_de_referencia_cumpre_o_contrato_da_etapa_2():
+    """Fixture que o gerador não produz é teste que se autoconfirma."""
+    for r in _REFS:
+        assert _validar_parsed(r) == [], _validar_parsed(r)
+
+
+def test_base_composta_classifica_por_frequencia():
+    with tempfile.TemporaryDirectory() as d:
+        r = _compor(Path(d))
+        assert r.returncode == 0, r.stderr
+        b = json.loads(r.stdout)
+        por_id = {m["materia_id"]: m for m in b["materias"]}
+        # 2 de 3 referências >= limiar 0.5 -> provável
+        assert por_id["lingua-portuguesa"]["confianca"] == "provavel"
+        assert por_id["lingua-portuguesa"]["frequencia"] == 2 and por_id["lingua-portuguesa"]["de"] == 3
+        # 1 de 3 -> especulativo, FORA do plano
+        esp = {m["materia_id"] for m in b["materias_especulativas"]}
+        assert {"gestao-projetos", "raciocinio-logico", "portugues"} <= esp, esp
+        assert "gestao-projetos" not in por_id
+        assert b["modo"] == "previsto" and b["base_previsao"] == "composta"
+        assert b["datas_chave"] is None
+
+
+def test_base_composta_topico_so_entra_no_plano_se_repete():
+    """Tópico de um edital só não vira conteúdo previsto — é o que o diff vai
+    comparar com o edital oficial quando ele sair."""
+    with tempfile.TemporaryDirectory() as d:
+        b = json.loads(_compor(Path(d)).stdout)
+        lp = next(m for m in b["materias"] if m["materia_id"] == "lingua-portuguesa")
+        assert lp["topicos"] == ["1 Compreensão e interpretação de textos de gêneros variados."], lp["topicos"]
+        fora = {t["texto"]: t for t in lp["topicos_detalhe"] if t["confianca"] == "especulativo"}
+        assert "2 Domínio da ortografia oficial." in fora
+        assert fora["2 Domínio da ortografia oficial."]["frequencia"] == 1
+
+
+def test_base_composta_nao_funde_materia_por_conta_propria():
+    """'Português' e 'Língua Portuguesa' são a mesma disciplina — mas decidir isso
+    é juízo. O script aponta o par; quem funde é o agente, em --equivalencias."""
+    with tempfile.TemporaryDirectory() as d:
+        b = json.loads(_compor(Path(d)).stdout)
+        pares = {frozenset((p["a"], p["b"])) for p in b["candidatas_a_equivalencia"]}
+        assert frozenset(("lingua-portuguesa", "portugues")) in pares, b["candidatas_a_equivalencia"]
+
+        b = json.loads(_compor(Path(d), equivalencias={
+            "lingua-portuguesa": ["portugues"],
+            "protecao-dados": ["transparencia-confidencialidade"]}).stdout)
+        por_id = {m["materia_id"]: m for m in b["materias"]}
+        assert por_id["lingua-portuguesa"]["frequencia"] == 3
+        assert "2 Domínio da ortografia oficial." in por_id["lingua-portuguesa"]["topicos"]
+        # LGPD citada em 2 de 3, com redações diferentes: um tópico só, provável
+        lgpd = por_id["protecao-dados"]
+        assert lgpd["frequencia"] == 2 and len(lgpd["topicos"]) == 1, lgpd
+
+
+def test_base_composta_certo_vem_de_documento_e_passa_por_cima():
+    with tempfile.TemporaryDirectory() as d:
+        r = _compor(Path(d), certos={
+            "fonte": "Lei nº 15.352/2026 e Termo de Referência (13/11/2026)",
+            "materias": [
+                {"nome": "Proteção de Dados", "materia_id": "protecao-dados",
+                 "topicos": ["Lei nº 13.709/2018 (Lei Geral de Proteção de Dados Pessoais)."]},
+                {"nome": "Regulação", "topicos": ["Lei nº 13.848/2019 (agências reguladoras)."]}]})
+        b = json.loads(r.stdout)
+        por_id = {m["materia_id"]: m for m in b["materias"]}
+        assert por_id["protecao-dados"]["confianca"] == "certo"     # era especulativa (1 de 3)
+        assert por_id["protecao-dados"]["fonte_certa"].startswith("Lei nº 15.352")
+        assert por_id["regulacao"]["confianca"] == "certo" and por_id["regulacao"]["frequencia"] == 0
+        assert b["materias"][0]["confianca"] == "certo"             # certas primeiro
+        assert b["resumo"]["materias_certas"] == 2
+
+
+def test_base_composta_cumpre_o_contrato_da_etapa_2():
+    """A saída tem de passar no validate_parsed: é o que deixa o resto do fluxo
+    rodar sem saber que a base é composta."""
+    with tempfile.TemporaryDirectory() as d:
+        b = json.loads(_compor(Path(d)).stdout)
+        assert _validar_parsed(b) == [], _validar_parsed(b)
+        assert all(m["topicos"] for m in b["materias"])
+
+
+def test_base_composta_estrutura_da_prova_sai_marcada_como_estimativa():
+    with tempfile.TemporaryDirectory() as d:
+        b = json.loads(_compor(Path(d)).stdout)
+        ep = b["estrutura_prova"]
+        assert ep["estimada"] is True and ep["objetiva"]["total_questoes"] == 120
+        assert "2 de 3" in ep["base_da_estimativa"]
+
+
+def test_base_composta_recusa_uma_referencia_so():
+    with tempfile.TemporaryDirectory() as d:
+        r = _compor(Path(d), _REFS[:1])
+        assert r.returncode == 2 and "pelo menos 2" in r.stderr, r.stderr
+
+
+def test_base_composta_avisa_referencia_de_outra_banca():
+    with tempfile.TemporaryDirectory() as d:
+        refs = _REFS[:2] + [_referencia("ANS", 2023, [("Língua Portuguesa", "lingua-portuguesa",
+                                                       "gerais", _PT)], banca="FGV")]
+        b = json.loads(_compor(Path(d), refs).stdout)
+        assert any("outra banca" in w and "FGV" in w for w in b["warnings"]), b["warnings"]
+
+
+def test_base_composta_nao_sobrescreve_base_ajustada():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        out = d / "base.json"
+        assert _compor(d, _REFS, "--out", str(out)).returncode == 0
+        assert _compor(d, _REFS, "--out", str(out)).returncode == 0      # igual: no-op
+        assert not (d / "base.json.bak").exists()
+        ajustada = out.read_text(encoding="utf-8").replace("Agência Nacional", "AGÊNCIA NACIONAL")
+        out.write_text(ajustada, encoding="utf-8")
+        r = _compor(d, _REFS, "--out", str(out))
+        assert r.returncode == 6 and out.read_text(encoding="utf-8") == ajustada
+        assert json.loads(r.stdout)["preservado"] == str(out)
+        assert _compor(d, _REFS, "--out", str(out), "--forcar").returncode == 0
+        assert (d / "base.json.bak").read_text(encoding="utf-8") == ajustada
+
+
+
+def test_base_composta_uma_referencia_so_nunca_e_provavel():
+    """Com 2 editais e limiar 0,5, a fração sozinha dava 'provável' para tudo o que
+    UM deles trazia. No primeiro ensaio real (ANVISA + ANA, para a ANPD) foram 65
+    matérias no plano de estudo, entre elas Farmacologia e Hidrologia."""
+    with tempfile.TemporaryDirectory() as d:
+        b = json.loads(_compor(Path(d), _REFS[:2]).stdout)
+        no_plano = {m["materia_id"] for m in b["materias"]}
+        assert no_plano == {"lingua-portuguesa"}, no_plano
+        fora = {m["materia_id"] for m in b["materias_especulativas"]}
+        assert {"gestao-projetos", "raciocinio-logico", "transparencia-confidencialidade"} <= fora
+        # e o tópico que só um dos dois traz também fica fora
+        lp = b["materias"][0]
+        assert lp["topicos"] == ["1 Compreensão e interpretação de textos de gêneros variados."]
+
+
+def test_base_composta_mesma_banca_escrita_de_dois_jeitos_nao_e_outra_banca():
+    with tempfile.TemporaryDirectory() as d:
+        longa = "Cebraspe (Centro Brasileiro de Pesquisa em Avaliação e Seleção e de Promoção de Eventos)"
+        refs = [_REFS[0], dict(_REFS[1], banca=longa), _REFS[2]]
+        b = json.loads(_compor(Path(d), refs).stdout)
+        assert not any("outra banca" in w for w in b["warnings"]), b["warnings"]
+    assert cb.mesma_banca("Instituto Quadrix", "Quadrix")
+    assert not cb.mesma_banca("Cebraspe", "FGV")
+
+
+def test_base_composta_candidata_a_equivalencia_e_so_entre_editais_diferentes():
+    """A comparação de nomes letra a letra propunha 'Hidrologia ~ Toxicologia' e
+    'Língua Portuguesa ~ Língua Inglesa'. Duas matérias do MESMO edital são distintas
+    por desenho dele; e parecença é por palavra inteira, no nome ou no conteúdo."""
+    seg = ["1 Segurança da informação: confidencialidade, integridade e disponibilidade.",
+           "2 Banco de dados relacionais e linguagem SQL."]
+    refs = [
+        _referencia("ANVISA", 2024, [
+            ("Língua Portuguesa", "lingua-portuguesa", "gerais", _PT),
+            ("Língua Inglesa", "lingua-inglesa", "gerais", ["1 Compreensão de textos em língua inglesa."]),
+            ("Toxicologia", "toxicologia", "especificos_cargo", ["1 Toxicocinética e toxicodinâmica."]),
+            ("Informática", "informatica", "gerais", seg)]),
+        _referencia("ANA", 2024, [
+            ("Língua Portuguesa", "lingua-portuguesa", "gerais", _PT),
+            ("Hidrologia", "hidrologia", "especificos_cargo", ["1 Ciclo hidrológico e balanço hídrico."]),
+            ("Noções de Tecnologia da Informação", "nocoes-tecnologia-informacao", "gerais",
+             ["1 Segurança da informação: confidencialidade, integridade e disponibilidade.",
+              "2 Noções de banco de dados relacionais e de linguagem SQL."])]),
+    ]
+    with tempfile.TemporaryDirectory() as d:
+        b = json.loads(_compor(Path(d), refs).stdout)
+        pares = {frozenset((p["a"], p["b"])): p for p in b["candidatas_a_equivalencia"]}
+        assert frozenset(("lingua-portuguesa", "lingua-inglesa")) not in pares    # mesmo edital
+        assert frozenset(("hidrologia", "toxicologia")) not in pares              # nada em comum
+        ti = pares.get(frozenset(("informatica", "nocoes-tecnologia-informacao")))
+        assert ti and ti["motivo"] == "conteudo", b["candidatas_a_equivalencia"]
+
+
+
+def test_base_composta_materia_so_de_uma_especialidade_nao_e_provavel():
+    """'Microeconomia' aparece em 3 de 4 editais de agência — sempre no cargo de
+    Economia. Num concurso cujas especialidades ainda não saíram, ela não vai para o
+    plano de todo mundo: fica fora, marcada como dependente de especialidade."""
+    micro = ["1 Teoria do consumidor.", "2 Estruturas de mercado."]
+    dois = ("ESPECIALISTA-GERAL", "ESPECIALISTA-ECONOMIA")
+    refs = [
+        _referencia("ANA", 2024, [
+            ("Língua Portuguesa", "lingua-portuguesa", "gerais", _PT),
+            ("Microeconomia", "microeconomia", "especificos_cargo", micro, ["ESPECIALISTA-ECONOMIA"]),
+        ], cargos=dois),
+        _referencia("ANTT", 2023, [
+            ("Língua Portuguesa", "lingua-portuguesa", "gerais", _PT),
+            ("Microeconomia", "microeconomia", "especificos_cargo", micro, ["ESPECIALISTA-ECONOMIA"]),
+        ], cargos=dois),
+    ]
+    with tempfile.TemporaryDirectory() as d:
+        b = json.loads(_compor(Path(d), refs).stdout)
+        assert {m["materia_id"] for m in b["materias"]} == {"lingua-portuguesa"}
+        mi = next(m for m in b["materias_especulativas"] if m["materia_id"] == "microeconomia")
+        assert mi["depende_de_especialidade"] is True
+        assert mi["frequencia"] == 2 and mi["frequencia_comum"] == 0, mi
+        assert b["resumo"]["das_quais_dependem_de_especialidade"] == 1
+        assert _validar_parsed(b) == []
+
+        # a MESMA matéria, cobrada de todos os cargos nos dois editais, é provável
+        for r in refs:
+            r["materias"][1]["cargos_ids"] = list(dois)
+        b = json.loads(_compor(Path(d), refs).stdout)
+        assert "microeconomia" in {m["materia_id"] for m in b["materias"]}
+
+
+def test_base_composta_materia_certa_fica_com_o_nome_do_documento_oficial():
+    """Na composição real da ANPD, a matéria certa "Proteção de dados pessoais" saiu
+    chamada "Transparência e Confidencialidade": ao fundi-la (por equivalência) com a
+    disciplina da ANVISA onde a LGPD é cobrada, valia o nome da referência. O nome e a
+    redação do tópico de quem tem documento oficial por trás passam por cima."""
+    with tempfile.TemporaryDirectory() as d:
+        topico = "Lei nº 13.709/2018 (Lei Geral de Proteção de Dados Pessoais – LGPD)."
+        r = _compor(Path(d), certos={
+            "fonte": "Lei nº 15.352/2026",
+            "materias": [{"nome": "Proteção de dados pessoais",
+                          "materia_id": "protecao-dados-pessoais", "topicos": [topico]}]},
+            equivalencias={"protecao-dados-pessoais": ["transparencia-confidencialidade",
+                                                       "protecao-dados"]})
+        m = next(x for x in json.loads(r.stdout)["materias"]
+                 if x["materia_id"] == "protecao-dados-pessoais")
+        assert m["nome"] == "Proteção de dados pessoais", m["nome"]
+        assert "Transparência e Confidencialidade" in m["nomes_nas_referencias"]  # não some
+        certos = [t for t in m["topicos_detalhe"] if t["confianca"] == "certo"]
+        assert [t["texto"] for t in certos] == [topico], certos
+        assert certos[0]["frequencia"] == 2          # fundiu com o das duas referências
+        assert certos[0]["texto_nas_referencias"].startswith("1 Lei nº 13.709")
+
+
+def test_base_composta_equivalencia_usa_o_nome_de_quem_da_o_id():
+    """Quem escreve `{"direito-administrativo": ["nocoes-..."]}` escolheu o nome junto
+    com o id. Valia o nome mais frequente — "Noções de…", na composição da ANPD."""
+    adm = ["1 Ato administrativo.", "2 Agentes públicos."]
+    nocoes = ("Noções de Direito Administrativo", "nocoes-direito-administrativo", "gerais", adm)
+    refs = [_referencia("ANAC", 2024, [nocoes]), _referencia("ANA", 2024, [nocoes]),
+            _referencia("ANTT", 2023, [("Direito Administrativo", "direito-administrativo",
+                                        "gerais", adm)])]
+    with tempfile.TemporaryDirectory() as d:
+        b = json.loads(_compor(Path(d), refs, equivalencias={
+            "direito-administrativo": ["nocoes-direito-administrativo"]}).stdout)
+        m = next(x for x in b["materias"] if x["materia_id"] == "direito-administrativo")
+        assert m["nome"] == "Direito Administrativo", m["nome"]
+        assert m["frequencia"] == 3
+
+
+def test_template_do_dossie_tem_os_tres_niveis_e_o_gatilho():
+    tpl = (ROOT.parent / "assets" / "templates" / "dossie-base-composta.md.tpl").read_text(
+        encoding="utf-8")
+    for campo in ("{{TABELA_FATOS_OFICIAIS}}", "{{TABELA_CERTO}}", "{{TABELA_PROVAVEL}}",
+                  "{{TABELA_ESPECULATIVO}}", "{{TABELA_POR_ESPECIALIDADE}}",
+                  "{{TABELA_REFERENCIAS}}", "{{O_QUE_NAO_SE_SABE}}",
+                  "--reconciliar"):
+        assert campo in tpl, campo
+
+
+
+# --------------------------------------------------------------------------- #
+# fetch_pdf — só grava o que é PDF, e nunca destrói o que já estava no destino
+# --------------------------------------------------------------------------- #
+def _pdf(marca: bytes = b"A") -> bytes:
+    return b"%PDF-1.4\n" + marca * 300 + b"\n%%EOF\n"
+
+
+_PAGINA_DE_ERRO = ("<!DOCTYPE html><html><head><title>Arquivo não encontrado</title></head>"
+                   "<body><h1>404</h1><p>O arquivo solicitado não existe.</p>"
+                   + "<p>volte à página inicial</p>" * 10 + "</body></html>").encode("utf-8")
+
+
+def _fetch_pdf(d: Path, conteudo: bytes, out: Path, *extra):
+    """Roda o CLI contra um arquivo local (file://) — sem rede."""
+    fonte = d / "fonte.bin"
+    fonte.write_bytes(conteudo)
+    r = subprocess.run([sys.executable, str(ROOT / "fetch_pdf.py"), fonte.as_uri(),
+                        "--out", str(out), "--retries", "1", *extra],
+                       capture_output=True, text=True)
+    try:
+        saida = json.loads(r.stdout.strip().splitlines()[-1])
+    except (IndexError, ValueError):
+        saida = {}
+    return r.returncode, saida, r.stderr
+
+
+def test_fetch_pdf_pagina_de_erro_nao_vira_pdf():
+    """O 'arquivo não encontrado' em HTML, devolvido com status 200, era gravado
+    como .pdf com saída 0: a validação só rodava com --require-pdf."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        out = d / "edital-2019.pdf"
+        rc, saida, err = _fetch_pdf(d, _PAGINA_DE_ERRO, out)
+        assert rc == 2, (rc, err)
+        assert not out.exists(), "a página de erro foi gravada como .pdf"
+        assert saida.get("erro") == "nao_e_pdf" and saida.get("gravado") is None, saida
+        assert not list(d.glob("*.parcial"))
+
+
+def test_fetch_pdf_resposta_invalida_nao_apaga_o_pdf_que_ja_existia():
+    """A resposta era escrita direto no destino e, não sendo PDF, o destino era
+    apagado — junto com o PDF válido que estava lá antes."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        out = d / "prova.pdf"
+        out.write_bytes(_pdf(b"A"))
+        rc, _, err = _fetch_pdf(d, _PAGINA_DE_ERRO, out, "--require-pdf")
+        assert rc == 2, (rc, err)
+        assert out.exists() and out.read_bytes() == _pdf(b"A"), \
+            "o PDF válido que já existia foi destruído por um download ruim"
+
+
+def test_fetch_pdf_nao_sobrescreve_pdf_diferente_sem_forcar():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        out = d / "prova.pdf"
+        out.write_bytes(_pdf(b"A"))
+        rc, saida, _ = _fetch_pdf(d, _pdf(b"B"), out)
+        assert rc == 6 and out.read_bytes() == _pdf(b"A"), rc
+        assert saida["preservado"] == str(out) and saida["gravado"] is None, saida
+
+        rc, saida, _ = _fetch_pdf(d, _pdf(b"B"), out, "--forcar")
+        assert rc == 0 and out.read_bytes() == _pdf(b"B")
+        assert Path(saida["backup"]).read_bytes() == _pdf(b"A")
+        # backup nunca apaga backup: o segundo --forcar não destrói o original
+        rc, saida, _ = _fetch_pdf(d, _pdf(b"C"), out, "--forcar")
+        assert rc == 0 and saida["backup"].endswith(".2.bak"), saida
+        assert (d / "prova.pdf.bak").read_bytes() == _pdf(b"A")
+        assert (d / "prova.pdf.2.bak").read_bytes() == _pdf(b"B")
+
+
+def test_fetch_pdf_mesmo_arquivo_e_noop():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        out = d / "prova.pdf"
+        assert _fetch_pdf(d, _pdf(), out)[0] == 0 and out.read_bytes() == _pdf()
+        rc, saida, _ = _fetch_pdf(d, _pdf(), out)
+        assert rc == 0 and saida["inalterado"] is True and saida["backup"] is None, saida
+        assert not list(d.glob("*.bak"))
+
+
+def test_fetch_pdf_substitui_lixo_antigo_guardando_backup():
+    """O .pdf que a versão antiga gravou com HTML dentro não é trabalho do usuário:
+    é substituído sem --forcar — e mesmo assim vai para o backup."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        out = d / "edital.pdf"
+        out.write_bytes(_PAGINA_DE_ERRO)
+        rc, saida, err = _fetch_pdf(d, _pdf(), out)
+        assert rc == 0, (rc, err)
+        assert out.read_bytes() == _pdf() and saida["substituiu_invalido"] is True
+        assert Path(saida["backup"]).read_bytes() == _PAGINA_DE_ERRO
+
+
+def test_fetch_pdf_avisa_download_truncado():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        rc, saida, _ = _fetch_pdf(d, b"%PDF-1.4\n" + b"A" * 300, d / "x.pdf")
+        assert rc == 0 and "truncado" in saida.get("aviso", ""), saida
+        rc, saida, _ = _fetch_pdf(d, _pdf(), d / "y.pdf")
+        assert rc == 0 and "aviso" not in saida, saida
+
+
+def test_fetch_pdf_url_inexistente_sai_1_sem_gravar():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        r = subprocess.run([sys.executable, str(ROOT / "fetch_pdf.py"),
+                            (d / "nao-existe.pdf").as_uri(), "--out", str(d / "x.pdf"),
+                            "--retries", "1"], capture_output=True, text=True)
+        assert r.returncode == 1, (r.returncode, r.stderr)
+        assert not (d / "x.pdf").exists()
+
+
 def _run_standalone():
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     falhas = 0

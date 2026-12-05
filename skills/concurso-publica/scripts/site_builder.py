@@ -32,7 +32,7 @@ sys.path.insert(0, str(AQUI))
 
 import md2html  # noqa: E402
 from aprofundamento_id import FONTE_PROPRIA  # noqa: E402
-from site_collector import coletar_concurso, CATALOGO_MIDIAS, PRIORIDADES  # noqa: E402
+from site_collector import coletar_concurso, ler_baralho, CATALOGO_MIDIAS, PRIORIDADES  # noqa: E402
 
 ASSETS = AQUI.parent / "assets"
 
@@ -465,38 +465,9 @@ def selos_midia(assunto: dict, so_presentes: bool = False) -> str:
 # flashcards -> JSON para o quiz
 # --------------------------------------------------------------------------- #
 def parsear_flashcards(caminho: Path) -> list[dict]:
-    """Lê o .md de flashcards (multiline '??' ou singleline '::')."""
-    try:
-        txt = caminho.read_text(encoding="utf-8")
-    except Exception:
-        return []
-    txt = re.sub(r"^---\s*\n.*?\n---\s*\n", "", txt, count=1, flags=re.DOTALL)
-    txt = re.sub(r"<!--.*?-->", "", txt, flags=re.DOTALL)
-    cards = []
-
-    linhas = txt.split("\n")
-    i = 0
-    while i < len(linhas):
-        linha = linhas[i].strip()
-        # multiline: pergunta / ?? / resposta
-        if linha == "??" and i > 0:
-            frente = linhas[i - 1].strip()
-            resposta = []
-            j = i + 1
-            while j < len(linhas) and linhas[j].strip() and linhas[j].strip() != "??":
-                resposta.append(linhas[j].strip())
-                j += 1
-            if frente and resposta and not frente.startswith((">", "#")):
-                cards.append({"f": frente, "v": " ".join(resposta)})
-            i = j
-            continue
-        # singleline: pergunta::resposta
-        if "::" in linha and not linha.startswith((">", "#", "-")):
-            f, _, v = linha.partition("::")
-            if f.strip() and v.strip():
-                cards.append({"f": f.strip(), "v": v.strip()})
-        i += 1
-    return cards
+    """Lê o .md de flashcards. O leitor é o do coletor (`cartoes_do_baralho`): um
+    só para contar e para montar o quiz."""
+    return ler_baralho(caminho)
 
 
 def id_aba(especie: str, chave: str) -> tuple[str, str]:

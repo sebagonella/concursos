@@ -40,9 +40,27 @@ jobs:
           sudo apt-get install -y shellcheck
           shellcheck -x scripts/*.sh scripts/tests/*.sh deploy/deploy.sh skills/*/scripts/*.sh
 
+      # O guarda de cache era `find skills -name "__pycache__"` e nunca disparou: ele
+      # roda DEPOIS do test-all.sh, que termina apagando todo `__pycache__` do disco
+      # — inclusive um que estivesse versionado. Olhava o disco recém-limpo; o que
+      # importa é o ÍNDICE do git, que a limpeza não alcança. E a pergunta fica certa
+      # nos dois sentidos: cache versionado reprova mesmo já apagado do disco, e
+      # cache que a própria execução gerou (não versionado) não reprova.
+      #
+      # A lista vai para uma variável antes do grep de propósito: num pipe, um
+      # `git ls-files` que falhasse sairia como "nada encontrado" (o shell padrão
+      # daqui é `bash -e`, sem pipefail) — guarda que não consegue perguntar não
+      # pode responder "está limpo".
+      #
+      # scripts/tests/test_test_all.sh extrai e executa ESTA etapa: se mudar o nome
+      # dela, mude lá também.
       - name: Higiene do pacote (sem caches nem nomes estranhos)
         run: |
-          ! find skills -name "__pycache__" | grep . || (echo "cache commitado" && exit 1)
+          versionados=$(git ls-files)
+          if grep -E '(^|/)__pycache__/|\.py[cod]$' <<< "$versionados"; then
+            echo "::error::cache Python versionado (lista acima) — tire com: git rm -r --cached <caminho>"
+            exit 1
+          fi
           ! find . -name '*{*' -o -name '*}*' | grep . || (echo "nome invalido" && exit 1)
 
       - name: Validar docker-compose e shell do deploy

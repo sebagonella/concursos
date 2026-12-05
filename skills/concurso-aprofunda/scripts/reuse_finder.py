@@ -81,9 +81,19 @@ def extrair_paginas(localizacao: str) -> str | None:
 
 
 def livro_bate(loc_livro: str, livro_alvo: str) -> bool:
-    """Compara o livro do arquivo achado com o livro que estamos usando."""
-    return norm(livro_alvo).split(".pdf")[0][:40] in norm(loc_livro) or \
-           norm(loc_livro)[:40] in norm(livro_alvo)
+    """Compara o livro do arquivo achado com o livro que estamos usando.
+
+    **Vazio não casa com nada.** A comparação é por substring, e a string vazia é
+    substring de qualquer coisa: `"" in norm(livro_alvo)` é sempre verdadeiro.
+    Aprofundamento de norma e material próprio não têm `localizacao_livro` — são
+    42 dos 177 do vault —, e todos saíam como "já aprofundado com este mesmo
+    livro", fosse qual fosse o livro. O reaproveitamento então copiaria o resumo de
+    uma lei como se viesse da gramática que se está indexando.
+    """
+    alvo, loc = norm(livro_alvo), norm(loc_livro)
+    if not alvo or not loc:
+        return False
+    return alvo.split(".pdf")[0][:40] in loc or loc[:40] in alvo
 
 
 def candidatos_assunto(vault: Path):

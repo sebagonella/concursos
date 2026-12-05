@@ -59,6 +59,13 @@ Critérios de seleção:
 
 ### Passo 5 — Baixar provas selecionadas
 
+> **Como baixar:** `python scripts/fetch_pdf.py "<url>" --out "<destino>.pdf"`. O script
+> só grava o que é PDF (o "arquivo não encontrado" em HTML que muita banca devolve
+> com status 200 **não** vira `.pdf`). Saída `2` = não era PDF, nada gravado: tente a
+> próxima fonte e, se nenhuma servir, registre o link como pendência. Saída `6` = já
+> existe um PDF diferente no destino, preservado: **não use `--forcar` por conta
+> própria**, reporte. Não baixe com `curl`/`wget` direto.
+
 Para cada prova selecionada:
 1. Localizar URL pública oficial (preferência: site da banca)
 2. Baixar prova + gabarito separadamente quando possível

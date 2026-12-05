@@ -51,10 +51,11 @@ skills/
     │                      # radar_fontes, radar_comum e radar-headless.sh (job diário)
     └── examples/          # radar.json de exemplo
 
-scripts/install.sh          # instalador único (instala/atualiza todas as skills)
+scripts/install.sh          # instalador único; grava no .claude/ DESTE repo (~/.claude só com --global)
 scripts/test-all.sh         # roda as suítes de todas as skills + as de shell
 scripts/tests/              # suítes dos scripts de shell (os que mexem no ambiente)
-├── test_install.sh         # instalação/desinstalação, incluindo os subagents
+├── test_install.sh         # instalação/desinstalação em repo e HOME de mentira, incluindo os subagents
+├── test_test_all.sh        # o próprio runner (--only inválido falha) e o guarda de cache do CI
 └── test_deploy.sh          # deploy com ssh/rsync/docker stubados, sem tocar a rede
 deploy/                     # Docker + rsync para servir o site num servidor doméstico
 ├── docker-compose.yml      # nginx:alpine, bind mount, ${CONCURSOS_PORTA:-8099}, 0.5 CPU / 128 MB

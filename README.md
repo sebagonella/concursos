@@ -158,7 +158,7 @@ Mermaid não renderiza. Por que este desenho e não outro está em
 git clone <url-do-repo>
 cd concursos-vault-skills
 
-# instala todas as skills no Claude Code (~/.claude/)
+# instala todas as skills no .claude/ DESTE repositório (o padrão)
 bash scripts/install.sh
 
 # ou apenas uma
@@ -167,6 +167,8 @@ bash scripts/install.sh --only concurso-aprofunda
 # ver o que há disponível
 bash scripts/install.sh --list
 ```
+
+> **A instalação é local ao projeto.** As skills vão para `.claude/skills/` e os subagents para `.claude/agents/`, na raiz deste repositório — de onde quer que o script seja chamado — e valem nas sessões do Claude Code abertas aqui. Nada é escrito em `~/.claude/`, que é dividido com todos os outros projetos: instalar lá exige `--global` explícito. Quem instalou globalmente numa versão anterior remove a cópia antiga com `bash scripts/install.sh --global --uninstall`; senão as duas convivem, e a antiga pode ser a que o Claude Code carrega.
 
 > **Reinicie a sessão do Claude Code** depois de instalar/atualizar — as skills são carregadas no início da sessão.
 
