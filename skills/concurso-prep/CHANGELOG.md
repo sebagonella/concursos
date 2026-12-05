@@ -5,6 +5,34 @@ Todas as mudanças notáveis da skill `concurso-prep` são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.16.0] - 2026-12-05
+
+### Adicionado
+- **Concurso inaugural: `--modo previsto --base composta`.** O modo previsto exigia
+  o edital anterior do mesmo concurso como proxy — e o primeiro concurso de um órgão
+  não tem um (caso real: a ANPD, com banca contratada e 50 vagas autorizadas, só tinha
+  no histórico um processo seletivo simplificado). A base passa a poder ser
+  **composta**: documentos oficiais do próprio concurso e a lei da carreira dão o que
+  é **certo**; editais de referência (mesma banca, órgãos análogos) dão o que é
+  **provável**, por frequência; o resto é **especulativo** e fica fora do plano de
+  estudo.
+- **`compor_base.py`**: a parte que é conta. Agrupa matérias e tópicos entre as
+  referências (com a mesma medida de "mesmo tema" do `diff_editais.py`), conta em
+  quantas referências distintas cada um aparece e classifica. Não funde disciplina de
+  nome parecido por conta própria — lista os pares em `candidatas_a_equivalencia` e
+  espera o `--equivalencias` do agente. A saída **cumpre o contrato da Etapa 2**
+  (passa no `validate_parsed.py`), então o resto do fluxo roda sem saber que a base é
+  composta; `materias[].topicos` leva só certo + provável, que é o que o diff
+  comparará com o edital oficial. Estrutura da prova sai marcada `estimada: true`.
+  Exige ≥ 2 referências, avisa referência de outra banca, e `--out` não sobrescreve
+  base ajustada à mão sem `--forcar` (que faz `.bak`).
+- Template `dossie-base-composta.md.tpl` (o que se sabe, com fonte e data; os três
+  níveis; o que **não** se sabe; o gatilho da reconciliação).
+- 11 testes (`test_base_composta_*`, o fixture conferido contra o schema).
+
+### Sem mudança
+- Reconciliação: quando o edital sair, é o `--reconciliar` de sempre (CASO A).
+
 ## [1.15.0] - 2026-12-05
 
 ### Corrigido
