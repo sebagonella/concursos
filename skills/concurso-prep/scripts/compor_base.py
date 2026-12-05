@@ -169,10 +169,13 @@ def compor(referencias: list[dict], certos: dict, equivalencias: dict[str, list[
     grupos: dict[str, dict] = {}
     for r in referencias:
         for m in r["materias"]:
-            mid = _canonico(m.get("materia_id") or propor_id(m.get("nome", "")), equivalencias)
-            g = grupos.setdefault(mid, {"nomes": [], "tipos": [], "referencias": [],
-                                        "comuns": [], "topicos_por_ref": []})
+            proprio = m.get("materia_id") or propor_id(m.get("nome", ""))
+            mid = _canonico(proprio, equivalencias)
+            g = grupos.setdefault(mid, {"nomes": [], "nomes_do_id": [], "tipos": [],
+                                        "referencias": [], "comuns": [], "topicos_por_ref": []})
             g["nomes"].append(m.get("nome", mid))
+            if proprio == mid:      # o nome de quem dá o id ao grupo, não o mais frequente
+                g["nomes_do_id"].append(m.get("nome", mid))
             g["tipos"].append(m.get("tipo", "gerais"))
             if r["id"] not in g["referencias"]:      # referências DISTINTAS
                 g["referencias"].append(r["id"])
@@ -192,7 +195,7 @@ def compor(referencias: list[dict], certos: dict, equivalencias: dict[str, list[
                             "frequencia": f, "de": total, "referencias": tg["referencias"]})
         detalhe.sort(key=lambda t: -t["frequencia"])
         item = {
-            "nome": Counter(g["nomes"]).most_common(1)[0][0],
+            "nome": Counter(g["nomes_do_id"] or g["nomes"]).most_common(1)[0][0],
             "materia_id": mid,
             "tipo": Counter(g["tipos"]).most_common(1)[0][0],
             "subitem_edital": SUBITEM,
@@ -226,6 +229,8 @@ def compor(referencias: list[dict], certos: dict, equivalencias: dict[str, list[
         elif alvo in especulativas:
             especulativas.remove(alvo)
             materias.append(alvo)
+        # quem tem documento oficial por trás dá o nome — e a redação do tópico, abaixo
+        alvo["nome"] = c.get("nome") or alvo["nome"]
         alvo["confianca"] = CERTO
         alvo["depende_de_especialidade"] = False
         alvo["fonte_certa"] = fonte
@@ -234,6 +239,8 @@ def compor(referencias: list[dict], certos: dict, equivalencias: dict[str, list[
             igual = next((d for d in alvo["topicos_detalhe"]
                           if sao_o_mesmo_tema(n, normalizar(d["texto"]), LIMIAR_TEMA)[0]), None)
             if igual:
+                igual.setdefault("texto_nas_referencias", igual["texto"])
+                igual["texto"] = t.strip()
                 igual["confianca"] = CERTO
                 igual["fonte_certa"] = fonte
             else:
