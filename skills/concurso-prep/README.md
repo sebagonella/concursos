@@ -57,17 +57,17 @@ subagents**, checa os pré-requisitos, roda o smoke test da skill instalada e li
 `__pycache__`. Copiar as pastas à mão deixa os subagents para trás.
 
 ```bash
-# global (todos os projetos), todas as skills
+# todas as skills, no .claude/ da raiz do repositório (o padrão: local ao projeto)
 bash scripts/install.sh
 
 # só esta skill
 bash scripts/install.sh --only concurso-prep
 
-# local: instala no .claude/ do diretório atual em vez de ~/.claude/
-bash scripts/install.sh --local --only concurso-prep
+# em ~/.claude/, para todos os projetos: só com a flag explícita
+bash scripts/install.sh --global --only concurso-prep
 
 bash scripts/install.sh --list        # o que há disponível e em que versão
-bash scripts/install.sh --uninstall   # remover
+bash scripts/install.sh --uninstall   # remover (com --only, só a skill e os subagents dela)
 ```
 
 > **Reinicie a sessão do Claude Code** depois de instalar ou atualizar — as skills são
@@ -369,8 +369,9 @@ concurso-prep/
 │   └── templates/              # 15 templates .md.tpl
 ├── scripts/
 │   ├── extract_edital.py       # PDF/DOCX/MD → texto
-│   ├── fetch_lei.py            # lei/decreto de fonte oficial → MD + PDF (item 9)
-│   ├── fetch_pdf.py            # download robusto (fonte que já serve PDF nativo)
+│   ├── compor_base.py          # concurso inaugural: base composta de editais de referência
+│   ├── fetch_lei.py            # lei/decreto de fonte oficial → MD (só o vigente) + PDF (item 9)
+│   ├── fetch_pdf.py            # baixa PDF e só grava o que é PDF (editais, provas)
 │   ├── slugify.py              # nomes de pasta UPPERCASE
 │   ├── materia_id.py           # FONTE DE VERDADE da identidade de matéria
 │   ├── edital_hash.py          # FONTE DE VERDADE do edital_hash (texto + PDF)
@@ -388,7 +389,7 @@ concurso-prep/
 
 ## 📜 Changelog
 
-Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.14.0** — três silêncios viraram aviso nomeado: erro de encoding fazia três checks aprovarem em branco (e ainda derrubava o validador por dois caminhos), e `migrar_meta` marcava matéria como comum a todos os cargos por omissão. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
+Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.16.1** — `fetch_pdf.py` só grava o que é PDF: página de erro não vira `.pdf` e download ruim não apaga o arquivo bom. Na 1.16.0: concurso inaugural, com `--base composta` para o primeiro concurso de um órgão (sem edital anterior).
 
 ---
 

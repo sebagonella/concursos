@@ -17,12 +17,19 @@ Estratégia:
 
 Uso:
     python book_index.py --livro <arquivo> --assuntos <assuntos.json> \
-        [--out mapa-localizacao.json] [--ocr auto|forcar|nunca] [--json]
+        [--out mapa-localizacao.json [--forcar]] [--ocr auto|forcar|nunca] [--json]
 
 <assuntos.json> = {"materia": "Língua Portuguesa",
                    "assuntos": ["Concordância verbal", "Regência", ...]}
 
+`--out` NÃO grava por cima de um mapa que já existe com outro conteúdo: o mapa é
+corrigido à mão depois de gerado (página conferida no livro, artigo→página de uma
+norma), e essa correção não tem como ser recalculada. Nesse caso nada é gravado, o
+mapa recém-calculado sai no stdout com `gravacao.estado: "ja_existia"` e o exit é 3.
+`--forcar` grava assim mesmo, com backup (`.bak`, `.2.bak`…).
+
 Exit: 0 ok · 1 erro de leitura · 2 nenhum texto extraído (livro é imagem e OCR off)
+      · 3 --out já existe com outro conteúdo e nada foi gravado
 """
 import argparse
 import json
@@ -35,6 +42,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from textmatch import normalizar, score_match, densidade_termos, tokens_significativos  # noqa: E402
+from backup import guardar  # noqa: E402
 
 
 CONF_ALTA, CONF_MEDIA, CONF_BAIXA = "alta", "media", "baixa"
@@ -283,13 +291,59 @@ def localizar_por_densidade(assunto: str, paginas: list[str]) -> dict | None:
 
 
 # --------------------------------------------------------------------------- #
+# 4. Gravação do mapa
+# --------------------------------------------------------------------------- #
+def gravar_mapa(destino: Path, saida: str, novo: dict, forcar: bool) -> dict:
+    """Grava o mapa em `destino` sem passar por cima de um que já existe.
+
+    O mapa não é só saída desta execução: é corrigido depois de gerado. Medido nos
+    9 `mapa-localizacao*.json` do vault: das 58 localizações, **nenhuma** tem
+    `metodo` `toc` ou `densidade`, os únicos que este script emite — todas foram
+    reescritas lendo o livro (`ancora-capitulo`, `mapeamento por artigo`, `leitura
+    verificada`). O `write_text` incondicional trocava isso pelo palpite
+    recalculado, sem backup e com "OK: mapa salvo". O risco é o do modo seletivo,
+    que roda o indexador de novo para cada tópico da mesma matéria.
+
+    O padrão é o da skill inteira: existente e diferente → não grava e REPORTA;
+    `--forcar` grava com backup. Devolve o que aconteceu, para o JSON de saída:
+    `estado` é `gravado` | `inalterado` | `ja_existia` | `forcado`.
+    """
+    info = {"arquivo": str(destino)}
+    if not destino.exists():
+        destino.write_text(saida, encoding="utf-8")
+        return {**info, "estado": "gravado"}
+    if destino.read_bytes() == saida.encode("utf-8"):
+        return {**info, "estado": "inalterado"}
+    # o que a sobrescrita custaria, em assuntos — é o dado para decidir o --forcar
+    try:
+        antigas = json.loads(destino.read_text(encoding="utf-8")).get("localizacoes") or {}
+    except (ValueError, AttributeError, UnicodeDecodeError):
+        antigas = {}
+    novas = novo.get("localizacoes") or {}
+    info["so_no_existente"] = sorted(a for a in antigas if a not in novas)
+    info["localizacao_diferente"] = sorted(
+        a for a in antigas if a in novas and antigas[a] != novas[a])
+    if not forcar:
+        return {**info, "estado": "ja_existia"}
+    bak = guardar(destino)
+    destino.write_text(saida, encoding="utf-8")
+    return {**info, "estado": "forcado", "backup": str(bak)}
+
+
+# --------------------------------------------------------------------------- #
 # main
 # --------------------------------------------------------------------------- #
 def main():
     ap = argparse.ArgumentParser(description="Localiza assuntos dentro de um livro")
     ap.add_argument("--livro", type=Path, required=True)
     ap.add_argument("--assuntos", type=Path, required=True, help="JSON com materia+assuntos")
-    ap.add_argument("--out", type=Path, default=None)
+    ap.add_argument("--out", type=Path, default=None,
+                    help="grava o mapa neste arquivo. Se ele já existe com outro "
+                         "conteúdo, NÃO grava: reporta em `gravacao` e sai com 3")
+    ap.add_argument("--forcar", action="store_true",
+                    help="com --out: grava por cima de um mapa existente e diferente, "
+                         "fazendo backup (.bak, .2.bak…) antes. O mapa guarda as "
+                         "páginas corrigidas à mão")
     ap.add_argument("--ocr", choices=["auto", "forcar", "nunca"], default="auto")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
@@ -338,13 +392,32 @@ def main():
                     f"CONFERIR (confiança baixa): {assunto} -> págs {loc['paginas']}")
 
     saida = json.dumps(resultado, indent=2, ensure_ascii=False)
+    recusado = False
     if args.out:
-        args.out.write_text(saida, encoding="utf-8")
-        sys.stderr.write(f"OK: mapa salvo em {args.out}\n")
-    if args.json or not args.out:
+        # o arquivo recebe só o mapa; `gravacao` é sobre ESTA execução e vai no
+        # stdout — gravá-la no arquivo faria o mapa mudar a cada rodada
+        gravacao = gravar_mapa(args.out, saida, resultado, args.forcar)
+        recusado = gravacao["estado"] == "ja_existia"
+        if recusado:
+            sys.stderr.write(
+                f"AVISO: {args.out} já existe com outro conteúdo — NÃO gravado. O mapa "
+                f"guarda páginas corrigidas à mão. Use outro --out (um mapa por "
+                f"tópico/fonte) ou --forcar, que grava com backup.\n")
+        elif gravacao["estado"] == "forcado":
+            sys.stderr.write(f"OK: mapa salvo em {args.out} "
+                             f"(anterior em {Path(gravacao['backup']).name})\n")
+        elif gravacao["estado"] == "inalterado":
+            sys.stderr.write(f"OK: {args.out} já tinha este mesmo mapa — nada a gravar\n")
+        else:
+            sys.stderr.write(f"OK: mapa salvo em {args.out}\n")
+        saida = json.dumps({**resultado, "gravacao": gravacao},
+                           indent=2, ensure_ascii=False)
+    # recusado: o mapa calculado sai no stdout mesmo sem --json — quem consome é o
+    # agente, que lê o JSON; aviso só no stderr seria trabalho perdido em silêncio
+    if args.json or not args.out or recusado:
         print(saida)
 
-    sys.exit(0)
+    sys.exit(3 if recusado else 0)
 
 
 if __name__ == "__main__":

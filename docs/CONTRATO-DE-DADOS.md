@@ -130,7 +130,7 @@ nas duas skills.
 | `aprofundamento` | string | publica | o id (`padrao--pestana`) |
 | `nivel` | `padrao` \| `detalhado` | publica, afere | |
 | `fontes` | string | publica | texto legível; o id manda |
-| `fontes_notebook` | lista | notebooklm, publica | `[]` declarado ≠ ausente |
+| `fontes_notebook` | lista | aprofunda (`notebooklm_pack.py`), publica | `[]` declarado ≠ ausente; a `concurso-notebooklm` **não** lê este campo — ver §4 |
 | `status` | `nao-iniciado` \| `revisar` \| `concluido` | publica | |
 | `notebooklm_url`, `notebooklm_*` | string | publica | escritos pela Etapa 4 |
 
@@ -154,20 +154,42 @@ página tenta extrair e **degrada**, nunca exige o formato.
 
 ## 4. `_fonte-notebooklm.md` — contrato da automação
 
-O que a `concurso-notebooklm` consome vive no **frontmatter**, nunca no texto
-corrido: extrair nome de arquivo por regex de prosa foi o que fez o roteiro do mapa
-mental e o do report chegarem vazios ao site.
+Os **nomes** que a `concurso-notebooklm` consome vivem no **frontmatter**, nunca no
+texto corrido: extrair nome de arquivo por regex de prosa foi o que fez o roteiro do
+mapa mental e o do report chegarem vazios ao site.
 
 | Campo | Quem escreve | Quem lê |
 |---|---|---|
 | `nome_notebook` | aprofunda | notebooklm (cria o notebook), publica (exibe) |
 | `arquivo_podcast` / `_mapa_mental` / `_video` / `_report` | aprofunda | notebooklm (nomeia o download), publica (detecta a mídia) |
 | `notebooklm_id`, `notebooklm_url`, `notebooklm_status` | notebooklm | publica (botão do notebook) |
-| `notebooklm_fontes_subidas` / `_faltando` | notebooklm | publica (ficha) |
+| `notebooklm_fontes_subidas` / `_faltando` | notebooklm | ninguém por código: é o registro, para quem abre o pacote, de com que fontes a mídia foi gerada |
 
-O estado volátil (os `task_id` em voo) fica no sidecar
-`_notebooklm-estado.json`, fora do frontmatter — ele muda a cada execução e cada
-mudança dispararia o backup do gerador.
+Do **corpo** a automação lê duas coisas, pela estrutura e não pela prosa
+(`pacote.py`):
+
+| Trecho do corpo | Quem escreve | O que a notebooklm lê |
+|---|---|---|
+| Seção `## 1. Fontes para subir no notebook` | aprofunda (`montar_lista_fontes`) | de cada item numerado, o nome de arquivo entre crases — são as fontes a subir, nesta ordem. Item sem nome entre crases (o recorte do livro, marcado *(Referência)*) não sobe |
+| Primeiro bloco cercado de cada seção de gerável | aprofunda | o prompt, enviado byte a byte |
+
+É por aqui que o `fontes_notebook` do assunto (§3) chega ao notebook: a
+`concurso-aprofunda` o lê ao montar a lista da seção 1, e a `concurso-notebooklm`
+sobe o que a lista traz. Mudar `fontes_notebook` sem regerar o pacote não muda o que
+sobe; e a ficha do site mostra o **declarado** (`fontes_notebook`), não o que subiu
+(`notebooklm_fontes_subidas`).
+
+O estado volátil fica no sidecar `_notebooklm-estado.json`, fora do frontmatter —
+ele muda a cada execução e cada mudança dispararia o backup do gerador. É também a
+memória do que já foi **pedido**: enquanto uma tarefa está lá, a mídia não é pedida
+de novo.
+
+| Chave do sidecar | Conteúdo |
+|---|---|
+| `notebook_id` | o mesmo do frontmatter |
+| `tarefas[].tipo`, `.task_id`, `.arquivo` | o gerável, o id da geração em voo e o nome com que salvar |
+| `tarefas[].pedido_em` | data **e hora** ISO do pedido (`2026-12-05T13:15:00`) — o teto de idade da coleta é contado daqui. Sidecar gravado até a 0.5.0 traz só a data, que vale como o fim daquele dia |
+| `tarefas[].tentativas` | downloads que caíram (a tarefa é dada por perdida no terceiro) |
 
 ---
 
@@ -179,7 +201,7 @@ Saída do `site_collector.py`, entrada do `site_builder.py`. É contrato públic
 nunca escrito à mão.
 
 Chaves de topo: `concurso`, `dir`, `meta`, `escopos[]`, `cargos[]` (alias de
-compatibilidade), `descartados_placeholder[]`, `resumo`.
+compatibilidade), `descartados_placeholder[]`, `baralhos_sem_cartao[]`, `resumo`.
 
 Dentro de cada escopo, as que mais confundem:
 

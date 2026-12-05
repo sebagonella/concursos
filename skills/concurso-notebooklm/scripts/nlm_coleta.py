@@ -4,9 +4,14 @@ nlm_coleta.py — baixa o que ficou pronto e salva com o nome que o site reconhe
 
     nlm_coleta.py --aprofundamento <.../assuntos/crase/padrao--pestana>
     nlm_coleta.py --assuntos-dir <.../lingua-portuguesa/assuntos>
+    nlm_coleta.py --assuntos-dir <...> --nivel padrao --assunto crase
 
 Roda quantas vezes quiser: o que já está no disco é pulado, e o que ainda está
 gerando continua no sidecar para a próxima passada.
+
+Tarefa que segue pendente além do teto (`executor.IDADE_MAXIMA_H` horas de relógio
+depois do pedido) é dada por perdida e sai do sidecar — o `nlm_run` seguinte a pede
+de novo. `--ignorar-idade` segura a tarefa, para a geração que só está demorando.
 
 A extensão do arquivo salvo sai dos BYTES, não da declaração — o site casa prefixo e
 extensão, então nome errado não vira outro tipo de mídia, vira invisível.
@@ -26,6 +31,7 @@ sys.path.insert(0, str(AQUI))
 
 import executor as exe_mod      # noqa: E402
 import pacote as pac_mod        # noqa: E402
+import plano as plano_mod       # noqa: E402
 import porta as porta_mod       # noqa: E402
 from nlm_run import pacotes_alvo  # noqa: E402
 
@@ -35,9 +41,13 @@ def main() -> int:
     alvo = ap.add_mutually_exclusive_group(required=True)
     alvo.add_argument("--assuntos-dir", type=Path)
     alvo.add_argument("--aprofundamento", type=Path)
-    ap.add_argument("--assunto", action="append", default=[])
+    ap.add_argument("--assunto", action="append", default=[],
+                    help="restringe a estes slugs (repetível; com --assuntos-dir)")
+    ap.add_argument("--nivel", choices=plano_mod.NIVEIS, default=None,
+                    help="só os aprofundamentos deste nível (com --assuntos-dir)")
     ap.add_argument("--ignorar-idade", action="store_true",
-                    help="não desistir de tarefa antiga (padrão: desiste após 6h)")
+                    help="não desistir de tarefa antiga (padrão: desiste "
+                         f"{exe_mod.IDADE_MAXIMA_H} h depois do pedido)")
     ap.add_argument("--executavel", default="notebooklm")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
@@ -61,7 +71,8 @@ def main() -> int:
         print(json.dumps({
             "modo": "dry-run",
             "com_tarefas_em_voo": len(pendentes),
-            "itens": [{"pacote": p.pasta.name,
+            "itens": [{"assunto": p.pasta.parent.name,
+                       "pacote": p.pasta.name,
                        "tarefas": [{"tipo": t["tipo"], "pedido_em": t.get("pedido_em")}
                                    for t in ts]}
                       for p, ts in pendentes],
@@ -80,6 +91,12 @@ def main() -> int:
                          "  pip install -r skills/concurso-notebooklm/requirements.txt\n")
         return 2
 
+    # Mesmo aviso do nlm_run, e pelo mesmo motivo: sai antes de tocar a rede.
+    aviso = porta_mod.aviso_de_versao(porta_mod.PortaCLI.versao(args.executavel),
+                                      args.executavel)
+    if aviso:
+        sys.stderr.write(f"AVISO: {aviso}\n\n")
+
     porta = porta_mod.PortaCLI(args.executavel)
     itens, baixadas, falhou, rels = [], 0, False, []
     for pac, _ in pendentes:
@@ -91,12 +108,15 @@ def main() -> int:
         rels.append(rel)
         baixadas += len(rel.baixadas)
         falhou = falhou or bool(rel.falhas)
-        itens.append({"pacote": pac.pasta.name, "baixadas": rel.baixadas,
+        itens.append({"assunto": pac.pasta.parent.name,
+                      "pacote": pac.pasta.name, "baixadas": rel.baixadas,
                       "falhas": rel.falhas,
                       "ainda_gerando": pac_mod.ler(pac.caminho).status == "gerando"})
 
-    print(json.dumps({"coletadas": baixadas, "itens": itens},
-                     indent=2, ensure_ascii=False))
+    saida = {"coletadas": baixadas, "itens": itens}
+    if aviso:
+        saida["aviso_versao"] = aviso
+    print(json.dumps(saida, indent=2, ensure_ascii=False))
     if any(i["ainda_gerando"] for i in itens):
         sys.stderr.write("\nAinda há geração em voo. Rode este mesmo comando de novo "
                          "em alguns minutos.\n")

@@ -146,15 +146,25 @@ em **HTML**, não em PDF — por isso a conversão HTML→MD e HTML→PDF.
        --formatos md,pdf \
        --whitelist "<fontes_leis do config>"
    ```
-4. O script baixa o HTML, extrai o texto, gera:
+4. O script baixa o HTML, extrai o texto **vigente** e gera:
    - `{slug}.md` — com frontmatter Obsidian, capítulos/artigos realçados, link para a fonte
+     e `trechos_revogados_omitidos: N` (a redação riscada no Planalto **não** entra;
+     `--manter-revogado` a guarda como `~~riscado~~`)
    - `{slug}.pdf` — via weasyprint (se disponível) ou reportlab (fallback)
-5. Exit codes: `0` ambos ok · `2` md ok mas pdf falhou (registrar em falhas) ·
-   `1` erro de rede · `4` domínio fora da whitelist.
+   O stdout é **uma linha JSON** (`gravados`, `inalterados`, `preservados`, `backups`,
+   `trechos_revogados`) — leia dali, não do stderr.
+5. Exit codes: `0` ok · `2` md ok mas pdf falhou (registrar em falhas) · `1` erro de rede ·
+   `4` domínio fora da whitelist · `5` a página não trouxe a lei (nada gravado) ·
+   `6` **já existe um `.md` diferente** e ele foi preservado — pode ser anotação do
+   usuário ou a lei mudou: **não use `--forcar` por conta própria**, registre em
+   pendências e reporte · `7` a fonte é PDF/binário (use `fetch_pdf.py`).
 6. Falhas vão para `.logs/{ORGAO}_{ANO}/downloads-falhos.md` (item 15).
 
-> Observação: `fetch_pdf.py` (download direto de PDF) continua disponível para o
-> raro caso de a fonte já servir PDF nativo. Para leis, o padrão é `fetch_lei.py`.
+> Observação: quando a fonte já serve PDF nativo (norma de autarquia, resolução),
+> use `python scripts/fetch_pdf.py "<url>" --out "<destino>.pdf"`. Ele só grava o que
+> é PDF: saída `2` = a resposta não era PDF e **nada** foi gravado (registre em
+> falhas); saída `6` = já existe um PDF diferente, preservado — **não use `--forcar`
+> por conta própria**. Para leis, o padrão é `fetch_lei.py`.
 
 #### Nomenclatura padrão dos arquivos:
 
@@ -210,7 +220,7 @@ Após downloads, gerar `{output_dir}/leis-baixadas/00-INDICE.md`:
 - Se a lei tiver versão muito grande (compiladão), preferir versão simples
 
 ### Validação
-- Após cada download, verificar header `%PDF-` nos primeiros bytes
+- PDF se baixa com `scripts/fetch_pdf.py`, que valida o `%PDF-` antes de gravar — não com `curl` direto, que salva página de erro como `.pdf`
 - Se falhar, retry 1x com User-Agent diferente
 - Se falhar 2x, registrar em pendências
 

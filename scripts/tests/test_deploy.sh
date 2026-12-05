@@ -9,9 +9,10 @@
 # na saída. Falha silenciosa, a classe que este repositório trata como a pior.
 #
 # Nada aqui toca a rede: `ssh`, `scp`, `rsync` e `docker` são substituídos por
-# stubs no início do PATH, que registram o argv num log. O vault de teste sai da
-# fixture da `concurso-publica` — a mesma que a suíte dela usa, para o deploy não
-# testar contra um concurso que o gerador nunca produz.
+# stubs no início do PATH, que registram o argv num log (nos casos do `--setup` o
+# `ssh` vira um servidor de mentira dentro de $TMP — ver os stubs). O vault de
+# teste sai da fixture da `concurso-publica` — a mesma que a suíte dela usa, para
+# o deploy não testar contra um concurso que o gerador nunca produz.
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -27,20 +28,66 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 # --- stubs ------------------------------------------------------------------
-# Cada um grava a linha de comando no seu log e sai com STUB_RC. O `ssh` também
-# imprime STUB_SSH_SAIDA, que é como se simula "porta ocupada" e "container
-# rodando" sem servidor nenhum.
+# Cada um grava a linha de comando no seu log e sai com STUB_RC.
 mkdir -p "$TMP/bin" "$TMP/log"
-for prog in ssh scp rsync docker; do
+for prog in scp rsync; do
   cat > "$TMP/bin/$prog" <<STUB
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >> "\$STUB_LOG/$prog.log"
 printf '%s\n' "$prog \$*" >> "\$STUB_LOG/ordem.log"
-[[ "$prog" == "ssh" ]] && printf '%s' "\${STUB_SSH_SAIDA:-}"
 exit \${STUB_RC:-0}
 STUB
-  chmod +x "$TMP/bin/$prog"
 done
+
+# O `ssh` tem dois modos:
+#
+#   - simples (padrão): imprime STUB_SSH_SAIDA e sai com STUB_SSH_RC. Basta para o
+#     deploy, que só faz UMA pergunta ao servidor antes do rsync (a listagem dos
+#     concursos publicados). STUB_SSH_RC é só dele: é o que simula "o ssh falhou e
+#     o rsync teria funcionado", que é exatamente o caso em que a guarda importa.
+#
+#   - servidor de mentira (STUB_SERVIDOR=<pasta>): o comando "remoto" roda AQUI, de
+#     verdade, com o CONCURSOS_DIR apontando para dentro de $TMP. O `--setup` faz
+#     várias perguntas e escritas encadeadas (porta, mkdir, index.html, .env), e
+#     uma resposta única para todas não distingue "há site publicado" de "não há".
+#     Assim o teste confere o ESTADO FINAL do disco, não a grafia do comando. Nada
+#     sai de $TMP, e `docker`, `ss` e `netstat` seguem stubs: ninguém é consultado
+#     de verdade.
+cat > "$TMP/bin/ssh" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$STUB_LOG/ssh.log"
+printf '%s\n' "ssh $*" >> "$STUB_LOG/ordem.log"
+if [[ -n "${STUB_SERVIDOR:-}" ]]; then
+  cd "$STUB_SERVIDOR" || exit 255
+  shift                               # $1 é usuario@host
+  exec bash -c "$*"
+fi
+printf '%s' "${STUB_SSH_SAIDA:-}"
+exit "${STUB_SSH_RC:-${STUB_RC:-0}}"
+STUB
+
+# `docker compose port <serviço> 80` responde com a porta que o container do site
+# publica. STUB_CONTAINER_PORTA vazio = container fora do ar, e aí o docker de
+# verdade sai com erro e sem saída.
+cat > "$TMP/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$STUB_LOG/docker.log"
+printf '%s\n' "docker $*" >> "$STUB_LOG/ordem.log"
+if [[ " $* " == *" compose port "* ]]; then
+  [[ -n "${STUB_CONTAINER_PORTA:-}" ]] || exit 1
+  printf '0.0.0.0:%s\n' "$STUB_CONTAINER_PORTA"
+fi
+exit "${STUB_RC:-0}"
+STUB
+
+# quem escuta em cada porta do "servidor": STUB_SS_SAIDA, no formato do `ss -ltnp`
+for prog in ss netstat; do
+  cat > "$TMP/bin/$prog" <<'STUB'
+#!/usr/bin/env bash
+printf '%s' "${STUB_SS_SAIDA:-}"
+STUB
+done
+chmod +x "$TMP/bin"/*
 export STUB_LOG="$TMP/log"
 export PATH="$TMP/bin:$PATH"
 
@@ -276,11 +323,28 @@ fi
 # ===========================================================================
 # --setup
 # ===========================================================================
-rm -f "$STUB_LOG"/*.log
-env DEPLOY_ENV=/dev/null CONCURSOS_HOST="h" CONCURSOS_USER="u" CONCURSOS_DIR="/destino" \
-    CONCURSOS_PORTA="9999" BUILD_DIR="$BUILD" \
-    STUB_SSH_SAIDA=$'LISTEN 0 4096 *:9999 users:(("nginx",pid=1))\n' \
-    bash "$DEPLOY" --setup > "$TMP/saida.log" 2>&1
+# Roda contra o servidor de mentira (ver o stub do ssh): $SERVIDOR faz as vezes do
+# disco de lá, e o CONCURSOS_DIR mora dentro dele.
+SERVIDOR="$TMP/servidor"
+DESTINO="$SERVIDOR/opt/concursos"
+servidor_novo() { rm -rf "$SERVIDOR"; mkdir -p "$SERVIDOR"; }
+publicar_no_servidor() { # um site já no ar, como o deploy o deixa
+  mkdir -p "$DESTINO/site/alfa_2026"
+  echo '<h1>SITE PUBLICADO DE VERDADE</h1>' > "$DESTINO/site/index.html"
+  cp "$DESTINO/site/index.html" "$TMP/index-publicado.html"
+}
+rodar_setup() { # as variáveis STUB_* vêm do chamador, por prefixo
+  rm -f "$STUB_LOG"/*.log
+  env DEPLOY_ENV=/dev/null CONCURSOS_HOST="h" CONCURSOS_USER="u" \
+      CONCURSOS_DIR="$DESTINO" CONCURSOS_PORTA="9999" BUILD_DIR="$BUILD" \
+      STUB_SERVIDOR="$SERVIDOR" \
+      bash "$DEPLOY" --setup > "$TMP/saida.log" 2>&1
+}
+PORTA_DE_OUTRO=$'LISTEN 0 4096 *:9999 *:* users:(("nginx",pid=1))\n'
+PORTA_DO_DOCKER=$'LISTEN 0 4096 0.0.0.0:9999 0.0.0.0:* users:(("docker-proxy",pid=7))\n'
+
+servidor_novo
+STUB_SS_SAIDA="$PORTA_DE_OUTRO" rodar_setup
 rc=$?
 if [[ "$rc" -ne 0 ]] && ! chamou scp; then
   ok "setup_aborta_quando_a_porta_esta_ocupada"
@@ -288,19 +352,87 @@ else
   fail "setup_aborta_quando_a_porta_esta_ocupada" "rc=$rc, scp=$(log_de scp)"
 fi
 
-rm -f "$STUB_LOG"/*.log
-env DEPLOY_ENV=/dev/null CONCURSOS_HOST="h" CONCURSOS_USER="u" CONCURSOS_DIR="/destino" \
-    CONCURSOS_PORTA="9999" BUILD_DIR="$BUILD" STUB_SSH_SAIDA="" \
-    bash "$DEPLOY" --setup > "$TMP/saida.log" 2>&1
+servidor_novo
+rodar_setup
 if log_de scp | grep -q "docker-compose.yml" && log_de scp | grep -q "nginx.conf"; then
   ok "setup_copia_compose_e_nginx"
 else
   fail "setup_copia_compose_e_nginx" "$(log_de scp)"
 fi
-if log_de ssh | grep -q "docker compose up -d" && log_de ssh | grep -q "CONCURSOS_PORTA=%s"; then
+if log_de docker | grep -q "compose up -d" \
+   && grep -qx "CONCURSOS_PORTA=9999" "$DESTINO/.env" 2>/dev/null; then
   ok "setup_sobe_o_container_e_grava_a_porta"
 else
-  fail "setup_sobe_o_container_e_grava_a_porta" "$(log_de ssh)"
+  fail "setup_sobe_o_container_e_grava_a_porta" \
+       "docker: $(log_de docker) | .env: $(cat "$DESTINO/.env" 2>&1)"
+fi
+# o placeholder é o que troca o "403 Forbidden" cru por uma página que diz o que
+# fazer — a correção abaixo não pode levá-lo junto
+if grep -q "Site ainda não publicado" "$DESTINO/site/index.html" 2>/dev/null; then
+  ok "setup_em_servidor_sem_site_grava_o_placeholder"
+else
+  fail "setup_em_servidor_sem_site_grava_o_placeholder" \
+       "site/ ficou com: $(find "$DESTINO/site" -mindepth 1 -printf '%P ' 2>&1)"
+fi
+
+# --- --setup sobre site já publicado -------------------------------------------
+#
+# O `--setup` gravava o placeholder "Site ainda não publicado" em `site/index.html`
+# SEM olhar se já havia site: reexecutá-lo (para reenviar um nginx.conf, por
+# exemplo) trocava a página inicial do site no ar por "falta publicar", até o
+# deploy seguinte. Só não acontecia toda vez porque um segundo defeito abortava
+# antes — a conferência de porta barrava a porta ocupada pelo PRÓPRIO container.
+servidor_novo
+publicar_no_servidor
+rodar_setup
+rc=$?
+if [[ "$rc" -eq 0 ]] && cmp -s "$TMP/index-publicado.html" "$DESTINO/site/index.html"; then
+  ok "setup_nao_sobrescreve_site_ja_publicado"
+else
+  fail "setup_nao_sobrescreve_site_ja_publicado" \
+       "rc=$rc, index.html agora: $(head -c 120 "$DESTINO/site/index.html" 2>&1)"
+fi
+if grep -q "preservado" "$TMP/saida.log" && ! grep -q "Falta publicar" "$TMP/saida.log"; then
+  ok "setup_sobre_site_existente_diz_que_preservou"
+else
+  fail "setup_sobre_site_existente_diz_que_preservou" "$(tail -8 "$TMP/saida.log")"
+fi
+
+servidor_novo
+publicar_no_servidor
+STUB_SS_SAIDA="$PORTA_DO_DOCKER" STUB_CONTAINER_PORTA=9999 rodar_setup
+rc=$?
+if [[ "$rc" -eq 0 ]] && chamou scp && log_de docker | grep -q "compose up -d"; then
+  ok "setup_tolera_porta_ocupada_pelo_proprio_container"
+else
+  fail "setup_tolera_porta_ocupada_pelo_proprio_container" \
+       "rc=$rc: $(tail -4 "$TMP/saida.log")"
+fi
+if cmp -s "$TMP/index-publicado.html" "$DESTINO/site/index.html"; then
+  ok "setup_reexecutado_com_container_no_ar_preserva_o_site"
+else
+  fail "setup_reexecutado_com_container_no_ar_preserva_o_site" \
+       "index.html agora: $(head -c 120 "$DESTINO/site/index.html" 2>&1)"
+fi
+# `docker compose up -d` não recria container cujo compose não mudou: nginx.conf
+# reenviado e não recarregado seria a falha silenciosa da vez
+if grep -q "docker compose restart" "$TMP/saida.log"; then
+  ok "setup_reexecutado_avisa_que_o_nginx_conf_pede_restart"
+else
+  fail "setup_reexecutado_avisa_que_o_nginx_conf_pede_restart" "$(tail -8 "$TMP/saida.log")"
+fi
+
+# a tolerância é com o PRÓPRIO container NAQUELA porta: container no ar em outra
+# porta não autoriza tomar uma que é de terceiro
+servidor_novo
+publicar_no_servidor
+STUB_SS_SAIDA="$PORTA_DE_OUTRO" STUB_CONTAINER_PORTA=8099 rodar_setup
+rc=$?
+if [[ "$rc" -ne 0 ]] && ! chamou scp; then
+  ok "setup_com_container_em_outra_porta_ainda_barra_porta_de_terceiro"
+else
+  fail "setup_com_container_em_outra_porta_ainda_barra_porta_de_terceiro" \
+       "rc=$rc, scp=$(log_de scp)"
 fi
 
 # --- guarda: build menor que o servidor DESPUBLICA -----------------------------
@@ -349,6 +481,142 @@ if STUB_SSH_SAIDA=$'alfa_2026\nbeta_2027_previsto' rodar_deploy --concurso-dir "
   fi
 else
   fail "build_completo_nao_dispara_a_guarda" "$(cat "$TMP/saida.log")"
+fi
+
+# --- guarda: sem conseguir listar o servidor, não há guarda ----------------------
+#
+# A listagem vinha de `mapfile < <(ssh … | sort)`. Substituição de processo não
+# propaga o status: com o ssh falhando, a lista do servidor ficava VAZIA, nada
+# "sumiria", e o `rsync --delete` seguia como se tivesse sido conferido. A guarda
+# falhava aberta justamente quando não tinha como saber.
+#
+# STUB_SSH_RC derruba só o ssh — o rsync do stub continua "funcionando", que é o
+# caso que importa: se os dois caíssem juntos, o rsync falharia sozinho.
+if STUB_SSH_RC=255 rodar_deploy --concurso-dir "$ALFA"; then
+  fail "guarda_aborta_quando_nao_consegue_listar_o_servidor" "saiu com 0"
+elif grep -q "ABORTADO" "$TMP/saida.log" && grep -qi "listar" "$TMP/saida.log"; then
+  ok "guarda_aborta_quando_nao_consegue_listar_o_servidor"
+else
+  fail "guarda_aborta_quando_nao_consegue_listar_o_servidor" \
+       "falhou, mas sem dizer o motivo: $(tail -5 "$TMP/saida.log")"
+fi
+if ! chamou rsync; then
+  ok "guarda_sem_listagem_nao_chega_ao_rsync"
+else
+  fail "guarda_sem_listagem_nao_chega_ao_rsync" \
+       "o rsync --delete rodou sem a lista do servidor: $(log_de rsync)"
+fi
+
+# listagem que veio pela metade (saída + erro) é tão inútil quanto nenhuma: aqui o
+# servidor "tem" só o alfa, e o gama que sumiria nunca chegou a ser lido
+STUB_SSH_SAIDA=$'alfa_2026\n' STUB_SSH_RC=1 rodar_deploy --concurso-dir "$ALFA"
+if ! chamou rsync; then
+  ok "guarda_desconfia_de_listagem_que_terminou_em_erro"
+else
+  fail "guarda_desconfia_de_listagem_que_terminou_em_erro" \
+       "aceitou a listagem parcial e enviou: $(log_de rsync)"
+fi
+
+# `--permitir-remocao` autoriza remover o que a listagem MOSTROU; não autoriza
+# enviar às cegas
+STUB_SSH_RC=255 rodar_deploy --concurso-dir "$ALFA" --permitir-remocao
+if ! chamou rsync; then
+  ok "permitir_remocao_nao_dispensa_a_listagem"
+else
+  fail "permitir_remocao_nao_dispensa_a_listagem" "enviou sem listar: $(log_de rsync)"
+fi
+
+# ===========================================================================
+# nginx.conf: arquivo oculto não é servido, e todo texto sai declarado UTF-8
+# ===========================================================================
+# Não há nginx aqui para subir, então o que se confere é a configuração e — mais
+# importante — a premissa dela: o site não pode DEPENDER de nada que comece com
+# ponto, senão a regra que protege o manifesto quebra uma página.
+NGINX="$REPO_ROOT/deploy/nginx.conf"
+diretivas() { grep -nvE '^[[:space:]]*#' "$NGINX"; }      # sem os comentários
+
+# O gerador publica um `.concurso.json` por concurso (é o que o próprio deploy lê
+# para reconstruir o build), e nele vai o caminho ABSOLUTO do vault na máquina de
+# quem publicou. O rsync leva tudo; sem a regra, qualquer um na rede o baixava.
+linha_oculto=$(diretivas | grep -E 'location[[:space:]]+~[[:space:]]+/\\\.[[:space:]]*\{' \
+               | head -1 | cut -d: -f1)
+if [[ -n "$linha_oculto" ]] \
+   && sed -n "${linha_oculto},$((linha_oculto + 3))p" "$NGINX" | grep -q "deny all;"; then
+  ok "nginx_nega_arquivo_oculto"
+else
+  fail "nginx_nega_arquivo_oculto" "sem 'location ~ /\\. { deny all; }' em deploy/nginx.conf"
+fi
+
+# Entre `location` de regex vale a PRIMEIRA que casa, na ordem do arquivo: depois
+# da regra de `.html`, um `/.qualquer.html` seria servido por ela.
+linha_html=$(diretivas | grep -E 'location[[:space:]]+~\*?[[:space:]]+\\\.html\$' \
+             | head -1 | cut -d: -f1)
+if [[ -n "$linha_oculto" && -n "$linha_html" && "$linha_oculto" -lt "$linha_html" ]]; then
+  ok "nginx_regra_de_oculto_vem_antes_da_de_html"
+else
+  fail "nginx_regra_de_oculto_vem_antes_da_de_html" \
+       "oculto na linha '${linha_oculto:-ausente}', html na linha '${linha_html:-ausente}'"
+fi
+
+if diretivas | grep -qE ':[[:space:]]*charset[[:space:]]+utf-8;'; then
+  ok "nginx_declara_charset_utf8"
+else
+  fail "nginx_declara_charset_utf8" "sem 'charset utf-8;' em deploy/nginx.conf"
+fi
+
+# `charset` só alcança os tipos de `charset_types`, e o padrão do nginx não inclui
+# markdown — justamente o tipo que este arquivo declara para as leis baixadas
+if diretivas | grep -E ':[[:space:]]*charset_types[[:space:]]' | grep -q "text/markdown"; then
+  ok "nginx_charset_alcanca_o_markdown"
+else
+  fail "nginx_charset_alcanca_o_markdown" "charset_types sem text/markdown"
+fi
+
+# A premissa. O build de teste é o da fixture da concurso-publica, o mesmo de todo
+# o resto desta suíte.
+if python3 - "$BUILD" > "$TMP/ocultos.log" 2>&1 <<'PY'
+import re
+import sys
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+raiz = Path(sys.argv[1])
+problemas = []
+
+# 1. o que o build tem de oculto é só o manifesto — se o gerador passar a publicar
+#    outro arquivo com ponto, alguém tem de decidir se o site precisa dele
+ocultos = sorted(str(p.relative_to(raiz)) for p in raiz.rglob(".*"))
+if not ocultos:
+    problemas.append("o build não tem .concurso.json — a fixture mudou e este caso ficou sem objeto")
+problemas += [f"arquivo oculto inesperado no build: {o}"
+              for o in ocultos if Path(o).name != ".concurso.json"]
+
+# 2. nenhuma página aponta para caminho oculto
+paginas = list(raiz.rglob("*.html"))
+if not paginas:
+    problemas.append("o build não tem página nenhuma")
+for p in paginas:
+    for attr, url in re.findall(r'\b(href|src|poster|data-[\w-]+)="([^"]*)"',
+                                p.read_text(encoding="utf-8")):
+        s = urlsplit(url)
+        if s.scheme or s.netloc:
+            continue
+        if any(seg.startswith(".") and seg not in (".", "..")
+               for seg in unquote(s.path).split("/")):
+            problemas.append(f"{p.relative_to(raiz)}: {attr}={url}")
+
+# 3. nem o JavaScript busca o manifesto
+for js in raiz.rglob("*.js"):
+    if ".concurso.json" in js.read_text(encoding="utf-8"):
+        problemas.append(f"{js.relative_to(raiz)} cita .concurso.json")
+
+print("\n".join(problemas[:15]))
+sys.exit(1 if problemas else 0)
+PY
+then
+  ok "site_publicado_nao_depende_de_arquivo_oculto"
+else
+  fail "site_publicado_nao_depende_de_arquivo_oculto" "$(cat "$TMP/ocultos.log")"
 fi
 
 echo ""

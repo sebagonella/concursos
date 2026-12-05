@@ -5,6 +5,128 @@ Todas as mudanças notáveis da skill `concurso-prep` são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.16.1] - 2026-12-05
+
+### Corrigido
+- **`fetch_pdf.py` gravava página de erro como `.pdf`.** A validação do cabeçalho
+  `%PDF-` só rodava com `--require-pdf`; sem a flag, o "arquivo não encontrado" em
+  HTML que o site da banca devolve com status 200 era salvo como `edital-2019.pdf`,
+  com saída 0 e "OK: salvo". A validação passa a ser feita **sempre** e **antes** de
+  tocar no disco (`--require-pdf` segue aceita, sem efeito).
+- **Download ruim apagava o arquivo bom.** A resposta era escrita direto no destino
+  e, não sendo PDF, o destino era apagado — junto com o PDF válido que estava lá.
+  Agora o destino só muda quando há um PDF de verdade para pôr no lugar (gravação
+  atômica, via `.parcial`).
+- **Preservar trabalho do usuário**: PDF diferente já existente não é sobrescrito
+  (saída 6); `--forcar` substitui com backup no primeiro nome livre (`X.pdf.bak`,
+  `X.pdf.2.bak`…). Mesmo arquivo é no-op. O `.pdf` com HTML dentro, deixado pela
+  versão antiga, é substituído sem `--forcar` — e vai para o backup mesmo assim.
+- Erro HTTP definitivo (400, 401, 403, 404, 410) não é mais repetido 3 vezes com
+  espera; `IncompleteRead` e conexão cortada deixam de subir como traceback.
+
+### Alterado
+- O stdout é uma linha JSON (`gravado`, `inalterado`, `preservado`, `backup`,
+  `substituiu_invalido`, `bytes`, `content_type`, `aviso`). PDF sem `%%EOF` no fim
+  sai com `aviso` de possível truncamento — aviso, não recusa.
+- `historico-researcher` e `sinergia-finder` passam a baixar editais e provas pelo
+  `fetch_pdf.py` (antes não nomeavam ferramenta, e o `curl` direto tem o mesmo
+  defeito da página de erro). `material-collector` idem para norma servida em PDF.
+- 7 testes (`test_fetch_pdf_*`); 6 falham no código antigo.
+
+## [1.16.0] - 2026-12-05
+
+### Adicionado
+- **Concurso inaugural: `--modo previsto --base composta`.** O modo previsto exigia
+  o edital anterior do mesmo concurso como proxy — e o primeiro concurso de um órgão
+  não tem um (caso real: a ANPD, com banca contratada e 50 vagas autorizadas, só tinha
+  no histórico um processo seletivo simplificado). A base passa a poder ser
+  **composta**: documentos oficiais do próprio concurso e a lei da carreira dão o que
+  é **certo**; editais de referência (mesma banca, órgãos análogos) dão o que é
+  **provável**, por frequência; o resto é **especulativo** e fica fora do plano de
+  estudo.
+- **`compor_base.py`**: a parte que é conta. Agrupa matérias e tópicos entre as
+  referências (com a mesma medida de "mesmo tema" do `diff_editais.py`), conta em
+  quantas referências distintas cada um aparece e classifica. Não funde disciplina de
+  nome parecido por conta própria — lista os pares em `candidatas_a_equivalencia` e
+  espera o `--equivalencias` do agente. A saída **cumpre o contrato da Etapa 2**
+  (passa no `validate_parsed.py`), então o resto do fluxo roda sem saber que a base é
+  composta; `materias[].topicos` leva só certo + provável, que é o que o diff
+  comparará com o edital oficial. Estrutura da prova sai marcada `estimada: true`.
+  Exige ≥ 2 referências, avisa referência de outra banca, e `--out` não sobrescreve
+  base ajustada à mão sem `--forcar` (que faz `.bak`).
+- Três regras saíram do **primeiro ensaio com editais reais** (ANVISA e ANA 2024,
+  ANAC e ANTT 2023, para a ANPD), que a versão só-fixture não pegava:
+  - **Uma referência só nunca é "provável".** Com 2 editais e limiar 0,5, a fração
+    sozinha pôs 65 matérias no plano, entre elas Farmacologia e Hidrologia.
+  - **Matéria que só aparece como específica de um cargo não é provável**: fica
+    fora do plano com `depende_de_especialidade: true`. Microeconomia está em 3 dos
+    4 editais — sempre no cargo de Economia.
+  - **Candidata a equivalência só entre editais diferentes, por palavra inteira**
+    (nome ou conteúdo). A comparação letra a letra propunha "Hidrologia ~
+    Toxicologia" e "Língua Portuguesa ~ Língua Inglesa" (29 pares com 2 editais;
+    17 com 4, depois da correção).
+  - O mesmo nome de banca escrito de dois jeitos (`Cebraspe` × `Cebraspe (Centro
+    Brasileiro de…)`) deixou de ser avisado como "outra banca".
+  - **Matéria certa fica com o nome e a redação do documento oficial.** Fundida por
+    equivalência com a disciplina da ANVISA onde a LGPD é cobrada, "Proteção de dados
+    pessoais" saía chamada "Transparência e Confidencialidade". E a equivalência
+    passou a usar o nome de quem dá o id ao grupo, não o mais frequente.
+- Template `dossie-base-composta.md.tpl` (o que se sabe, com fonte e data; os três
+  níveis; o que **não** se sabe; o gatilho da reconciliação).
+- 17 testes (`test_base_composta_*`, o fixture conferido contra o schema).
+
+### Sem mudança
+- Reconciliação: quando o edital sair, é o `--reconciliar` de sempre (CASO A).
+
+## [1.15.0] - 2026-12-05
+
+### Corrigido
+- **`fetch_lei.py` gravava redação revogada como vigente.** O Planalto mantém o
+  texto antigo na página, riscado (`<strike>`, `<s>`, `<del>` ou
+  `style="text-decoration:line-through"`), e o extrator não olhava para nenhum dos
+  quatro. Medido nas normas do `BB_2027_PREVISTO`: a LGPD trazia o **Art. 55-A seis
+  vezes** (cinco revogadas — "Autoridade", "órgão da Presidência") e 26 cabeças de
+  artigo repetidas; a Lei 9.613 tinha 12; a 12.846, 10. Rebaixadas com esta versão:
+  **0 repetidas nas três**, com 152, 93 e 46 parágrafos revogados omitidos. O riscado
+  agora sai do texto e a contagem vai para o frontmatter
+  (`trechos_revogados_omitidos`) e para o cabeçalho — omitir sem contar seria trocar
+  um silêncio por outro. Dispositivo revogado com a nota fora do risco mantém o
+  rótulo (`Art. 13. (Revogado pela Lei nº 13.974, de 2020)`); rótulo que sobra sem
+  texto (`Art. 16.`) some.
+- **Página inteira saía com 0 caracteres.** `meta` e `link` estavam em `_SKIP`, mas
+  são elementos vazios: sem tag de fechamento, o contador de "pulando" nunca voltava
+  a zero. A Lei 9.613 (que abre com `<meta>` fora do `<head>`) dava
+  `ERRO: so 0 chars` — registrado como "contornado" em 15/07 e ainda no código.
+- **Quebra de linha do fonte HTML virava parágrafo.** O artigo era cortado no meio
+  da frase e deixava de casar com `ART_RE`: o Estatuto da PcD saía com 10 artigos
+  realçados de 131, o CDC com 9 de 130. Espaço em branco dentro de texto HTML é
+  espaço.
+- **Fonte em PDF virava `.md` de lixo.** As circulares do Bacen são servidas em PDF;
+  os bytes eram decodificados como texto e gravados (230 mil caracteres, exit 0).
+  Agora é exit `7`, nada gravado, com a indicação de usar `fetch_pdf.py`.
+- **Rebaixar a lei apagava as anotações do `.md`.** Sem conferência, sem backup,
+  exit 0. Agora: igual ao que seria gravado → `inalterados`; diferente → preservado e
+  exit `6`; `--forcar` grava depois de copiar o atual para `.bak` — e **backup não
+  apaga backup** (`.bak`, `.2.bak`, `.3.bak`…: o segundo `--forcar` destruía a única
+  cópia do original). PDF existente só é regenerado com `--forcar`.
+- **Norma toda riscada falha alto** (exit `5`, com o motivo), em vez de gravar
+  cabeçalho sem lei.
+
+### Adicionado
+- `--manter-revogado`: guarda a redação revogada como `~~riscado~~` em vez de omitir.
+- `--forcar` e os exit codes `6` e `7`.
+- Stdout passa a ser **uma linha JSON** (`gravados`, `inalterados`, `preservados`,
+  `backups`, `trechos_revogados`, `chars`) no lugar de `md=…,pdf=…`. O
+  `material-collector` foi atualizado; ele é instruído a **não** usar `--forcar` por
+  conta própria.
+- 11 testes (`test_fetch_lei_*`) sobre recortes do HTML real do Planalto; o script
+  não tinha nenhum.
+
+### Pendente no vault
+- As 7 normas do Planalto do `BB_2027_PREVISTO` precisam ser rebaixadas com
+  `--forcar` — o código corrigido não conserta o que já foi gravado. (O `SEDES_2026`
+  só tem as leis em PDF.)
+
 ## [1.14.0] - 2026-08-12
 
 ### Corrigido

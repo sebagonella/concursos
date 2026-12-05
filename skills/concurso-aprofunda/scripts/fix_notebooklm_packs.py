@@ -100,6 +100,8 @@ def main():
     print("\n✅ Pacotes NotebookLM atualizados (resumos, flashcards e progresso intactos).")
     if not args.no_backup:
         print("   Versões antigas preservadas em _fonte-notebooklm.bak.md — apague quando quiser.")
+        print("   (se já havia um .bak.md, ele não foi sobrescrito: desceu para "
+              "_fonte-notebooklm.md.bak, .md.2.bak… — ver `backups_anteriores` acima)")
         print("   Se você já tinha links preenchidos no pack antigo, confira o .bak.md para recuperá-los.")
 
 

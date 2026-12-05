@@ -24,7 +24,7 @@ Coleção de 6 skills que automatizam a preparação para concursos públicos br
 
 ## Comandos essenciais
 ```bash
-bash scripts/install.sh [--only <skill>|--local|--uninstall]   # reiniciar sessão após instalar
+bash scripts/install.sh [--only <skill>|--uninstall|--global]  # padrão: .claude/ DESTE repo (~/.claude só com --global); reiniciar sessão após instalar
 bash scripts/test-all.sh                                       # todas as suítes + shell tests
 ./deploy/deploy.sh --concurso-dir <dir> [--dry-run|--so-este|--setup]
 ```
@@ -54,7 +54,7 @@ mesmo nos dois lugares, então dá para saltar direto.
 
 - **Fixture tem de espelhar a saída real da skill anterior**: dois defeitos ficaram verdes por anos porque o fixture inventava o que o gerador não produz — assuntos sob `03-MAPAS-MATERIAS` (a `concurso-aprofunda` usa `03-APROFUNDAMENTO`) e uma chave `notebooklm_url` que o template nunca escrevia. Fixture divergente é teste que se autoconfirma.
 
-- **Preservar trabalho do usuário**: re-execuções não apagam resumos, flashcards ou progresso. Scripts que sobrescrevem artefatos do usuário devem fazer backup — e **num lugar só**: quem faz é `notebooklm_pack.py`, que copia para `.bak.md` apenas quando o conteúdo mudou. O wrapper `fix_notebooklm_packs.py` duplicava esse backup incondicionalmente e o resultado era sobrescrito logo depois. **A regra não pega por analogia**: a proteção existia no `build_subject_md.py` desde a 0.6.0 e mesmo assim uma auditoria achou quatro escritas destrutivas em quatro skills — flashcards regerados por cima (pior de todos: o Spaced Repetition ancora o histórico no **texto da frente**, então zerar semanas de revisão não apaga arquivo nenhum e não deixa rastro), aferição já julgada sobrescrita, `--cobertura` escrevendo sem `--aplicar` e ainda truncando o que houvesse abaixo do marcador, e o gêmeo perdedor da consolidação indo para o `unlink()` com até 10% de conteúdo exclusivo. O padrão é sempre o mesmo — **pula o existente, reporta no JSON (não só no stderr), e `--forcar` faz `.md.bak`** —, e quem escreve script novo copia esse padrão, não improvisa outro.
+- **Preservar trabalho do usuário**: re-execuções não apagam resumos, flashcards ou progresso. Scripts que sobrescrevem artefatos do usuário devem fazer backup — e **num lugar só**: quem faz é `notebooklm_pack.py`, que copia para `.bak.md` apenas quando o conteúdo mudou. O wrapper `fix_notebooklm_packs.py` duplicava esse backup incondicionalmente e o resultado era sobrescrito logo depois. **A regra não pega por analogia**: a proteção existia no `build_subject_md.py` desde a 0.6.0 e mesmo assim uma auditoria achou quatro escritas destrutivas em quatro skills — flashcards regerados por cima (pior de todos: o Spaced Repetition grava o histórico de revisão **dentro do próprio `.md`**, então regerar o baralho zera semanas de revisão e o arquivo continua lá, com cara de intacto), aferição já julgada sobrescrita, `--cobertura` escrevendo sem `--aplicar` e ainda truncando o que houvesse abaixo do marcador, e o gêmeo perdedor da consolidação indo para o `unlink()` com até 10% de conteúdo exclusivo. O padrão é sempre o mesmo — **pula o existente, reporta no JSON (não só no stderr), e `--forcar` faz `.md.bak`** —, e quem escreve script novo copia esse padrão, não improvisa outro.
 
 - **O que a automação consome é contrato, não prosa**: `nome_notebook` e `arquivo_*` vivem no frontmatter do pacote. Extrair nome de arquivo por regex de texto corrido foi o que fez o roteiro do mapa mental e o do report chegarem vazios ao site.
 
