@@ -22,7 +22,9 @@
 #   ./deploy.sh --concurso-dir <...> --so-build     # gera local, não envia
 #   ./deploy.sh --concurso-dir <...> --so-este      # constrói SÓ este (avisa)
 #   ./deploy.sh --concurso-dir <...> --permitir-remocao  # aceita despublicar concurso
-#   ./deploy.sh --setup                             # 1ª vez: sobe o container
+#   ./deploy.sh --setup                             # 1ª vez: sobe o container. Pode ser
+#                                                   # repetido para reenviar compose e
+#                                                   # nginx.conf: não toca no site publicado
 #
 # Configuração: precedência ambiente > deploy.env > padrões deste arquivo.
 
@@ -98,17 +100,39 @@ done
 alvo="$CONCURSOS_USER@$CONCURSOS_HOST"
 
 # ---------------------------------------------------------------------------
-# --setup: primeira instalação no servidor (copia compose+nginx.conf e sobe)
+# --setup: instalação no servidor (copia compose+nginx.conf e sobe)
+#
+# Feito para a primeira vez, mas tem de aguentar ser REPETIDO — é o único caminho
+# que leva um nginx.conf ou um docker-compose.yml novo para o servidor. Antes não
+# aguentava, por dois defeitos que se escondiam um atrás do outro:
+#   1. a conferência de porta barrava a porta ocupada pelo PRÓPRIO container, então
+#      com o site no ar o --setup sempre abortava;
+#   2. passando dela (container parado), o placeholder "Site ainda não publicado"
+#      era gravado por cima do index.html do site, sem olhar se já havia um.
 # ---------------------------------------------------------------------------
 if [[ $SETUP -eq 1 ]]; then
   echo "🔧 Preparando o servidor ($alvo:$CONCURSOS_DIR)..."
+
+  # O container do site já está no ar? Em que porta do host? `docker compose port`
+  # devolve "IP:porta" do container em execução; sem container, sem compose ou sem
+  # a pasta (1ª vez) ele sai com erro e a resposta fica vazia. `concursos` é o nome
+  # do serviço no docker-compose.yml ao lado deste script.
+  propria=$(ssh "$alvo" "cd '$CONCURSOS_DIR' 2>/dev/null \
+    && docker compose port concursos 80 2>/dev/null || true")
+  porta_propria="${propria##*:}"                    # "0.0.0.0:8099" -> "8099"
+  porta_propria="${porta_propria//[^0-9]/}"
+  JA_NO_AR=0
+  [[ -n "$porta_propria" && "$porta_propria" != "0" ]] && JA_NO_AR=1
 
   # A porta é conferida ANTES de subir o container: o `docker compose up` falha com
   # "address already in use", mensagem que não diz quem está ocupando nem o que
   # fazer. Descobrir isso depois custa uma ida ao servidor.
   ocupada=$(ssh "$alvo" "(ss -ltnp 2>/dev/null || netstat -ltnp 2>/dev/null) \
     | grep -E '[:.]${CONCURSOS_PORTA}[[:space:]]' || true")
-  if [[ -n "$ocupada" ]]; then
+  if [[ -n "$ocupada" && "$porta_propria" == "$CONCURSOS_PORTA" ]]; then
+    # Ocupada por nós mesmos não é conflito: é o --setup sendo repetido.
+    echo "   ✓ porta $CONCURSOS_PORTA em uso pelo próprio container do site — seguindo"
+  elif [[ -n "$ocupada" ]]; then
     echo "❌ A porta $CONCURSOS_PORTA já está em uso em $CONCURSOS_HOST:" >&2
     # shellcheck disable=SC2001  # prefixar TODA linha da saída
     echo "$ocupada" | sed 's/^/     /' >&2
@@ -129,7 +153,24 @@ if [[ $SETUP -eq 1 ]]; then
   # que fazer, e parece container quebrado quando o container está perfeito.
   # O `rsync --delete` do deploy remove este arquivo sozinho — ele não existe na
   # origem, e o gerador escreve seu próprio index.html na raiz.
-  ssh "$alvo" "cat > '$CONCURSOS_DIR/site/index.html'" <<'PLACEHOLDER'
+  #
+  # SÓ quando não há index.html: gravado sem olhar, ele trocava a página inicial de
+  # um site já publicado por "falta publicar" até o deploy seguinte. O `test -e`
+  # responde 0 (existe) ou 1 (não existe); qualquer outra coisa é o ssh ou o
+  # servidor falhando, e "não sei" não pode ser lido como "não existe".
+  rc_index=0
+  ssh "$alvo" "test -e '$CONCURSOS_DIR/site/index.html'" || rc_index=$?
+  if [[ $rc_index -gt 1 ]]; then
+    echo "❌ Não consegui verificar se já há site em $alvo:$CONCURSOS_DIR/site (ssh saiu com $rc_index)." >&2
+    echo "   Nada foi gravado em site/. Rode o --setup de novo quando o servidor responder." >&2
+    exit 1
+  fi
+  SITE_PRESERVADO=0
+  if [[ $rc_index -eq 0 ]]; then
+    SITE_PRESERVADO=1
+    echo "   ✓ já há site publicado em $CONCURSOS_DIR/site — index.html preservado"
+  else
+    ssh "$alvo" "cat > '$CONCURSOS_DIR/site/index.html'" <<'PLACEHOLDER'
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -158,6 +199,7 @@ o <code>--setup</code> cria a pasta vazia, e o material vem do deploy.</p>
 <p>Rode na máquina que tem o vault. Esta página desaparece no primeiro deploy.</p>
 </main></body></html>
 PLACEHOLDER
+  fi
   # o compose lê este .env sozinho; é o que faz CONCURSOS_PORTA valer de fato
   ssh "$alvo" "printf 'CONCURSOS_PORTA=%s\n' '$CONCURSOS_PORTA' > '$CONCURSOS_DIR/.env'"
   echo "🐳 Subindo o container na porta $CONCURSOS_PORTA..."
@@ -168,8 +210,23 @@ PLACEHOLDER
   echo "✅ Container no ar em http://$CONCURSOS_HOST:$CONCURSOS_PORTA/"
   echo "   Teste:  curl -I http://$CONCURSOS_HOST:$CONCURSOS_PORTA/healthz"
   echo ""
-  echo "👉 Falta publicar o conteúdo — o setup criou a pasta vazia:"
-  echo "     ./deploy/deploy.sh --concurso-dir <vault>/30_AREAS/CARREIRA/CONCURSOS/SEDES_2026"
+  if [[ $SITE_PRESERVADO -eq 1 ]]; then
+    echo "👉 O site já publicado foi preservado: o --setup não mexe em site/ quando há"
+    echo "   index.html. Para atualizar o conteúdo, o caminho continua sendo o deploy."
+  else
+    echo "👉 Falta publicar o conteúdo — o setup criou a pasta vazia:"
+    echo "     ./deploy/deploy.sh --concurso-dir <vault>/30_AREAS/CARREIRA/CONCURSOS/SEDES_2026"
+  fi
+  if [[ $JA_NO_AR -eq 1 ]]; then
+    # `up -d` só recria o container quando o COMPOSE muda. O nginx.conf entra por
+    # bind mount e o nginx o lê uma vez, ao subir: reenviado e não recarregado, o
+    # arquivo novo fica no disco e o antigo segue valendo — sem erro nenhum.
+    echo ""
+    echo "⚠️  O container já estava no ar. O 'docker compose up -d' só o recria se o"
+    echo "   docker-compose.yml mudou; um nginx.conf novo foi copiado, mas só passa a"
+    echo "   valer quando o container reiniciar (o site sai do ar por um instante):"
+    echo "     ssh $alvo \"cd '$CONCURSOS_DIR' && docker compose restart\""
+  fi
   echo ""
   echo "   Se ainda não resolver o nome, aponte concursos.casa para o IP do"
   echo "   servidor no seu DNS local (ou no /etc/hosts das máquinas da casa)."
@@ -360,9 +417,32 @@ RSYNC_OPTS=(-az --delete "--chmod=D755,F644" --human-readable --info=stats1)
 # ---------------------------------------------------------------------------
 mapfile -t NO_BUILD < <(find "$BUILD_DIR" -mindepth 1 -maxdepth 1 -type d \
                           -not -name assets -printf '%f\n' 2>/dev/null | sort)
-mapfile -t NO_SERVIDOR < <(ssh "$alvo" \
-  "find '$CONCURSOS_DIR/site' -mindepth 1 -maxdepth 1 -type d -not -name assets -printf '%f\n' 2>/dev/null" \
-  | sort)
+
+# A listagem do servidor é capturada ANTES do mapfile, e o status do ssh conferido.
+# Ela vinha de `mapfile < <(ssh … 2>/dev/null | sort)`: substituição de processo
+# não propaga status (e o `| sort` o esconderia de qualquer jeito), então ssh fora
+# do ar, pasta inexistente ou `find` sem `-printf` davam todos a mesma lista VAZIA.
+# Com o servidor "sem nada", nada sumiria — e o `rsync --delete` seguia sem guarda,
+# justamente no caso em que ela não tinha como saber. Sem resposta, não há envio:
+# nem com --permitir-remocao, que autoriza remover o que a lista MOSTROU.
+# O `2>/dev/null` remoto também saiu: o motivo da falha tem de chegar à tela.
+if ! listagem="$(ssh "$alvo" \
+     "find '$CONCURSOS_DIR/site' -mindepth 1 -maxdepth 1 -type d -not -name assets -printf '%f\n'")"; then
+  echo "" >&2
+  echo "❌ ABORTADO: não consegui listar os concursos publicados em" >&2
+  echo "   $alvo:$CONCURSOS_DIR/site — e sem essa lista não dá para saber o que o" >&2
+  echo "   'rsync --delete' removeria. Nada foi enviado." >&2
+  echo "" >&2
+  echo "   Confira o acesso:   ssh $alvo \"ls '$CONCURSOS_DIR/site'\"" >&2
+  echo "   Se a pasta ainda não existe, é a primeira vez: ./deploy/deploy.sh --setup" >&2
+  exit 1
+fi
+NO_SERVIDOR=()
+# `printf '%s\n' ""` emite uma linha em branco: sem o teste, servidor vazio viraria
+# NO_SERVIDOR=("") — comprimento 1, a mesma armadilha do install.sh
+if [[ -n "$listagem" ]]; then
+  mapfile -t NO_SERVIDOR < <(printf '%s\n' "$listagem" | sort)
+fi
 
 SUMIRIAM=()
 for c in "${NO_SERVIDOR[@]}"; do
