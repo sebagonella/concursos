@@ -67,9 +67,13 @@ e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
     17 com 4, depois da correção).
   - O mesmo nome de banca escrito de dois jeitos (`Cebraspe` × `Cebraspe (Centro
     Brasileiro de…)`) deixou de ser avisado como "outra banca".
+  - **Matéria certa fica com o nome e a redação do documento oficial.** Fundida por
+    equivalência com a disciplina da ANVISA onde a LGPD é cobrada, "Proteção de dados
+    pessoais" saía chamada "Transparência e Confidencialidade". E a equivalência
+    passou a usar o nome de quem dá o id ao grupo, não o mais frequente.
 - Template `dossie-base-composta.md.tpl` (o que se sabe, com fonte e data; os três
   níveis; o que **não** se sabe; o gatilho da reconciliação).
-- 15 testes (`test_base_composta_*`, o fixture conferido contra o schema).
+- 17 testes (`test_base_composta_*`, o fixture conferido contra o schema).
 
 ### Sem mudança
 - Reconciliação: quando o edital sair, é o `--reconciliar` de sempre (CASO A).
