@@ -5,9 +5,10 @@ prontos no vault: cria o notebook, sobe as fontes, gera as mídias e salva os ar
 com o nome que a `concurso-publica` reconhece — de modo que o site publique sem
 nenhum passo manual.
 
-Versão atual: **0.5.0** — falha transitória de download deixa de apagar o `task_id` para sempre; a mídia existe no notebook e regerar do zero queimava quota. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
-gerações e coleta os arquivos — verificado ponta a ponta contra o NotebookLM, com a
-`notebooklm-py` **0.7.3**, que é a faixa que o `requirements.txt` pina).
+Versão atual: **0.6.0** — retomar depois da quota deixa de pedir de novo o que já estava em voo; falha do `generate` deixa de ser lida como quota; o teto de 6 h passa a ser de horas, não a virada do dia; `--nivel` e `--limite` que conta trabalho. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
+
+O ciclo foi verificado ponta a ponta contra o NotebookLM com a `notebooklm-py`
+**0.7.3**, que é a faixa que o `requirements.txt` pina. Fora dela os comandos avisam.
 
 ## O problema que ela resolve
 
@@ -28,6 +29,11 @@ python3 scripts/nlm_coleta.py --assuntos-dir <...>
 `--dry-run` mostra o plano sem tocar em nada — e funciona **sem** a biblioteca
 instalada, porque é o relatório honesto do backlog.
 
+Parou na quota (saída **4**)? Repita o **mesmo comando** no dia seguinte: o que já
+está no disco é pulado, e o que já foi pedido e ainda não foi coletado também. Para
+recortar a matéria: `--assunto <slug>`, `--nivel padrao` e `--limite <n>`, que conta
+pacotes com trabalho. A lista completa de flags está no [SKILL.md](SKILL.md#todas-as-flags).
+
 ## O que funciona
 
 - Ler o pacote e extrair o nome do notebook, o nome de cada arquivo de saída, um
@@ -36,10 +42,15 @@ instalada, porque é o relatório honesto do backlog.
 - Criar o notebook só se ainda não houver um, e subir só a fonte que ainda não está
   lá — reexecutar sobre 66 assuntos não duplica nem queima quota.
 - Disparar as gerações, guardando os `task_id` num sidecar, e coletar depois.
+- Retomar sem duplicar: mídia em voo não é pedida de novo, e pacote sem nada a fazer
+  não ganha notebook.
 - Nomear o arquivo baixado pelo container **real**, corrigindo o pacote se divergir.
 - Gravar no vault o id, o endereço, o estado e a data — de forma atômica.
 - Parar na quota **por tipo** (áudio esgotado não impede report) e sair com **4**,
-  que é o código de "rode de novo amanhã".
+  que é o código de "rode de novo amanhã" — só para quota: falha de rede, de
+  autenticação ou de flag no `generate` sai **2** e não interrompe a matéria.
+- Avisar quando o `notebooklm` encontrado está fora da faixa verificada, antes de
+  tocar a rede.
 
 ## Geráveis
 
@@ -109,3 +120,8 @@ python3 scripts/tests/test_smoke.py
 Passam **sem** a biblioteca instalada, e os pacotes usados como fixture são gerados
 pelo `notebooklm_pack.py` de verdade — fixture que inventa o que o gerador não produz
 é teste que se autoconfirma.
+
+Os dois comandos e a `PortaCLI` são exercitados contra `scripts/tests/cli_falsa.py`,
+um `notebooklm` de mentira que os testes passam em `--executavel`: sem rede e sem a
+biblioteca. As formas de JSON dele foram lidas no código-fonte da `notebooklm-py`
+0.7.3; ao subir a faixa, confira-as de novo.
