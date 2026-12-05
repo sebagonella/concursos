@@ -33,6 +33,7 @@ from aprofundamento_id import (  # noqa: E402
     slug, slug_fonte, slug_suspeito, id_aprofundamento, nome_base,
     chave_localizacao, parse_id, fontes_legiveis,
 )
+from backup import guardar  # noqa: E402
 
 PADRAO_TEMPLATE = Path(__file__).resolve().parents[1] / "assets/templates/assunto.md.tpl"
 
@@ -136,8 +137,9 @@ def main():
     ap.add_argument("--prioridade-default", default="media",
                     choices=["alta", "media", "base"])
     ap.add_argument("--forcar", action="store_true",
-                    help="regerar por cima de arcabouço já existente. Faz backup\n"
-                         ".md.bak antes — o .md guarda o resumo escrito à mão.")
+                    help="regerar por cima de arcabouço já existente. Faz backup "
+                         "antes (.md.bak, .md.2.bak… — um novo a cada vez, nunca por "
+                         "cima do anterior): o .md guarda o resumo escrito à mão.")
     ap.add_argument("--so-encontrados", action="store_true",
                     help="não gerar arcabouço para assuntos não localizados")
     args = ap.parse_args()
@@ -223,7 +225,7 @@ def main():
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     gerados, pulados, a_preencher = [], [], []
-    ja_existiam, forcados = [], []
+    ja_existiam, forcados, backups = [], [], []
 
     # a lista de assuntos é a UNIÃO das chaves: um assunto pode estar só no livro 2
     todos_assuntos = dict(mapa.get("localizacoes", {}))
@@ -331,12 +333,15 @@ def main():
         # {PLACEHOLDER} de volta. O risco explode no modo seletivo (aprofundar um
         # tópico por vez), que é justamente reexecutar a mesma matéria várias
         # vezes. Regenerar de propósito exige --forcar, e mesmo assim com backup.
+        #
+        # E o backup não pode apagar backup: o nome era fixo (`.md.bak`), então o
+        # SEGUNDO --forcar gravava o arcabouço do primeiro por cima da única cópia
+        # do resumo original. `guardar()` usa o primeiro nome livre.
         if destino.exists() and not args.forcar:
             ja_existiam.append(str(destino))
             continue
         if destino.exists():
-            destino.with_suffix(".md.bak").write_text(
-                destino.read_text(encoding="utf-8"), encoding="utf-8")
+            backups.append(str(guardar(destino)))
             forcados.append(str(destino))
         destino.write_text(conteudo, encoding="utf-8")
         gerados.append(str(destino))
@@ -354,6 +359,9 @@ def main():
         # separados de propósito: "pulado" é assunto sem localização no livro;
         # "ja_existia" é arcabouço preservado — dizer só "pulou" confundiria os dois
         "ja_existiam": ja_existiam, "forcados": forcados,
+        # onde foi parar cada versão anterior: o nome deixou de ser previsível
+        # (`.md.bak`, `.md.2.bak`…), então tem de ser dito
+        "backups": backups,
         "avisos": avisos,
         "a_preencher": a_preencher,
     }
