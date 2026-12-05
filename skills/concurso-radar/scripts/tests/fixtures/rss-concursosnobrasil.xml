@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+	xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+	xmlns:media="http://search.yahoo.com/mrss/">
+
+<channel>
+	<title>Concursos no Brasil</title>
+	<atom:link href="https://concursosnobrasil.com/feed/" rel="self" type="application/rss+xml" />
+	<link>https://concursosnobrasil.com</link>
+	<description>Notícias sobre concursos públicos abertos</description>
+	<lastBuildDate>Sat, 05 Dec 2026 03:00:46 +0000</lastBuildDate>
+	<language>pt-BR</language>
+	<sy:updatePeriod>
+	hourly	</sy:updatePeriod>
+	<sy:updateFrequency>
+	1	</sy:updateFrequency>
+	
+
+<image>
+	<url>https://concursosnobrasil.com/wp-content/uploads/2026/11/cropped-logo-icone-32x32.png</url>
+	<title>Concursos no Brasil</title>
+	<link>https://concursosnobrasil.com</link>
+	<width>32</width>
+	<height>32</height>
+</image>
+
+	<item>
+		<title>Salário mínimo 2027 pode subir R$ 120: veja o valor previsto</title>
+		<link>https://concursosnobrasil.com/noticia/2026/12/04/salario-minimo-2027-pode-subir-r-120-veja-o-valor-previsto/</link>
+		
+		<pubDate>Fri, 04 Dec 2026 22:27:49 +0000</pubDate>
+				<category><![CDATA[Notícia]]></category>
+		<guid isPermaLink="false">https://concursosnobrasil.com/?p=401255</guid>
+
+					<description><![CDATA[<p>O novo salário minímo previsto vale a partir de 1º de janeiro de 2027 e deve reajustar benefícios como INSS, BPC, seguro-desemprego, além da guia do MEI.</p>
+<p>O post <a rel="nofollow" href="https://concursosnobrasil.com/noticia/2026/12/04/salario-minimo-2027-pode-subir-r-120-veja-o-valor-previsto/">Salário mínimo 2027 pode subir R$ 120: veja o valor previsto</a> apareceu primeiro em <a rel="nofollow" href="https://concursosnobrasil.com">Concursos no Brasil</a>.</p>
+]]></description>
+		
+		
+		
+		<media:content medium="image" url="https://concursosnobrasil.com/wp-content/uploads/2026/11/salario-minimo-2027.jpg" />	</item>
+	<item>
+		<title>Imbuia (SC) abre concurso público com 11 vagas</title>
+		<link>https://concursosnobrasil.com/concursos/sc/2026/12/04/imbuia-sc-abre-concurso-publico-com-11-vagas/</link>
+		
+		<pubDate>Fri, 04 Dec 2026 19:06:14 +0000</pubDate>
+				<category><![CDATA[Santa Catarina]]></category>
+		<guid isPermaLink="false">https://concursosnobrasil.com/?p=402406</guid>
+
+					<description><![CDATA[<p>O concurso do município catarinense contempla diferentes níveis de escolaridade, com jornadas de 30 ou 40 horas semanais.</p>
+<p>O post <a rel="nofollow" href="https://concursosnobrasil.com/concursos/sc/2026/12/04/imbuia-sc-abre-concurso-publico-com-11-vagas/">Imbuia (SC) abre concurso público com 11 vagas</a> apareceu primeiro em <a rel="nofollow" href="https://concursosnobrasil.com">Concursos no Brasil</a>.</p>
+]]></description>
+		
+		
+		
+		<media:content medium="image" url="https://concursosnobrasil.com/wp-content/uploads/2026/04/concurso-publico.jpg" />	</item>
+</channel>
+</rss>

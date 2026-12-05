@@ -1,6 +1,6 @@
 # Contrato de dados entre as skills
 
-As cinco skills não se chamam. Elas se comunicam **pelo vault**: uma escreve
+As seis skills não se chamam. Elas se comunicam **pelo vault**: uma escreve
 arquivos, a seguinte os lê. Esse acoplamento é de propósito — o usuário edita o
 material entre as etapas, e um formato intermediário em memória o deixaria de fora.
 
@@ -29,10 +29,15 @@ concurso-aprofunda ──> .md do assunto ──> publica, afere
 concurso-notebooklm ──> mídias + notebooklm_url ──> publica
 
 concurso-afere ──> 00-AFERICAO-*.md ──> publica
+
+concurso-radar ──> _COMUM/09-RADAR/   ──> (ninguém: é para o humano ler)
 ```
 
 Uma leitura que **não** existe, e é o engano comum: a `concurso-aprofunda` não abre
 o `.meta.json`. O que ela lê são os mapas.
+
+Outra que não existe: nenhuma skill lê o `09-RADAR/`. O radar informa uma pessoa, e é
+ela quem decide rodar a reconciliação — ver [Radar](#radar-09-radar).
 
 ---
 
@@ -240,3 +245,53 @@ Arquivo de trabalho entre as duas etapas da aferição Quadrix — fora do vault
 `questoes: {"N": {"gabarito": "C", "materia": "···"}}`. O agente troca cada `···` por uma
 candidata ou por `fora-do-vault`; o `gabarito` do mapa é conferido contra o PDF relido e
 **não** é fonte de nada.
+
+---
+
+## Radar (`09-RADAR`)
+
+Escrito pela `concurso-radar` em `{CONCURSO}/_COMUM/09-RADAR/`, lido por pessoas. Não há
+consumidor automático, e isso é decisão: o radar só informa. Aqui o contrato é **interno
+à skill** — entre o coletor, o agente e o gravador — e vale registrá-lo pelo mesmo motivo
+do resto deste documento: os nomes de campo são o que impede uma metade de inventar o que
+a outra não produz.
+
+| Arquivo | Quem escreve | Quem lê |
+|---|---|---|
+| `radar.json` | o humano (ou `--configurar`, com confirmação) | coletor, gravador (`concurso`, `tags`) |
+| `.radar-estado.json` | coletor (pendentes, erro por fonte) e gravador (vistos) | os dois |
+| `.radar-classificado.json` | o agente | gravador |
+| `.radar-ultimo-resultado.json` | gravador | `radar-headless.sh` (o agente gravou? houve evento crítico?) |
+| `00-LINHA-DO-TEMPO.md` | gravador, **só acrescentando no fim** | o humano; o coletor (a marca `<!-- radar:ID -->` vale como "já visto") |
+| `itens/AAAA-MM-DD-<slug>.md` | gravador, **só criando** | o humano; o gravador (`radar_id`, para não duplicar) |
+
+**O lote do coletor** (`radar_coletar.py`, stdout): `concurso`, `coletado_em`, `novos[]`,
+`adiados`, `ja_vistos`, `fontes_ok[]`, `fontes_com_erro[]` (`fonte`, `tipo`, `erro`,
+`detalhe`, `erros_seguidos`) e `filtrados` (contagem por motivo). Cada item de `novos`:
+
+| Campo | Tipo | Observação |
+|---|---|---|
+| `id` | 16 hex | hash do endereço canônico (sem esquema, sem `utm_*` e afins). No `pncp_contrato`, hash do número de controle **mais** o retrato do contrato: muda quando o contrato muda |
+| `fonte`, `origem` | string | o `id` da fonte no `radar.json` e `oficial` \| `imprensa` |
+| `titulo`, `url` | string | como a fonte publicou; a URL sai sem parâmetros de rastreamento |
+| `publicado_em` | ISO 8601 \| `null` | `null` quando a fonte não informa — a sonda `url_existe` nunca informa |
+| `resumo_fonte` | string, até 300 caracteres | o trecho que a própria fonte oferece (`description` do feed). O corpo integral (`content:encoded`) **nunca** é lido |
+
+**O lote classificado** (o que o agente entrega): `{"concurso", "itens": [{id, classe,
+relevancia, confirmado_em_fonte_oficial, resumo, acao_sugerida?}]}`. Só o julgamento —
+título, URL, data e fonte o gravador tira do item **pendente no estado**, pelo `id`.
+`classe` ∈ `edital`, `retificacao`, `cronograma`, `banca`, `vagas`,
+`conteudo-programatico`, `irregularidade`, `resultado`, `rumor`, `outro`; `relevancia` ∈
+`alta`, `media`, `baixa`. Valor fora da lista recusa o lote inteiro.
+
+**Estados de um item.** *Pendente* (coletado, ainda não gravado) → *visto*, com um
+`destino`: `nota` (alta ou média: virou nota e linha), `descartado-baixa` (não virou nada,
+só é lembrado) ou `confirmado-manual` (`--confirmar`). A passagem só acontece depois da
+escrita; job interrompido encontra o item ainda pendente.
+
+**Frontmatter da nota** (`itens/*.md`): `title`, `tipo: noticia-concurso`, `concurso`,
+`classe`, `relevancia`, `origem`, `confirmado_em_fonte_oficial`, `fonte`, `url`,
+`publicado_em`, `coletado_em`, `radar_id`, `data`, `data_atualizacao`, `status`, `tags`.
+
+**Evento crítico** é `classe` ∈ {`edital`, `retificacao`, `irregularidade`} **com**
+`relevancia: alta`. É o único que o job leva ao Log do Dia com linha própria.

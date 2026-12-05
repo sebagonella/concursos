@@ -13,6 +13,7 @@ O fluxo tem três etapas encadeadas, mais uma camada opcional:
 3. **`concurso-publica`** (Etapa 3) — transforma a pasta de um concurso em **site estático** que espelha a organização do vault (`{concurso}/{comum|cargo}/`) e publica **todo** o conteúdo abaixo do concurso: edital, cronograma, mapas de matéria, materiais e leis, histórico, sinergia, discursiva, títulos e o aprofundamento, com mídias embutidas, quiz de flashcards e uma página por assunto para o pacote NotebookLM. Cada matéria abre em duas visões — **Plano** (o mapa do edital) e **Estudo** (os assuntos aprofundados). Decisões travadas: gerador próprio em Python (sem Node), por concurso, uso local/rede doméstica, **site só leitura** (progresso lido do vault na geração; o vault é a única fonte de verdade), link NotebookLM apenas se `notebooklm_url:` preenchida (sem iframe do Google).
 4. **`concurso-notebooklm`** (camada opcional sobre a Etapa 2) — **executa** os pacotes que a `concurso-aprofunda` preparou: cria o notebook, sobe as fontes, gera as mídias e salva os arquivos com o nome que a `concurso-publica` detecta. Roda **sob demanda**, por assunto ou por matéria. A biblioteca usada (`notebooklm-py`) **não é oficial** e quebra sem aviso, então a automação é sempre **opcional** e o modo manual segue completo.
 5. **`concurso-afere`** (Etapa 5) — a única que **olha para trás**: com a prova real (caderno + gabarito oficial), mede quantas questões o material aprofundado responde, por nível `padrao`/`detalhado`, e aponta o que corrigir. Afere **uma matéria, várias (`--materia`) ou todas as de um cargo (`--cargo`)**; na **Quadrix**, que divide a prova por área, afere **uma área por vez**, com o vínculo questão → matéria julgado pelo agente. O script prepara o determinístico e **o agente julga** — nota inventada por script não vale nada.
+6. **`concurso-radar`** (fora das etapas) — acompanha **notícias e atos oficiais** de um concurso que já tem pasta no vault e registra o que há de novo em `_COMUM/09-RADAR/`: uma linha do tempo e uma nota por item relevante, com fonte, data e a marca de confirmado (ou não) em fonte oficial. O coletor é determinístico e **não usa IA**; o agente só é chamado quando há item novo, para classificar e resumir; a escrita é de um gravador que não sobrescreve nada. Roda sob demanda ou **uma vez por dia sem interação**, por timer, através do runner headless do vault. **Só informa**: edital publicado vira aviso com ação sugerida, e quem roda a reconciliação é uma pessoa.
 
 O repositório é versionado no GitHub e instalado localmente no Claude Code do usuário.
 
@@ -39,10 +40,16 @@ skills/
 ├── concurso-notebooklm/    # camada opcional — executa os pacotes no NotebookLM
     ├── SKILL.md
     └── scripts/            # pacote.py (contrato) e plano.py (o que gerar)
-└── concurso-afere/        # Etapa 5 — prova real → nota do material
+├── concurso-afere/        # Etapa 5 — prova real → nota do material
+│   ├── SKILL.md
+│   ├── assets/templates/  # afericao-materia.md.tpl
+│   └── scripts/           # prova_id, gabarito, casar_materias, build/validar_afericao
+└── concurso-radar/        # fora das etapas — notícias e atos oficiais → 09-RADAR
     ├── SKILL.md
-    ├── assets/templates/  # afericao-materia.md.tpl
-    └── scripts/           # prova_id, gabarito, casar_materias, build/validar_afericao
+    ├── assets/templates/  # noticia.md.tpl, linha-do-tempo.md.tpl
+    ├── scripts/           # radar_coletar (sem IA), radar_gravar (única escrita),
+    │                      # radar_fontes, radar_comum e radar-headless.sh (job diário)
+    └── examples/          # radar.json de exemplo
 
 scripts/install.sh          # instalador único; grava no .claude/ DESTE repo (~/.claude só com --global)
 scripts/test-all.sh         # roda as suítes de todas as skills + as de shell
@@ -54,7 +61,11 @@ deploy/                     # Docker + rsync para servir o site num servidor dom
 ├── docker-compose.yml      # nginx:alpine, bind mount, ${CONCURSOS_PORTA:-8099}, 0.5 CPU / 128 MB
 ├── nginx.conf              # serve na raiz na porta 8099 (default `concursos.casa` em `deploy/nginx.conf`)
 ├── deploy.sh               # reconstrói o build do vault e sincroniza via SSH
-└── README.md               # instalação, troca de porta e troubleshooting
+├── README.md               # instalação, troca de porta e troubleshooting
+└── radar/                  # timer do systemd de usuário para o job da concurso-radar
+    ├── concurso-radar.service
+    ├── concurso-radar.timer
+    └── README.md           # instalação no servidor e como ler o journal
 docs/
 ├── ARQUITETURA.md          # decisões de projeto e o porquê + diagrama do fluxo
 ├── SETUP-VAULT.md          # preparar o vault Obsidian

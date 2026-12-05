@@ -52,7 +52,7 @@ Além de rodar as suítes, o [`tests.yml`](.github/workflows/tests.yml) barra:
 | Diagrama sincronizado | o bloco ```mermaid do README divergindo do `.mmd` |
 | Nome de pasta do vault | a pasta de histórico escrita sem o sufixo `-CONCURSO`, que é o nome real |
 | `Versão atual` | a linha virando um segundo changelog (máx. 400 chars) |
-| Sintaxe shell | `bash -n` em `scripts/*.sh`, `scripts/tests/*.sh` e `deploy/deploy.sh` |
+| Sintaxe shell | `bash -n` (e `shellcheck`) em `scripts/*.sh`, `scripts/tests/*.sh`, `deploy/deploy.sh` e `skills/*/scripts/*.sh` |
 | Higiene | `__pycache__`/`.pyc` **versionado** (olha o índice do git, não o disco — o `test-all.sh` limpa o disco antes), nome de arquivo com `{` ou `}` |
 | Docker | `docker-compose.yml` que não parseia |
 

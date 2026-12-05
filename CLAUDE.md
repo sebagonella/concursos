@@ -6,12 +6,13 @@
 
 ## O que é este projeto
 
-Coleção de 5 skills que automatizam a preparação para concursos públicos brasileiros gerando conteúdo estruturado no vault (`30_AREAS/CARREIRA/CONCURSOS/`):
+Coleção de 6 skills que automatizam a preparação para concursos públicos brasileiros gerando conteúdo estruturado no vault (`30_AREAS/CARREIRA/CONCURSOS/`):
 1. **`concurso-prep`** (Etapa 1): edital → cronograma, mapas por matéria, análise de banca, histórico, leis e sinergias (suporta previsto e retificação).
 2. **`concurso-aprofunda`** (Etapa 2): livro de referência → `.md` por assunto (Modelo 2, sem texto integral), flashcards e pacote NotebookLM.
 3. **`concurso-publica`** (Etapa 3): concurso → site estático só leitura em Python (sem Node; vault é a única fonte de verdade).
 4. **`concurso-notebooklm`** (opcional sobre Etapa 2): executa pacotes via `notebooklm-py` (não-oficial; modo manual sempre completo).
 5. **`concurso-afere`** (Etapa 5): prova real + gabarito → mede cobertura por nível `padrao`/`detalhado` (script prepara, agente julga).
+6. **`concurso-radar`** (fora do fluxo de etapas, 1x ao dia sem interação): fontes de notícia e atos oficiais → linha do tempo e notas em `_COMUM/09-RADAR/` (coletor sem IA, agente classifica, gravador escreve; só informa, nunca reconcilia).
 
 ## Tabela de despacho (leia sob demanda antes de agir)
 
