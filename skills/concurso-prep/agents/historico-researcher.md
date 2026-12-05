@@ -57,6 +57,13 @@ Se PDF encontrado: baixar para `{output_dir}/editais-anteriores/` com nome `edit
 
 Se múltiplos editais para o mesmo concurso (caso de Sedes 2018 com 4 editais), baixar todos e numerar.
 
+> **Como baixar:** `python scripts/fetch_pdf.py "<url>" --out "<destino>.pdf"`. O script
+> só grava o que é PDF (o "arquivo não encontrado" em HTML que muita banca devolve
+> com status 200 **não** vira `.pdf`). Saída `2` = não era PDF, nada gravado: tente a
+> próxima fonte e, se nenhuma servir, registre o link como pendência. Saída `6` = já
+> existe um PDF diferente no destino, preservado: **não use `--forcar` por conta
+> própria**, reporte. Não baixe com `curl`/`wget` direto.
+
 ### Passo 4 — Tentar baixar provas anteriores
 
 Apenas se houve vaga para o cargo pretendido na edição.

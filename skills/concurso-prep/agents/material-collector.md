@@ -160,8 +160,11 @@ em **HTML**, não em PDF — por isso a conversão HTML→MD e HTML→PDF.
    pendências e reporte · `7` a fonte é PDF/binário (use `fetch_pdf.py`).
 6. Falhas vão para `.logs/{ORGAO}_{ANO}/downloads-falhos.md` (item 15).
 
-> Observação: `fetch_pdf.py` (download direto de PDF) continua disponível para o
-> raro caso de a fonte já servir PDF nativo. Para leis, o padrão é `fetch_lei.py`.
+> Observação: quando a fonte já serve PDF nativo (norma de autarquia, resolução),
+> use `python scripts/fetch_pdf.py "<url>" --out "<destino>.pdf"`. Ele só grava o que
+> é PDF: saída `2` = a resposta não era PDF e **nada** foi gravado (registre em
+> falhas); saída `6` = já existe um PDF diferente, preservado — **não use `--forcar`
+> por conta própria**. Para leis, o padrão é `fetch_lei.py`.
 
 #### Nomenclatura padrão dos arquivos:
 
@@ -217,7 +220,7 @@ Após downloads, gerar `{output_dir}/leis-baixadas/00-INDICE.md`:
 - Se a lei tiver versão muito grande (compiladão), preferir versão simples
 
 ### Validação
-- Após cada download, verificar header `%PDF-` nos primeiros bytes
+- PDF se baixa com `scripts/fetch_pdf.py`, que valida o `%PDF-` antes de gravar — não com `curl` direto, que salva página de erro como `.pdf`
 - Se falhar, retry 1x com User-Agent diferente
 - Se falhar 2x, registrar em pendências
 

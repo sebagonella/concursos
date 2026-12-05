@@ -371,7 +371,7 @@ concurso-prep/
 │   ├── extract_edital.py       # PDF/DOCX/MD → texto
 │   ├── compor_base.py          # concurso inaugural: base composta de editais de referência
 │   ├── fetch_lei.py            # lei/decreto de fonte oficial → MD (só o vigente) + PDF (item 9)
-│   ├── fetch_pdf.py            # download robusto (fonte que já serve PDF nativo)
+│   ├── fetch_pdf.py            # baixa PDF e só grava o que é PDF (editais, provas)
 │   ├── slugify.py              # nomes de pasta UPPERCASE
 │   ├── materia_id.py           # FONTE DE VERDADE da identidade de matéria
 │   ├── edital_hash.py          # FONTE DE VERDADE do edital_hash (texto + PDF)
@@ -389,7 +389,7 @@ concurso-prep/
 
 ## 📜 Changelog
 
-Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.16.0** — concurso inaugural: o modo previsto ganha `--base composta`, para o primeiro concurso de um órgão (sem edital anterior). `compor_base.py` classifica matérias e tópicos em certo, provável e especulativo pela frequência nos editais de referência. Na 1.15.0: `fetch_lei.py` passou a gravar só a redação vigente.
+Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.16.1** — `fetch_pdf.py` só grava o que é PDF: página de erro não vira `.pdf` e download ruim não apaga o arquivo bom. Na 1.16.0: concurso inaugural, com `--base composta` para o primeiro concurso de um órgão (sem edital anterior).
 
 ---
 
