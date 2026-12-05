@@ -5,6 +5,55 @@ Todas as mudanças notáveis da skill `concurso-prep` são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.15.0] - 2026-12-05
+
+### Corrigido
+- **`fetch_lei.py` gravava redação revogada como vigente.** O Planalto mantém o
+  texto antigo na página, riscado (`<strike>`, `<s>`, `<del>` ou
+  `style="text-decoration:line-through"`), e o extrator não olhava para nenhum dos
+  quatro. Medido nas normas do `BB_2027_PREVISTO`: a LGPD trazia o **Art. 55-A seis
+  vezes** (cinco revogadas — "Autoridade", "órgão da Presidência") e 26 cabeças de
+  artigo repetidas; a Lei 9.613 tinha 12; a 12.846, 10. Rebaixadas com esta versão:
+  **0 repetidas nas três**, com 152, 93 e 46 parágrafos revogados omitidos. O riscado
+  agora sai do texto e a contagem vai para o frontmatter
+  (`trechos_revogados_omitidos`) e para o cabeçalho — omitir sem contar seria trocar
+  um silêncio por outro. Dispositivo revogado com a nota fora do risco mantém o
+  rótulo (`Art. 13. (Revogado pela Lei nº 13.974, de 2020)`); rótulo que sobra sem
+  texto (`Art. 16.`) some.
+- **Página inteira saía com 0 caracteres.** `meta` e `link` estavam em `_SKIP`, mas
+  são elementos vazios: sem tag de fechamento, o contador de "pulando" nunca voltava
+  a zero. A Lei 9.613 (que abre com `<meta>` fora do `<head>`) dava
+  `ERRO: so 0 chars` — registrado como "contornado" em 15/07 e ainda no código.
+- **Quebra de linha do fonte HTML virava parágrafo.** O artigo era cortado no meio
+  da frase e deixava de casar com `ART_RE`: o Estatuto da PcD saía com 10 artigos
+  realçados de 131, o CDC com 9 de 130. Espaço em branco dentro de texto HTML é
+  espaço.
+- **Fonte em PDF virava `.md` de lixo.** As circulares do Bacen são servidas em PDF;
+  os bytes eram decodificados como texto e gravados (230 mil caracteres, exit 0).
+  Agora é exit `7`, nada gravado, com a indicação de usar `fetch_pdf.py`.
+- **Rebaixar a lei apagava as anotações do `.md`.** Sem conferência, sem backup,
+  exit 0. Agora: igual ao que seria gravado → `inalterados`; diferente → preservado e
+  exit `6`; `--forcar` grava depois de copiar o atual para `.bak` — e **backup não
+  apaga backup** (`.bak`, `.2.bak`, `.3.bak`…: o segundo `--forcar` destruía a única
+  cópia do original). PDF existente só é regenerado com `--forcar`.
+- **Norma toda riscada falha alto** (exit `5`, com o motivo), em vez de gravar
+  cabeçalho sem lei.
+
+### Adicionado
+- `--manter-revogado`: guarda a redação revogada como `~~riscado~~` em vez de omitir.
+- `--forcar` e os exit codes `6` e `7`.
+- Stdout passa a ser **uma linha JSON** (`gravados`, `inalterados`, `preservados`,
+  `backups`, `trechos_revogados`, `chars`) no lugar de `md=…,pdf=…`. O
+  `material-collector` foi atualizado; ele é instruído a **não** usar `--forcar` por
+  conta própria.
+- 11 testes (`test_fetch_lei_*`) sobre recortes do HTML real do Planalto; o script
+  não tinha nenhum.
+
+### Pendente no vault
+- As 7 normas do Planalto do `BB_2027_PREVISTO` precisam ser rebaixadas com
+  `--forcar` — o código corrigido não conserta o que já foi gravado. (O `SEDES_2026`
+  só tem as leis em PDF.)
+
 ## [1.14.0] - 2026-08-12
 
 ### Corrigido
