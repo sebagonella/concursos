@@ -36,7 +36,7 @@ raiz é carregado em todo turno de toda sessão, inclusive nas que não a tocam.
 
 - **Tópico multi-fonte é o desenho do edital, não descuido do mapa**: o literal do tópico 2 do EDAS diz "Lei Maria da Penha **e** Política Nacional de Enfrentamento" — o "e" são duas fontes, e a Política Nacional tem **zero** ocorrências nas 10 páginas da lei. O `Material recomendado` do mapa listava só a norma, e seguir o mapa ao pé da letra teria deixado 2 dos 10 assuntos sem fonte. Antes de aprofundar, **leia o literal do edital** e confira se cada parte dele tem fonte no vault; o que não tiver vira aprofundamento de identidade própria (`padrao--pdpm`, `padrao--lei-14994+lei-13104`) ou pendência nomeada — nunca conteúdo escrito sob uma fonte que não o sustenta.
 
-- **Flashcards se acrescentam, nunca se regeneram numa mescla**: o plugin Spaced Repetition ancora o histórico de revisão no **texto da frente** do cartão. Reescrever a frente zera o histórico do usuário sem apagar arquivo nenhum — é perda de trabalho que não deixa rastro.
+- **Flashcards se acrescentam, nunca se regeneram numa mescla**: o plugin Spaced Repetition grava o histórico de revisão **dentro do próprio `.md`**, num comentário `<!--SR:…-->` abaixo de cada cartão (`dataStore: NOTES`). Regerar o arquivo apaga semanas de revisão e ele continua lá, com cara de intacto — perda de trabalho que não deixa rastro. A regra existiu por um ano apoiada num fato errado ("o histórico é ancorado no texto da frente") e por isso o procedimento de mescla não funcionava: mandava preservar as frentes e rodar o gerador, que sem `--forcar` acrescentava **0 cartões** e com ele apagava o histórico. Somar cartões é `flashcards_gen.py --acrescentar`, que só anexa ao fim e não muda um byte do que já existe.
 
 - **Slug derivado é sempre ecoado, não só quando suspeito**: `slug_suspeito()` tem ponto cego. Um PDF com nome corrompido deriva `indleycintra` — plausível, errado e aprovado —, e o erro só apareceria depois de a pasta existir.
 
@@ -44,7 +44,7 @@ raiz é carregado em todo turno de toda sessão, inclusive nas que não a tocam.
 
 - **Mover material no vault reescreve wikilink**: os índices de matéria (`00-INDICE-*.md`) ficam **fora** de `assuntos/` e apontam para o path completo. Migração que só move pasta deixa o vault cheio de link quebrado.
 
-- **Flashcards do Obsidian**: no formato multi-linha, o `??` precisa ficar **sozinho na própria linha** entre pergunta e resposta. Colado na resposta, o plugin Spaced Repetition não lê o cartão.
+- **Flashcards do Obsidian**: o formato é o que o **código do plugin** lê, não o que parece razoável — e foi conferido lá (v1.15.4), não suposto. (1) O separador fica **sozinho na própria linha**, e é `?`: o `??` é o cartão **reverso**, e os 177 baralhos emitidos com ele dobravam de tamanho (2.836 cartões viravam 5.672 revisões). (2) **Linha em branco encerra o cartão**: 35 parágrafos de resposta em 3 baralhos ficavam fora do cartão. (3) `::` em qualquer linha vira cartão de uma linha só. (4) O baralho é a **primeira tag `flashcards…` do arquivo**; com `#flashcards` em todos, SEDES e BB caíam num baralho só — a tag é `flashcards/<concurso>/<materia>`, igual no frontmatter e no corpo. Os testes rodam um porte do laço `parse()` do plugin como oráculo.
 
 - **O arcabouço nunca sobrescreve conteúdo**: `build_subject_md.py` pula assunto que já tem `.md` e só regenera com `--forcar`, fazendo backup. O `.md` é onde mora o resumo escrito à mão.
 

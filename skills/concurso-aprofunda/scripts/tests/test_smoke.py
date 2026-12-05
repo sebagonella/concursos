@@ -129,7 +129,7 @@ def test_flashcards_descarta_invalidos_e_duplicados():
         assert res["cards_validos"] == 1
         assert res["cards_descartados"] == 2
         md = (out / "flashcards-crase.md").read_text(encoding="utf-8")
-        assert "\n??\n" in md  # ?? em linha própria (formato multiline correto)
+        assert "\n?\n" in md   # separador em linha própria (formato multiline correto)
         assert (out / "flashcards-crase.md").exists()
         assert (out / "flashcards-crase.csv").exists()
 
@@ -814,9 +814,9 @@ def test_flashcards_nao_regeneram_baralho_existente():
     """Regressão: o `write_text` era incondicional, então a segunda execução
     apagava o baralho anterior — sem backup, sem aviso, sem `--forcar`.
 
-    O plugin Spaced Repetition ancora o histórico de revisão no TEXTO DA FRENTE
-    do cartão, então reescrever a frente zera semanas de revisão sem apagar
-    arquivo nenhum. Até aqui a regra "flashcards se acrescentam, nunca se
+    O plugin Spaced Repetition grava o histórico de revisão dentro do próprio
+    .md (comentário <!--SR:…-->), então regerar o baralho zera semanas de revisão
+    e o arquivo continua lá. Até aqui a regra "flashcards se acrescentam, nunca se
     regeneram" existia só como prosa no SKILL.md.
     """
     with tempfile.TemporaryDirectory() as d:
@@ -849,6 +849,233 @@ def test_flashcards_forcar_regenera_com_backup():
         # o backup preserva o que o histórico de revisão ancorava
         assert "P1?" in (d / "ap" / "flashcards-crase.md.bak").read_text(encoding="utf-8")
         assert "P1?" in (d / "ap" / "flashcards-crase.csv.bak").read_text(encoding="utf-8")
+
+
+
+# ---------- formato que o plugin Spaced Repetition lê de verdade (0.17.0) ---------- #
+def _parse_como_o_plugin(texto: str) -> list[tuple[str, str]]:
+    """Porte do laço `parse()` do plugin (v1.15.4, com a configuração do vault:
+    `?` simples, `??` reverso, `::`/`:::` de uma linha, sem marcador de fim).
+    Devolve [(tipo, texto do cartão)]. É o oráculo destes testes: afirmar "o plugin
+    lê assim" sem rodar a lógica dele foi o que deixou o `??` passar por um ano."""
+    cards, card, tipo = [], "", None
+    for linha in texto.replace("\r\n", "\n").split("\n"):
+        if linha.startswith("<!--") and not linha.startswith("<!--SR:"):
+            continue
+        if not linha.strip():
+            if tipo:
+                cards.append((tipo, card.rstrip()))
+            card, tipo = "", None
+            continue
+        card = f"{card}\n{linha.rstrip()}" if card else linha.rstrip()
+        if ":::" in linha:
+            cards.append(("linha-reverso", linha)); card, tipo = "", None
+        elif "::" in linha:
+            cards.append(("linha", linha)); card, tipo = "", None
+        elif linha.strip() == "?" and len(card) > 1:
+            tipo = "simples"
+        elif linha.strip() == "??" and len(card) > 1:
+            tipo = "reverso"
+    if tipo and card:
+        cards.append((tipo, card.rstrip()))
+    return cards
+
+
+def _gerar_baralho(d: Path, cards: list[dict], extra: list[str] | None = None,
+                   materia: str = "Língua Portuguesa"):
+    spec = d / "cards.json"
+    spec.write_text(json.dumps({"assunto": "Crase", "materia": materia, "cards": cards}),
+                    encoding="utf-8")
+    r = subprocess.run(
+        [sys.executable, str(ROOT / "flashcards_gen.py"), "--cards", str(spec),
+         "--out-dir", str(d / "ap")] + (extra or []),
+        capture_output=True, text=True)
+    return r, d / "ap" / "flashcards-crase.md"
+
+
+def test_flashcards_saem_como_cartao_simples_nao_reverso():
+    """`??` é o separador de cartão REVERSO na configuração do plugin: cada baralho
+    dobrava (2.836 cartões no vault viravam 5.672 revisões)."""
+    with tempfile.TemporaryDirectory() as d:
+        r, md = _gerar_baralho(Path(d), [{"front": "P1?", "back": "R1."},
+                                         {"front": "P2?", "back": "R2."}])
+        lidos = _parse_como_o_plugin(md.read_text(encoding="utf-8"))
+        assert [t for t, _ in lidos] == ["simples", "simples"], lidos
+
+        r, md = _gerar_baralho(Path(d), [{"front": "casa", "back": "house"}],
+                               ["--forcar", "--reverso"])
+        assert [t for t, _ in _parse_como_o_plugin(md.read_text(encoding="utf-8"))] == ["reverso"]
+
+
+def test_flashcards_baralho_por_concurso_e_materia():
+    """Todos os 177 arquivos levavam só `#flashcards`: um baralho único misturando
+    SEDES e BB. O plugin usa a PRIMEIRA tag `flashcards…` do arquivo, então
+    frontmatter e corpo têm de dizer a mesma coisa."""
+    with tempfile.TemporaryDirectory() as d:
+        r, md = _gerar_baralho(Path(d), [{"front": "P?", "back": "R."}],
+                               ["--concurso", "BB_2027_PREVISTO"])
+        txt = md.read_text(encoding="utf-8")
+        tag = "flashcards/bb_2027_previsto/lingua-portuguesa"
+        assert f"tags: [{tag}, concurso/aprofundamento]" in txt, txt
+        assert f"\n#{tag}\n" in txt
+        assert "\n#flashcards\n" not in txt and "[flashcards," not in txt
+        assert json.loads(r.stdout)["baralho"] == "#" + tag
+
+
+def test_flashcards_sem_concurso_avisa_no_json():
+    with tempfile.TemporaryDirectory() as d:
+        r, _ = _gerar_baralho(Path(d), [{"front": "P?", "back": "R."}])
+        rel = json.loads(r.stdout)
+        assert rel["baralho"] == "#flashcards/lingua-portuguesa"
+        assert any("sem --concurso" in a for a in rel["avisos"]), rel["avisos"]
+
+
+def test_flashcards_linha_em_branco_nao_corta_a_resposta():
+    """Linha em branco encerra o cartão no plugin: 35 parágrafos de resposta em 3
+    baralhos do SEDES ficavam fora do cartão."""
+    with tempfile.TemporaryDirectory() as d:
+        r, md = _gerar_baralho(Path(d), [
+            {"front": "Há crase em *cara a cara*?",
+             "back": "**Não.** É repetição enfática.\n\n*cara a cara*, *gota a gota*."}])
+        lidos = _parse_como_o_plugin(md.read_text(encoding="utf-8"))
+        assert len(lidos) == 1 and "gota a gota" in lidos[0][1], lidos
+        assert any("linha em branco" in a for a in json.loads(r.stdout)["avisos"])
+
+
+def test_flashcards_dois_pontos_duplos_nao_viram_cartao_de_uma_linha():
+    """`::` em qualquer linha vira cartão de uma linha no plugin — inclusive no meio
+    de uma resposta multi-linha, que perdia o resto."""
+    with tempfile.TemporaryDirectory() as d:
+        _, md = _gerar_baralho(Path(d), [
+            {"front": "Qual a sintaxe?", "back": "No C++ usa-se std::vector.\nSegunda linha."}])
+        lidos = _parse_como_o_plugin(md.read_text(encoding="utf-8"))
+        assert [t for t, _ in lidos] == ["simples"], lidos
+        assert "Segunda linha." in lidos[0][1]
+
+
+_BARALHO_REVISADO = (
+    '---\ntitle: "Flashcards — Crase"\ntipo: flashcards\nmateria: "Língua Portuguesa"\n'
+    "tags: [flashcards/sedes_2026/lingua-portuguesa, concurso/aprofundamento]\n---\n\n"
+    "# Flashcards — Crase\n\n#flashcards/sedes_2026/lingua-portuguesa\n\n"
+    "O que é crase?\n?\nFusão de a + a.\n<!--SR:!2026-12-20,14,270-->\n\n"
+    "Há crase antes de verbo?\n?\nNão.\n<!--SR:!2026-12-09,3,250-->\n")
+
+
+def test_flashcards_acrescentar_soma_sem_tocar_no_historico():
+    """O histórico de revisão mora no comentário `<!--SR:…-->` dentro do .md. A
+    mescla mandava "preservar as frentes e rodar o gerador" — que, sem `--forcar`,
+    acrescentava 0 cartões e, com ele, apagava o histórico."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        (d / "ap").mkdir()
+        md = d / "ap" / "flashcards-crase.md"
+        md.write_text(_BARALHO_REVISADO, encoding="utf-8")
+        csv_ = d / "ap" / "flashcards-crase.csv"
+        csv_.write_text("O que é crase?;Fusão de a + a.;crase\r\n", encoding="utf-8")
+
+        r, _ = _gerar_baralho(d, [
+            {"front": "O que é crase?", "back": "Resposta reescrita."},      # já existe
+            {"front": "Há crase antes de masculino?", "back": "Em regra, não."}],
+            ["--acrescentar", "--concurso", "SEDES_2026"])
+        txt = md.read_text(encoding="utf-8")
+        assert txt.startswith(_BARALHO_REVISADO), "o que já existia mudou"
+        assert txt.count("<!--SR:") == 2 and "Resposta reescrita" not in txt
+        lidos = _parse_como_o_plugin(txt)
+        assert len(lidos) == 3 and "masculino" in lidos[2][1], lidos
+        rel = json.loads(r.stdout)
+        assert rel["acrescentados"] == {str(md): 1, str(csv_): 1}, rel
+        assert rel["gerados"] == [] and rel["backups"] == []
+        assert csv_.read_text(encoding="utf-8").count("\n") == 2
+
+        r, _ = _gerar_baralho(d, [{"front": "O que é crase?", "back": "x"}], ["--acrescentar"])
+        assert md.read_text(encoding="utf-8") == txt                 # idempotente
+        assert json.loads(r.stdout)["acrescentados"][str(md)] == 0
+
+
+def test_flashcards_segundo_forcar_nao_apaga_o_backup():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        _gerar_flashcards(d, "P1?")
+        _gerar_flashcards(d, "P2?", ["--forcar"])
+        r = _gerar_flashcards(d, "P3?", ["--forcar"])
+        ap = d / "ap"
+        assert "P1?" in (ap / "flashcards-crase.md.bak").read_text(encoding="utf-8")
+        assert "P2?" in (ap / "flashcards-crase.md.2.bak").read_text(encoding="utf-8")
+        assert len(json.loads(r.stdout)["backups"]) == 2
+
+
+# ---------- migrar_baralhos: o que já está no vault ---------- #
+# Saída literal do gerador até a 0.16 (cabeçalho e separador), com a resposta do
+# segundo cartão cortada pela linha em branco — como nos 3 baralhos do SEDES.
+_BARALHO_LEGADO = (
+    '---\ntitle: "Flashcards — Crase"\ntipo: flashcards\nmateria: "Língua Portuguesa"\n'
+    "tags: [flashcards, concurso/aprofundamento]\n---\n\n# Flashcards — Crase\n\n"
+    "> Baralho do plugin **Spaced Repetition** do Obsidian.\n"
+    "> Para revisar: instale o plugin, abra a paleta de comandos e rode\n"
+    '> "Spaced Repetition: Review flashcards", ou clique no baralho na barra lateral.\n\n'
+    "#flashcards\n\n"
+    "O que é crase?\n??\nFusão de a + a.  <!-- def -->\n<!--SR:!2026-12-20,14,270-->\n\n"
+    "Há crase em *cara a cara*?\n??\n**Não.** É repetição enfática.\n\n"
+    "*cara a cara*, *gota a gota*. (Rosenthal, p. 417)  <!-- crase -->\n")
+
+
+def _concurso_com_baralho(d: Path) -> Path:
+    pasta = d / "SEDES_2026" / "_COMUM" / "03-APROFUNDAMENTO" / "lingua-portuguesa" \
+        / "assuntos" / "crase" / "padrao--pestana"
+    pasta.mkdir(parents=True)
+    f = pasta / "flashcards-crase--padrao--pestana--SEDES_2026.md"
+    f.write_text(_BARALHO_LEGADO, encoding="utf-8")
+    return f
+
+
+def _migrar(d: Path, *extra):
+    r = subprocess.run([sys.executable, str(ROOT / "migrar_baralhos.py"),
+                        "--concurso-dir", str(d / "SEDES_2026"), *extra],
+                       capture_output=True, text=True)
+    return json.loads(r.stdout)
+
+
+def test_migrar_baralhos_simula_por_padrao():
+    with tempfile.TemporaryDirectory() as d:
+        f = _concurso_com_baralho(Path(d))
+        rel = _migrar(Path(d))
+        assert f.read_text(encoding="utf-8") == _BARALHO_LEGADO
+        assert rel["aplicado"] is False and rel["n_migrados"] == 1
+        assert rel["separadores_trocados"] == 2 and rel["com_historico_sr"] == 1
+        assert list(rel["orfaos"].values()) == [1] and rel["backups"] == []
+
+
+def test_migrar_baralhos_troca_separador_e_tag_e_mais_nada():
+    with tempfile.TemporaryDirectory() as d:
+        f = _concurso_com_baralho(Path(d))
+        rel = _migrar(Path(d), "--aplicar")
+        txt = f.read_text(encoding="utf-8")
+        tag = "flashcards/sedes_2026/lingua-portuguesa"
+        assert f"tags: [{tag}, concurso/aprofundamento]" in txt and f"\n#{tag}\n" in txt
+        assert "\n??\n" not in txt and txt.count("\n?\n") == 2
+        assert "<!--SR:!2026-12-20,14,270-->" in txt            # histórico intacto
+        assert "---\n\n# Flashcards — Crase" in txt             # nem um branco a menos
+        # fora separador e tag, o arquivo é o mesmo
+        desfeito = txt.replace("\n?\n", "\n??\n").replace(tag, "flashcards")
+        assert desfeito == _BARALHO_LEGADO
+        assert f.with_name(f.name + ".bak").read_text(encoding="utf-8") == _BARALHO_LEGADO
+        assert [t for t, _ in _parse_como_o_plugin(txt)] == ["simples", "simples"]
+
+        rel2 = _migrar(Path(d), "--aplicar")                    # idempotente
+        assert rel2["n_migrados"] == 0 and rel2["ja_no_formato"] == 1
+        assert not f.with_name(f.name + ".2.bak").exists()
+
+
+def test_migrar_baralhos_une_a_resposta_cortada_so_quando_pedido():
+    with tempfile.TemporaryDirectory() as d:
+        f = _concurso_com_baralho(Path(d))
+        _migrar(Path(d), "--aplicar")
+        cortado = _parse_como_o_plugin(f.read_text(encoding="utf-8"))
+        assert "gota a gota" not in cortado[1][1]               # ainda cortada
+        rel = _migrar(Path(d), "--aplicar", "--unir-orfaos")
+        inteiro = _parse_como_o_plugin(f.read_text(encoding="utf-8"))
+        assert len(inteiro) == 2 and "gota a gota" in inteiro[1][1], inteiro
+        assert rel["orfaos"] == {} and rel["n_migrados"] == 1
 
 
 def test_build_subject_md_gera_pasta_no_padrao_atual():

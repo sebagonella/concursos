@@ -537,6 +537,57 @@ def test_builder_embute_midia_presente_e_omite_ausente():
                 / "media" / APROF_CRASE / f"podcast-{NOME_BASE_CRASE}.m4a").exists()
 
 
+
+def _baralho(d, corpo):
+    f = Path(d) / "flashcards-x.md"
+    f.write_text("---\ntipo: flashcards\ntags: [flashcards/teste_2026/portugues]\n---\n\n"
+                 "#flashcards/teste_2026/portugues\n\n" + corpo, encoding="utf-8")
+    return f
+
+
+def test_quiz_le_o_separador_simples():
+    """A `concurso-aprofunda` 0.17 passa a emitir `?` (o `??` é o cartão REVERSO do
+    plugin). O site só lia `??`: o baralho novo dava 0 cartões, o quiz sumia e o
+    contador também dizia 0 — nenhum sintoma."""
+    with tempfile.TemporaryDirectory() as d:
+        f = _baralho(d, "P1\n?\nR1  <!-- regra -->\n<!--SR:!2026-12-20,14,270-->\n\nP2\n??\nR2\n")
+        cards = sb.parsear_flashcards(f)
+        assert cards == [{"f": "P1", "v": "R1"}, {"f": "P2", "v": "R2"}], cards
+        assert sc.contar_cards(f) == 2
+
+
+def test_quiz_le_frente_e_verso_de_varias_linhas():
+    with tempfile.TemporaryDirectory() as d:
+        f = _baralho(d, "Linha um da pergunta\nlinha dois?\n?\nResposta um.\nResposta dois.\n")
+        assert sb.parsear_flashcards(f) == [
+            {"f": "Linha um da pergunta linha dois?", "v": "Resposta um. Resposta dois."}]
+
+
+def test_quiz_nao_inventa_cartao_com_dois_pontos_duplos_na_resposta():
+    with tempfile.TemporaryDirectory() as d:
+        f = _baralho(d, "Qual o horário?\n?\nAs 10::30 do dia.\nE mais nada.\n")
+        cards = sb.parsear_flashcards(f)
+        assert len(cards) == 1 and cards[0]["v"] == "As 10::30 do dia. E mais nada.", cards
+
+
+def test_quiz_le_cartao_reverso_de_uma_linha():
+    with tempfile.TemporaryDirectory() as d:
+        f = _baralho(d, "casa:::house\nrua::street\n")
+        assert sb.parsear_flashcards(f) == [{"f": "casa", "v": "house"},
+                                            {"f": "rua", "v": "street"}]
+
+
+def test_baralho_sem_cartao_legivel_e_avisado_no_modelo():
+    """Baralho que existe e rende 0 cartões sumia do site em silêncio."""
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026")
+        fc = dir_aprof_crase(base) / f"flashcards-{NOME_BASE_CRASE}.md"
+        assert sc.coletar_concurso(base)["baralhos_sem_cartao"] == []
+        fc.write_text("---\ntipo: flashcards\n---\n#flashcards\n\nP1\n???\nR1\n", encoding="utf-8")
+        m = sc.coletar_concurso(base)
+        assert [Path(b).name for b in m["baralhos_sem_cartao"]] == [fc.name]
+
+
 def test_builder_quiz_com_cards_embutidos():
     with tempfile.TemporaryDirectory() as d:
         base = _montar_concurso(Path(d) / "TESTE_2026")
