@@ -5,6 +5,34 @@ Todas as mudanças notáveis da skill `concurso-prep` são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.16.1] - 2026-12-05
+
+### Corrigido
+- **`fetch_pdf.py` gravava página de erro como `.pdf`.** A validação do cabeçalho
+  `%PDF-` só rodava com `--require-pdf`; sem a flag, o "arquivo não encontrado" em
+  HTML que o site da banca devolve com status 200 era salvo como `edital-2019.pdf`,
+  com saída 0 e "OK: salvo". A validação passa a ser feita **sempre** e **antes** de
+  tocar no disco (`--require-pdf` segue aceita, sem efeito).
+- **Download ruim apagava o arquivo bom.** A resposta era escrita direto no destino
+  e, não sendo PDF, o destino era apagado — junto com o PDF válido que estava lá.
+  Agora o destino só muda quando há um PDF de verdade para pôr no lugar (gravação
+  atômica, via `.parcial`).
+- **Preservar trabalho do usuário**: PDF diferente já existente não é sobrescrito
+  (saída 6); `--forcar` substitui com backup no primeiro nome livre (`X.pdf.bak`,
+  `X.pdf.2.bak`…). Mesmo arquivo é no-op. O `.pdf` com HTML dentro, deixado pela
+  versão antiga, é substituído sem `--forcar` — e vai para o backup mesmo assim.
+- Erro HTTP definitivo (400, 401, 403, 404, 410) não é mais repetido 3 vezes com
+  espera; `IncompleteRead` e conexão cortada deixam de subir como traceback.
+
+### Alterado
+- O stdout é uma linha JSON (`gravado`, `inalterado`, `preservado`, `backup`,
+  `substituiu_invalido`, `bytes`, `content_type`, `aviso`). PDF sem `%%EOF` no fim
+  sai com `aviso` de possível truncamento — aviso, não recusa.
+- `historico-researcher` e `sinergia-finder` passam a baixar editais e provas pelo
+  `fetch_pdf.py` (antes não nomeavam ferramenta, e o `curl` direto tem o mesmo
+  defeito da página de erro). `material-collector` idem para norma servida em PDF.
+- 7 testes (`test_fetch_pdf_*`); 6 falham no código antigo.
+
 ## [1.16.0] - 2026-12-05
 
 ### Adicionado
