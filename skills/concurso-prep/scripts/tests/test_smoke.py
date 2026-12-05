@@ -1550,6 +1550,45 @@ def test_base_composta_materia_so_de_uma_especialidade_nao_e_provavel():
         assert "microeconomia" in {m["materia_id"] for m in b["materias"]}
 
 
+def test_base_composta_materia_certa_fica_com_o_nome_do_documento_oficial():
+    """Na composição real da ANPD, a matéria certa "Proteção de dados pessoais" saiu
+    chamada "Transparência e Confidencialidade": ao fundi-la (por equivalência) com a
+    disciplina da ANVISA onde a LGPD é cobrada, valia o nome da referência. O nome e a
+    redação do tópico de quem tem documento oficial por trás passam por cima."""
+    with tempfile.TemporaryDirectory() as d:
+        topico = "Lei nº 13.709/2018 (Lei Geral de Proteção de Dados Pessoais – LGPD)."
+        r = _compor(Path(d), certos={
+            "fonte": "Lei nº 15.352/2026",
+            "materias": [{"nome": "Proteção de dados pessoais",
+                          "materia_id": "protecao-dados-pessoais", "topicos": [topico]}]},
+            equivalencias={"protecao-dados-pessoais": ["transparencia-confidencialidade",
+                                                       "protecao-dados"]})
+        m = next(x for x in json.loads(r.stdout)["materias"]
+                 if x["materia_id"] == "protecao-dados-pessoais")
+        assert m["nome"] == "Proteção de dados pessoais", m["nome"]
+        assert "Transparência e Confidencialidade" in m["nomes_nas_referencias"]  # não some
+        certos = [t for t in m["topicos_detalhe"] if t["confianca"] == "certo"]
+        assert [t["texto"] for t in certos] == [topico], certos
+        assert certos[0]["frequencia"] == 2          # fundiu com o das duas referências
+        assert certos[0]["texto_nas_referencias"].startswith("1 Lei nº 13.709")
+
+
+def test_base_composta_equivalencia_usa_o_nome_de_quem_da_o_id():
+    """Quem escreve `{"direito-administrativo": ["nocoes-..."]}` escolheu o nome junto
+    com o id. Valia o nome mais frequente — "Noções de…", na composição da ANPD."""
+    adm = ["1 Ato administrativo.", "2 Agentes públicos."]
+    nocoes = ("Noções de Direito Administrativo", "nocoes-direito-administrativo", "gerais", adm)
+    refs = [_referencia("ANAC", 2024, [nocoes]), _referencia("ANA", 2024, [nocoes]),
+            _referencia("ANTT", 2023, [("Direito Administrativo", "direito-administrativo",
+                                        "gerais", adm)])]
+    with tempfile.TemporaryDirectory() as d:
+        b = json.loads(_compor(Path(d), refs, equivalencias={
+            "direito-administrativo": ["nocoes-direito-administrativo"]}).stdout)
+        m = next(x for x in b["materias"] if x["materia_id"] == "direito-administrativo")
+        assert m["nome"] == "Direito Administrativo", m["nome"]
+        assert m["frequencia"] == 3
+
+
 def test_template_do_dossie_tem_os_tres_niveis_e_o_gatilho():
     tpl = (ROOT.parent / "assets" / "templates" / "dossie-base-composta.md.tpl").read_text(
         encoding="utf-8")
