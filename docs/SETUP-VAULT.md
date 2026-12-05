@@ -71,7 +71,8 @@ Onde colocar os insumos (sugestão):
      que não é oficial e quebra sem aviso; sem ela, vale o caminho de cima.
 
      ```bash
-     python3 ~/.claude/skills/concurso-notebooklm/scripts/nlm_run.py \
+     # da raiz deste repositório: a instalação é local, em .claude/skills/
+     python3 .claude/skills/concurso-notebooklm/scripts/nlm_run.py \
        --assuntos-dir "<...>/03-APROFUNDAMENTO/<materia>/assuntos" \
        --leis-dir "<...>/_COMUM/04-MATERIAIS/leis-baixadas" --dry-run
      ```
@@ -89,16 +90,17 @@ Depois de atualizar o repositório:
 
 ```bash
 git pull
-bash scripts/install.sh     # reinstala as skills
+bash scripts/install.sh     # reinstala as skills no .claude/ deste repositório
 # reinicie a sessão do Claude Code
 ```
 
-Reinstalar **não toca no vault** — apenas substitui as skills em `~/.claude/skills/`. O material gerado (resumos, flashcards, progresso) é preservado.
+Reinstalar **não toca no vault** — apenas substitui as skills em `.claude/skills/`, na raiz deste repositório (o instalador só escreve em `~/.claude/` com `--global` explícito). O material gerado (resumos, flashcards, progresso) é preservado.
 
 Para atualizar apenas os pacotes NotebookLM de um concurso já aprofundado (após mudanças no template), sem regenerar resumos:
 
 ```bash
-python ~/.claude/skills/concurso-aprofunda/scripts/fix_notebooklm_packs.py \
+# da raiz deste repositório
+python .claude/skills/concurso-aprofunda/scripts/fix_notebooklm_packs.py \
   --assuntos-dir "<...>/03-APROFUNDAMENTO/<materia>/assuntos" \
   --concurso "BB_2027_PREVISTO" --materia "Língua Portuguesa" --dry-run
 ```

@@ -4,35 +4,69 @@
 # Descobre automaticamente todas as skills em skills/ e as instala no Claude Code.
 # Skills novas não exigem edição deste script.
 #
+# O destino padrão é LOCAL ao projeto: <raiz do repositório>/.claude/. A raiz é
+# deduzida da posição deste script, não do diretório de onde ele é chamado.
+# Instalar em ~/.claude/ (que é dividido com todos os outros projetos) só com
+# --global explícito.
+#
 # Uso:
-#   bash scripts/install.sh                        # todas, global (~/.claude/)
-#   bash scripts/install.sh --local                # todas, local (.claude/)
+#   bash scripts/install.sh                        # todas, em <repo>/.claude/ (padrão)
 #   bash scripts/install.sh --only concurso-prep   # apenas uma skill
 #   bash scripts/install.sh --uninstall            # remove as skills E os subagents
+#   bash scripts/install.sh --uninstall --only X   # remove só a X e os subagents dela
 #   bash scripts/install.sh --list                 # lista as skills disponíveis
+#   bash scripts/install.sh --global               # em ~/.claude/, para todos os projetos
+#   bash scripts/install.sh --local                # aceito por compatibilidade: já é o padrão
+#
+# --global vale também para --uninstall: é como se remove uma instalação antiga
+# feita em ~/.claude/ (`--global --uninstall`).
 
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SKILLS_DIR="$REPO_ROOT/skills"
 
-MODE="global"
+# O padrão já foi "global", e `--local` gravava em `.claude` relativo ao diretório
+# CORRENTE. Somadas, as duas coisas davam três destinos possíveis para o mesmo
+# comando — `~/.claude/`, a raiz do repo ou a subpasta de onde se chamou —, e já
+# apareceu um `deploy/.claude/` de 1,3 MB com as skills carregadas em duplicata.
+# Hoje são dois, ambos absolutos, e o que escreve fora do projeto exige a flag.
+MODE="local"
+PEDIU_LOCAL=0
 ACTION="install"
 ONLY=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --local) MODE="local"; shift ;;
+    --local) PEDIU_LOCAL=1; shift ;;
+    --global) MODE="global"; shift ;;
     --uninstall) ACTION="uninstall"; shift ;;
     --list) ACTION="list"; shift ;;
-    --only) ONLY="${2:-}"; shift 2 ;;
+    --only)
+      # Vazio aqui não pode virar "todas": `--uninstall --only "$var"` com a
+      # variável vazia desinstalava tudo — a mesma família do array vazio que
+      # levou `skills/` inteiro para o `rm -rf`.
+      if [[ -z "${2:-}" ]]; then
+        echo "❌ --only exige o nome da skill (use --list para ver as disponíveis)" >&2
+        exit 1
+      fi
+      ONLY="$2"; shift 2
+      ;;
     --help|-h)
-      sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+      # o bloco de ajuda é o cabeçalho até a primeira linha que não é comentário:
+      # com intervalo fixo de linhas, o `set -euo pipefail` já saía junto
+      awk 'NR>1 && /^#/{sub(/^# ?/,""); print; next} NR>1{exit}' "${BASH_SOURCE[0]}"
       exit 0
       ;;
     *) echo "Opção desconhecida: $1 (use --help)"; exit 1 ;;
   esac
 done
+
+# Contradição não se resolve em silêncio — muito menos a favor do `~/.claude`.
+if [[ "$MODE" == "global" && $PEDIU_LOCAL -eq 1 ]]; then
+  echo "❌ --local e --global são excludentes: escolha um destino." >&2
+  exit 1
+fi
 
 # Descobrir skills: toda subpasta de skills/ que tenha SKILL.md
 #
@@ -79,11 +113,11 @@ if [[ "$ACTION" == "list" ]]; then
   exit 0
 fi
 
-# Destino
-if [[ "$MODE" == "local" ]]; then
-  CLAUDE_DIR=".claude"
-else
+# Destino — sempre absoluto. O local ancora na raiz do repositório (ver MODE).
+if [[ "$MODE" == "global" ]]; then
   CLAUDE_DIR="$HOME/.claude"
+else
+  CLAUDE_DIR="$REPO_ROOT/.claude"
 fi
 
 # --uninstall
@@ -102,25 +136,32 @@ if [[ "$ACTION" == "uninstall" ]]; then
   # existiam mais. Remove APENAS os que este repositório instala — comparando
   # pelo nome com skills/*/agents/ — para nunca apagar agent de outro projeto
   # que divida o mesmo diretório.
+  #
+  # E só os das skills SENDO desinstaladas: o laço varria `skills/*/agents/*.md`
+  # sem olhar o `--only`, então `--uninstall --only <skill sem subagent>` levava
+  # embora os cinco da concurso-prep, que seguia instalada e sem ter a quem delegar.
   n_agents=0
-  for origem_agent in "$SKILLS_DIR"/*/agents/*.md; do
-    [[ -f "$origem_agent" ]] || continue
-    alvo_agent="$CLAUDE_DIR/agents/$(basename "$origem_agent")"
-    if [[ -f "$alvo_agent" ]]; then
-      rm -f "$alvo_agent"
-      n_agents=$((n_agents + 1))
-    fi
+  for s in "${SKILLS[@]}"; do
+    [[ -n "$s" ]] || continue   # nome vazio => o glob vira skills//agents; ver descobrir_skills
+    for origem_agent in "$SKILLS_DIR/$s"/agents/*.md; do
+      [[ -f "$origem_agent" ]] || continue
+      alvo_agent="$CLAUDE_DIR/agents/$(basename "$origem_agent")"
+      if [[ -f "$alvo_agent" ]]; then
+        rm -f "$alvo_agent"
+        n_agents=$((n_agents + 1))
+      fi
+    done
   done
   [[ $n_agents -gt 0 ]] && echo "🗑️  $n_agents subagent(s) removido(s) de $CLAUDE_DIR/agents/"
 
-  echo "✅ Desinstalação concluída."
+  echo "✅ Desinstalação concluída ($MODE: $CLAUDE_DIR)."
   exit 0
 fi
 
 # ---------------------------------------------------------------------------
 # Instalação
 # ---------------------------------------------------------------------------
-echo "📦 Instalando skills do projeto ($MODE)..."
+echo "📦 Instalando skills do projeto ($MODE: $CLAUDE_DIR)..."
 echo ""
 
 # Pré-requisitos comuns
