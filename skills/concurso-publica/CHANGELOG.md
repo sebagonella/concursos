@@ -2,6 +2,25 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.26.0] - 2026-12-05
+
+### Corrigido
+- **O quiz só entendia `??`.** Na configuração do plugin Spaced Repetition, `??` é
+  o cartão reverso e `?` o simples — e a `concurso-aprofunda` 0.17 passa a emitir
+  `?`. Com o leitor antigo, um baralho só com `?` rendia **0 cartões**: o quiz
+  sumia da página e o contador (`n_cards`) também dizia 0, então nem o selo
+  denunciava. Medido com baralhos sintéticos: deck misto mostrava só os `??`;
+  frente de duas linhas perdia a primeira; `::` dentro de uma resposta multi-linha
+  virava um cartão falso ("As 10" / "30 do dia"); `P:::R` saía com verso `:R`.
+  O leitor agora trabalha por blocos separados por linha em branco, como o plugin.
+- **Contador e quiz tinham leitores diferentes** (`contar_cards` no coletor,
+  `parsear_flashcards` no builder) e já divergiam. Há um só, `cartoes_do_baralho`.
+
+### Adicionado
+- Baralho que existe e não rende nenhum cartão sai em aviso no stderr **e** na
+  lista `baralhos_sem_cartao` do modelo — some do site com sintoma, não em silêncio.
+- 5 testes.
+
 ## [0.25.0] - 2026-08-12
 
 ### Corrigido
