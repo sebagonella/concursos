@@ -24,7 +24,7 @@ edital) e **Estudo** (os assuntos aprofundados). No Plano, cada tópico traz o l
 do edital e o checklist derivado à vista, e a um clique o material recomendado, as
 pegadinhas da banca, a meta de questões e o que mais o mapa tiver escrito.
 
-Versão atual: **0.26.0** — o quiz lê os flashcards como o plugin Spaced Repetition lê: aceita o separador `?` (a `concurso-aprofunda` 0.17 deixa de emitir `??`), frente e verso de várias linhas e `:::`; contador e quiz usam o mesmo leitor, e baralho sem cartão legível sai em aviso e em `baralhos_sem_cartao`. Na 0.25.0: documento e mapa descartados por marcador de template deixam de sumir em silêncio: saem no aviso, nomeando arquivo e marcador, e na lista `descartados_placeholder` do modelo. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
+Versão atual: **0.26.0** — o quiz lê os flashcards como o plugin Spaced Repetition lê: aceita o separador `?`, frente e verso de várias linhas e `:::`; contador e quiz usam o mesmo leitor, e baralho sem cartão legível sai em aviso e em `baralhos_sem_cartao`. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
 que é o que permite ao `deploy.sh` reconstruir todo o build antes de enviar — sem isso,
 concurso construído numa sessão anterior era republicado com o conteúdo daquela data).
 Na 0.13.0: a ficha do aprofundamento mostra onde **cada** fonte foi
