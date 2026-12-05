@@ -1,6 +1,6 @@
 ---
 name: concurso-prep
-version: 1.16.0
+version: 1.16.1
 description: Use quando o usuário fornecer um edital de concurso público (PDF/DOCX/MD) e pedir para montar a estrutura de estudos completa, OU quando pedir para começar a estudar para um concurso ainda SEM edital/data (concurso previsto/esperado — usa o edital anterior como proxy), OU quando o edital oficial sair/for retificado e for preciso reconciliar/atualizar o que já foi gerado. Triggers comuns - "preparar concurso", "analisar edital", "montar cronograma de concurso", "estudar para concurso da {órgão}", "concurso previsto sem edital", "começar antes do edital", "edital saiu, atualizar", "edital foi retificado", "reconciliar edital". Gera no vault Obsidian estrutura completa - cronograma adaptativo (ou relativo sem datas no modo previsto), mapas por matéria, materiais de referência (leis baixadas em Markdown E PDF), histórico do órgão, provas anteriores e concursos com sinergia. Suporta multi-cargo (pasta única com subpastas por cargo), modo previsto (--modo previsto) e reconciliação/retificação (--reconciliar).
 ---
 
@@ -683,7 +683,7 @@ Em `scripts/`:
   roda ANTES da Etapa 3 e para o fluxo se o contrato estiver quebrado
 - `compor_base.py` — **(previsto, base composta)** agrupa matérias e tópicos entre editais de referência, conta a frequência e classifica em certo/provável/especulativo; a saída cumpre o contrato da Etapa 2
 - `fetch_lei.py` — **baixa lei de fonte oficial e gera MD + PDF** (item 9); omite a redação revogada (riscada na fonte) e conta quantos trechos saíram; não sobrescreve `.md` existente diferente sem `--forcar` (que faz `.bak`)
-- `fetch_pdf.py` — download robusto com retry e validação de header `%PDF` (para fontes que já servem PDF nativo)
+- `fetch_pdf.py` — baixa um PDF e **só grava o que é PDF** (valida o `%PDF-` antes de tocar no disco, sempre): página de erro não vira `.pdf`, download ruim não apaga o arquivo bom, PDF diferente já existente é preservado (saída 6; `--forcar` faz `.bak`). Stdout é uma linha JSON. É o que os subagentes usam para editais e provas
 - `slugify.py` — converte cargo/órgão em slug UPPERCASE para nome de pasta
 - `diff_editais.py` — **(reconciliação)** compara conteúdo programático + estrutura da
   prova entre versões, **por cargo**. Lê `materias[].cargos_ids` e `materias_por_cargo`

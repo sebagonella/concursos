@@ -1599,6 +1599,120 @@ def test_template_do_dossie_tem_os_tres_niveis_e_o_gatilho():
         assert campo in tpl, campo
 
 
+
+# --------------------------------------------------------------------------- #
+# fetch_pdf — só grava o que é PDF, e nunca destrói o que já estava no destino
+# --------------------------------------------------------------------------- #
+def _pdf(marca: bytes = b"A") -> bytes:
+    return b"%PDF-1.4\n" + marca * 300 + b"\n%%EOF\n"
+
+
+_PAGINA_DE_ERRO = ("<!DOCTYPE html><html><head><title>Arquivo não encontrado</title></head>"
+                   "<body><h1>404</h1><p>O arquivo solicitado não existe.</p>"
+                   + "<p>volte à página inicial</p>" * 10 + "</body></html>").encode("utf-8")
+
+
+def _fetch_pdf(d: Path, conteudo: bytes, out: Path, *extra):
+    """Roda o CLI contra um arquivo local (file://) — sem rede."""
+    fonte = d / "fonte.bin"
+    fonte.write_bytes(conteudo)
+    r = subprocess.run([sys.executable, str(ROOT / "fetch_pdf.py"), fonte.as_uri(),
+                        "--out", str(out), "--retries", "1", *extra],
+                       capture_output=True, text=True)
+    try:
+        saida = json.loads(r.stdout.strip().splitlines()[-1])
+    except (IndexError, ValueError):
+        saida = {}
+    return r.returncode, saida, r.stderr
+
+
+def test_fetch_pdf_pagina_de_erro_nao_vira_pdf():
+    """O 'arquivo não encontrado' em HTML, devolvido com status 200, era gravado
+    como .pdf com saída 0: a validação só rodava com --require-pdf."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        out = d / "edital-2019.pdf"
+        rc, saida, err = _fetch_pdf(d, _PAGINA_DE_ERRO, out)
+        assert rc == 2, (rc, err)
+        assert not out.exists(), "a página de erro foi gravada como .pdf"
+        assert saida.get("erro") == "nao_e_pdf" and saida.get("gravado") is None, saida
+        assert not list(d.glob("*.parcial"))
+
+
+def test_fetch_pdf_resposta_invalida_nao_apaga_o_pdf_que_ja_existia():
+    """A resposta era escrita direto no destino e, não sendo PDF, o destino era
+    apagado — junto com o PDF válido que estava lá antes."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        out = d / "prova.pdf"
+        out.write_bytes(_pdf(b"A"))
+        rc, _, err = _fetch_pdf(d, _PAGINA_DE_ERRO, out, "--require-pdf")
+        assert rc == 2, (rc, err)
+        assert out.exists() and out.read_bytes() == _pdf(b"A"), \
+            "o PDF válido que já existia foi destruído por um download ruim"
+
+
+def test_fetch_pdf_nao_sobrescreve_pdf_diferente_sem_forcar():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        out = d / "prova.pdf"
+        out.write_bytes(_pdf(b"A"))
+        rc, saida, _ = _fetch_pdf(d, _pdf(b"B"), out)
+        assert rc == 6 and out.read_bytes() == _pdf(b"A"), rc
+        assert saida["preservado"] == str(out) and saida["gravado"] is None, saida
+
+        rc, saida, _ = _fetch_pdf(d, _pdf(b"B"), out, "--forcar")
+        assert rc == 0 and out.read_bytes() == _pdf(b"B")
+        assert Path(saida["backup"]).read_bytes() == _pdf(b"A")
+        # backup nunca apaga backup: o segundo --forcar não destrói o original
+        rc, saida, _ = _fetch_pdf(d, _pdf(b"C"), out, "--forcar")
+        assert rc == 0 and saida["backup"].endswith(".2.bak"), saida
+        assert (d / "prova.pdf.bak").read_bytes() == _pdf(b"A")
+        assert (d / "prova.pdf.2.bak").read_bytes() == _pdf(b"B")
+
+
+def test_fetch_pdf_mesmo_arquivo_e_noop():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        out = d / "prova.pdf"
+        assert _fetch_pdf(d, _pdf(), out)[0] == 0 and out.read_bytes() == _pdf()
+        rc, saida, _ = _fetch_pdf(d, _pdf(), out)
+        assert rc == 0 and saida["inalterado"] is True and saida["backup"] is None, saida
+        assert not list(d.glob("*.bak"))
+
+
+def test_fetch_pdf_substitui_lixo_antigo_guardando_backup():
+    """O .pdf que a versão antiga gravou com HTML dentro não é trabalho do usuário:
+    é substituído sem --forcar — e mesmo assim vai para o backup."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        out = d / "edital.pdf"
+        out.write_bytes(_PAGINA_DE_ERRO)
+        rc, saida, err = _fetch_pdf(d, _pdf(), out)
+        assert rc == 0, (rc, err)
+        assert out.read_bytes() == _pdf() and saida["substituiu_invalido"] is True
+        assert Path(saida["backup"]).read_bytes() == _PAGINA_DE_ERRO
+
+
+def test_fetch_pdf_avisa_download_truncado():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        rc, saida, _ = _fetch_pdf(d, b"%PDF-1.4\n" + b"A" * 300, d / "x.pdf")
+        assert rc == 0 and "truncado" in saida.get("aviso", ""), saida
+        rc, saida, _ = _fetch_pdf(d, _pdf(), d / "y.pdf")
+        assert rc == 0 and "aviso" not in saida, saida
+
+
+def test_fetch_pdf_url_inexistente_sai_1_sem_gravar():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        r = subprocess.run([sys.executable, str(ROOT / "fetch_pdf.py"),
+                            (d / "nao-existe.pdf").as_uri(), "--out", str(d / "x.pdf"),
+                            "--retries", "1"], capture_output=True, text=True)
+        assert r.returncode == 1, (r.returncode, r.stderr)
+        assert not (d / "x.pdf").exists()
+
+
 def _run_standalone():
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     falhas = 0
