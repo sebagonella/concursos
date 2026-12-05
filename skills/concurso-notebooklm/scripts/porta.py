@@ -23,6 +23,7 @@ produção: não se embarca um jeito de fingir sucesso.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass, field
@@ -35,6 +36,75 @@ PENDENTE, PROCESSANDO, PRONTO, FALHOU, SEM_QUOTA = (
 
 # como cada gerável se chama na CLI (`notebooklm generate <sub>`)
 SUBCOMANDO = {"podcast": "audio", "video": "video", "report": "report"}
+
+# A faixa da `notebooklm-py` contra a qual o ciclo foi verificado ponta a ponta:
+# `[mínima, teto)`. É a MESMA do `requirements.txt`, e há teste que compara as duas —
+# o `pip` lê uma, o aviso de versão lê a outra.
+FAIXA_VERIFICADA = ((0, 7, 3), (0, 8))
+
+# O `code` com que a CLI marca recusa por quota (`cli/error_handler.py` e
+# `cli/services/artifact_generation.py` da 0.7.3).
+CODIGOS_DE_QUOTA = ("RATE_LIMITED",)
+
+# Rede de segurança para quando o código mudar de nome: termos INTEIROS, no texto
+# que veio da CLI. `\b` é o que importa — ver `eh_quota`.
+TERMOS_DE_QUOTA = re.compile(
+    r"\bquota\b"
+    r"|\brate[\s_-]*limit"                      # rate limit, rate-limited, RATE_LIMITED
+    r"|\btoo many requests\b"
+    r"|\bresource[\s_]exhausted\b"
+    r"|\blimit (?:reached|exceeded)\b"
+    r"|\b(?:daily|usage) limit\b",
+    re.I)
+
+
+def eh_quota(codigo: str, mensagem: str) -> bool:
+    """A recusa foi por quota? Só o que a CLI DISSE conta, e por termo inteiro.
+
+    A versão anterior era `"quota" in msg or "rate" in msg or "limit" in msg`, sobre
+    a mensagem do `ErroDaPorta` — que `_rodar` compõe com o nome do comando. E
+    "`generate audio` falhou (rc=1)" contém `rate`: gene-RATE. Das 5 mensagens que
+    `_rodar` levanta, 3 carregam o nome do comando (timeout, saída não-JSON, rc≠0), e
+    para o `generate` as 3 viravam quota — exit 4, "retome amanhã", laço interrompido
+    — fosse a causa rede, autenticação ou flag que a versão instalada não conhece.
+
+    Por isso aqui só entram o `code` e o `message` do envelope de erro da CLI, nunca
+    texto escrito por nós; e os termos casam inteiros, para `generate`, `separate` e
+    `unlimited` não voltarem a ser quota.
+    """
+    if (codigo or "").upper() in CODIGOS_DE_QUOTA:
+        return True
+    return bool(TERMOS_DE_QUOTA.search(f"{codigo or ''} {mensagem or ''}"))
+
+
+def aviso_de_versao(versao: str, executavel: str = "notebooklm") -> str:
+    """`""` se a versão está na faixa verificada; senão, o aviso pronto para exibir.
+
+    É AVISO, não bloqueio: a faixa pode só estar desatualizada em relação a uma
+    versão que funciona, e a automação é camada opcional — travar aqui seria tornar
+    obrigatório o que o resto da skill trata como frágil. Mas calar também não serve:
+    a máquina de origem tem as duas — 0.3.4 no PATH, 0.7.3 na `.venv` —, a 0.3.x
+    guarda a credencial em outro caminho, e o sintoma de pegar a errada é um
+    `Auth not found` logo depois de um login que funcionou. Versão ilegível também
+    avisa — não saber a versão não é o mesmo que ela estar certa.
+    """
+    minima, teto = FAIXA_VERIFICADA
+    faixa = f">={'.'.join(map(str, minima))},<{'.'.join(map(str, teto))}"
+    saida = ("Se houver outra instalação (a `.venv` do projeto), aponte para ela com "
+             "--executavel. O modo manual do pacote não depende disto.")
+    try:
+        numeros = tuple(int(x) for x in (versao or "").split("."))
+    except ValueError:
+        numeros = ()
+    if not numeros:
+        return (f"não foi possível ler a versão de `{executavel}` (`--version` não "
+                f"respondeu). A faixa verificada da notebooklm-py é {faixa}. {saida}")
+    if minima <= numeros < teto:
+        return ""
+    return (f"`{executavel}` é a notebooklm-py {versao}, fora da faixa verificada "
+            f"({faixa}). Fora dela a credencial pode estar em outro caminho (sintoma: "
+            f"`Auth not found` depois de um login que funcionou) e as flags podem ser "
+            f"outras. {saida}")
 
 
 @dataclass(frozen=True)
@@ -127,7 +197,18 @@ class PortaFalsa:
 # a porta de verdade
 # --------------------------------------------------------------------------- #
 class ErroDaPorta(RuntimeError):
-    """Falha ao falar com o NotebookLM. Vira exit 1 — instalar não resolve."""
+    """Falha ao falar com o NotebookLM. Vira exit 1 — instalar não resolve.
+
+    `codigo` e `do_servidor` são o `code` e o `message` do envelope de erro da CLI,
+    quando houve um. Ficam SEPARADOS da mensagem da exceção porque esta é composta
+    aqui, com o nome do comando — e classificar erro por texto que nós mesmos
+    escrevemos foi como toda falha do `generate` virou quota (ver `eh_quota`).
+    """
+
+    def __init__(self, mensagem: str, *, codigo: str = "", do_servidor: str = ""):
+        super().__init__(mensagem)
+        self.codigo = codigo
+        self.do_servidor = do_servidor
 
 
 class PortaCLI:
@@ -156,7 +237,8 @@ class PortaCLI:
             raise ErroDaPorta(
                 f"`{' '.join(args[:2])}` devolveu saída não-JSON (rc={r.returncode})")
         if isinstance(saida, dict) and saida.get("error"):
-            raise ErroDaPorta(f"{saida.get('code', 'ERRO')}: {saida.get('message', '')}")
+            codigo, dito = str(saida.get("code") or ""), str(saida.get("message") or "")
+            raise ErroDaPorta(f"{codigo or 'ERRO'}: {dito}", codigo=codigo, do_servidor=dito)
         if r.returncode != 0:
             raise ErroDaPorta(f"`{' '.join(args[:2])}` falhou (rc={r.returncode})")
         return saida
@@ -164,6 +246,21 @@ class PortaCLI:
     @staticmethod
     def disponivel(executavel: str = "notebooklm") -> bool:
         return shutil.which(executavel) is not None or Path(executavel).is_file()
+
+    @staticmethod
+    def versao(executavel: str = "notebooklm") -> str:
+        """A versão que o executável declara (`0.7.3`), ou `""` se não deu para ler.
+
+        Não levanta: a checagem de versão é aviso, e um `--version` que falha não
+        pode ser o que derruba o comando.
+        """
+        try:
+            r = subprocess.run([executavel, "--version"], capture_output=True,
+                               text=True, timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            return ""
+        m = re.search(r"\d+(?:\.\d+)+", f"{r.stdout or ''} {r.stderr or ''}")
+        return m.group(0) if m else ""
 
     @staticmethod
     def achar_executavel(preferido: str = "notebooklm") -> str:
@@ -219,8 +316,7 @@ class PortaCLI:
         try:
             d = self._rodar(*args)
         except ErroDaPorta as e:
-            msg = str(e).lower()
-            if "quota" in msg or "rate" in msg or "limit" in msg:
+            if eh_quota(e.codigo, e.do_servidor):
                 return Resultado(SEM_QUOTA, "", str(e))
             return Resultado(FALHOU, "", str(e))
         task = d.get("task_id", "")
