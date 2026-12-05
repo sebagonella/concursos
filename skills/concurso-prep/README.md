@@ -57,17 +57,17 @@ subagents**, checa os pré-requisitos, roda o smoke test da skill instalada e li
 `__pycache__`. Copiar as pastas à mão deixa os subagents para trás.
 
 ```bash
-# global (todos os projetos), todas as skills
+# todas as skills, no .claude/ da raiz do repositório (o padrão: local ao projeto)
 bash scripts/install.sh
 
 # só esta skill
 bash scripts/install.sh --only concurso-prep
 
-# local: instala no .claude/ do diretório atual em vez de ~/.claude/
-bash scripts/install.sh --local --only concurso-prep
+# em ~/.claude/, para todos os projetos: só com a flag explícita
+bash scripts/install.sh --global --only concurso-prep
 
 bash scripts/install.sh --list        # o que há disponível e em que versão
-bash scripts/install.sh --uninstall   # remover
+bash scripts/install.sh --uninstall   # remover (com --only, só a skill e os subagents dela)
 ```
 
 > **Reinicie a sessão do Claude Code** depois de instalar ou atualizar — as skills são

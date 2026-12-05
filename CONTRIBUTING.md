@@ -30,7 +30,8 @@ oferece ao abrir uma PR, que é justamente o momento em que ele importa.
 ## Rodar os testes
 
 ```bash
-bash scripts/test-all.sh              # tudo: 5 suítes Python + 2 de shell
+bash scripts/test-all.sh              # tudo: as suítes Python de cada skill + as de shell
+bash scripts/test-all.sh --only <skill>               # as Python de uma skill (+ as de shell); nome errado falha
 python3 skills/<skill>/scripts/tests/test_smoke.py    # uma só, standalone
 ```
 
@@ -52,7 +53,7 @@ Além de rodar as suítes, o [`tests.yml`](.github/workflows/tests.yml) barra:
 | Nome de pasta do vault | a pasta de histórico escrita sem o sufixo `-CONCURSO`, que é o nome real |
 | `Versão atual` | a linha virando um segundo changelog (máx. 400 chars) |
 | Sintaxe shell | `bash -n` em `scripts/*.sh`, `scripts/tests/*.sh` e `deploy/deploy.sh` |
-| Higiene | `__pycache__` commitado, nome de arquivo com `{` ou `}` |
+| Higiene | `__pycache__`/`.pyc` **versionado** (olha o índice do git, não o disco — o `test-all.sh` limpa o disco antes), nome de arquivo com `{` ou `}` |
 | Docker | `docker-compose.yml` que não parseia |
 
 Um colaborador que edite o README e quebre o mermaid não tem como adivinhar por que
