@@ -122,6 +122,7 @@ chamar_runner() {
 
 # --- uma execução por vez, e temporário que some no fim ---------------------
 TMP_RADAR="$(mktemp -d)"
+# shellcheck disable=SC2329  # chamada pelo trap EXIT, logo abaixo
 limpar() {
   if [[ -n "${TMP_RADAR:-}" && -d "$TMP_RADAR" ]]; then rm -rf "$TMP_RADAR"; fi
   return 0
