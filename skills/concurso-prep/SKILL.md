@@ -1,6 +1,6 @@
 ---
 name: concurso-prep
-version: 1.15.0
+version: 1.16.0
 description: Use quando o usuário fornecer um edital de concurso público (PDF/DOCX/MD) e pedir para montar a estrutura de estudos completa, OU quando pedir para começar a estudar para um concurso ainda SEM edital/data (concurso previsto/esperado — usa o edital anterior como proxy), OU quando o edital oficial sair/for retificado e for preciso reconciliar/atualizar o que já foi gerado. Triggers comuns - "preparar concurso", "analisar edital", "montar cronograma de concurso", "estudar para concurso da {órgão}", "concurso previsto sem edital", "começar antes do edital", "edital saiu, atualizar", "edital foi retificado", "reconciliar edital". Gera no vault Obsidian estrutura completa - cronograma adaptativo (ou relativo sem datas no modo previsto), mapas por matéria, materiais de referência (leis baixadas em Markdown E PDF), histórico do órgão, provas anteriores e concursos com sinergia. Suporta multi-cargo (pasta única com subpastas por cargo), modo previsto (--modo previsto) e reconciliação/retificação (--reconciliar).
 ---
 
@@ -15,6 +15,7 @@ Esta skill orquestra a geração de uma estrutura de estudos completa para um co
 | `--edital` | sim | — | Caminho do PDF/DOCX/MD do edital (relativo ao vault ou absoluto). No modo `previsto`, é o edital ANTERIOR usado como proxy |
 | `--cargo` | sim | — | Cargo pretendido. Multi-cargo: separar por vírgula. Ex: `"EDAS:Administração,TDAS:Administrativo"` |
 | `--modo` | não | `oficial` | `oficial` (edital vigente, com datas) ou `previsto` (concurso esperado, edital ainda não publicado — usa edital anterior como proxy, sem datas) |
+| `--base` | não | `edital-anterior` | (modo previsto) De onde vem o conteúdo previsto: `edital-anterior` (o `--edital` é o edital passado do mesmo concurso) ou `composta` (**concurso inaugural**, sem edital anterior do órgão: o conteúdo é composto de documentos oficiais + editais de referência — ver "Modo previsto com base composta"). Com `composta`, `--edital` não é exigido |
 | `--reconciliar` | não | false | Aciona o fluxo de reconciliação/atualização. Cobre DOIS casos: (a) **previsto → oficial** (o edital saiu): gera `V2-OFICIAL` lado a lado com `V1-PREVISTO`; (b) **oficial → oficial retificado** (o edital mudou): gera `V3-RETIFICADO` a partir da versão oficial vigente. A skill detecta o caso automaticamente pelo estado da pasta existente. Exige `--edital` apontando para o edital novo/retificado |
 | `--ano-esperado` | não | ano corrente + 1 | (modo previsto) Ano estimado do concurso previsto, usado no nome da pasta `{ORGAO}_{ANO}_PREVISTO`. Ex: `--ano-esperado 2027` |
 | `--formatos-lei` | não | `md,pdf` | Formatos em que as leis baixadas são salvas: `md`, `pdf` ou ambos. Padrão gera os dois (Markdown para o vault + PDF fiel) |
@@ -80,6 +81,56 @@ Diferenças em relação ao modo oficial:
 5. **Etapas de datas adaptadas**: a Etapa 4 (cronograma) usa o template relativo; o `cronograma-oficial.md` é substituído por `cronograma-relativo.md` com aviso de ausência de datas.
 6. **Histórico e sinergias**: continuam funcionando normalmente (até mais úteis, pois é tudo que se tem). O edital proxy entra automaticamente como "edital de referência" no histórico.
 7. **`.meta.json`**: registra `modo: previsto`, `edital_proxy_ano: {ANO}`, `data_geracao`, e os hashes do conteúdo programático para permitir o diff futuro.
+
+### Modo `previsto` com base composta (`--base composta`): concurso inaugural
+
+Para o **primeiro concurso de um órgão**: não há edital anterior para servir de
+proxy — no máximo processos seletivos simplificados, que não são o mesmo concurso.
+O que existe é de dois tipos, e a skill nunca os mistura:
+
+| Nível | De onde vem | O que a skill faz com ele |
+|---|---|---|
+| **certo** | documentos oficiais **do próprio concurso** (portaria de autorização, termo de referência/ETP da contratação da banca, contrato) e a **lei da carreira** | mapa de matéria, leis baixadas, recomendação de aprofundar já |
+| **provável** | disciplina cobrada de **todos os cargos** em ≥ metade dos **editais de referência** (mesma banca, órgãos análogos) — e nunca em um só | mapa de matéria; aprofundar os de maior frequência |
+| **especulativo** | aparece em poucas referências, ou só como específica de um cargo/especialidade (`depende_de_especialidade`: vale se o concurso novo tiver aquela especialidade, e isso só o edital diz) | listado no dossiê, **fora** do plano — sem mapa, sem cronograma |
+
+Passos (substituem a Etapa 2; da Etapa 3 em diante o fluxo é o do modo previsto):
+
+1. **Dossiê oficial.** Reúna o que o concurso já publicou, cada fato com fonte, data
+   e marca `OFICIAL` × `IMPRENSA`. Previsão de imprensa ("edital sai dia X") entra
+   como previsão, nunca como fato. O estudo técnico da contratação da banca costuma
+   **citar os concursos que o próprio órgão tomou como referência** — é a melhor
+   lista de referências que existe; use-a antes de procurar outra.
+2. **Editais de referência.** Baixe-os para `05-HISTORICO-CONCURSO/editais-de-referencia/`
+   (mínimo 2; ideal 4–6, da mesma banca) e rode o `edital-parser` em cada um, em
+   paralelo. Cada saída é validada com `validate_parsed.py`.
+3. **Certos.** Escreva `certos.json` só com o que tem documento por trás (`fonte`
+   obrigatória por matéria): a lei que o órgão aplica, a lei da carreira, o que o
+   termo de referência nomear.
+4. **Compor.** `scripts/compor_base.py --referencias … --certos certos.json --out
+   01-EDITAL/base-composta.json`. Leia `candidatas_a_equivalencia` (pares de editais
+   **diferentes**, parecidos no nome ou no conteúdo): decidir que "Informática" e
+   "Noções de TI" são a mesma disciplina é **seu** juízo — escreva
+   `equivalencias.json` e rode de novo. O script nunca funde sozinho. Sem esse passo
+   quase nada chega a provável: cada edital dá um nome à mesma disciplina.
+5. **Mostre o resumo ao usuário e confirme** (matérias certas, prováveis e
+   especulativas) antes de gerar qualquer mapa.
+6. A `base-composta.json` cumpre o contrato da Etapa 2: siga da Etapa 3 em diante
+   com ela. `materias[].topicos` traz só certo + provável — é o que o diff vai
+   comparar com o edital oficial.
+7. Gere `01-EDITAL/dossie-evidencias.md` (template `dossie-base-composta.md.tpl`) —
+   é o documento que diz ao aluno o que estudar agora e o que esperar.
+
+Diferenças em relação ao previsto clássico: o banner diz **"base composta"** em vez
+de "edital anterior ({ANO_PROXY})"; o `.meta.json` leva `base_previsao: "composta"`,
+`referencias[]` e, por matéria, `confianca`/`frequencia` (não há `edital_proxy_ano`);
+a análise de banca vale por inteiro (a banca é conhecida), mas a **estrutura da prova
+é estimativa** (`estrutura_prova.estimada: true`) e todo arquivo que a cite diz isso;
+não se gera `08-TITULOS` nem cronograma semanal antes do edital.
+
+**Nunca fingir precisão**: sem especialidade/cargo definido, não se inventa conteúdo
+específico — ele fica no especulativo. Quando o edital sair, é `--reconciliar`
+normal (CASO A).
 
 ### Reconciliação (`--reconciliar`): quando o edital oficial sai
 
@@ -609,6 +660,7 @@ Todos em `assets/templates/`:
 - `discursiva.md.tpl`
 - `titulos.md.tpl` — **(Etapa 9b)** avaliação de títulos, por cargo elegível
 - `diff-reconciliacao.md.tpl` — **(reconciliação)** relatório previsto vs oficial
+- `dossie-base-composta.md.tpl` — **(previsto, base composta)** dossiê de evidências do concurso inaugural
 - `indice-pasta.md.tpl`
 - `status.md.tpl`
 
@@ -629,6 +681,7 @@ Em `scripts/`:
   padrão; faz backup antes de tocar em qualquer arquivo
 - `validate_parsed.py` — valida a saída da Etapa 2 contra `assets/schema-edital.json`;
   roda ANTES da Etapa 3 e para o fluxo se o contrato estiver quebrado
+- `compor_base.py` — **(previsto, base composta)** agrupa matérias e tópicos entre editais de referência, conta a frequência e classifica em certo/provável/especulativo; a saída cumpre o contrato da Etapa 2
 - `fetch_lei.py` — **baixa lei de fonte oficial e gera MD + PDF** (item 9); omite a redação revogada (riscada na fonte) e conta quantos trechos saíram; não sobrescreve `.md` existente diferente sem `--forcar` (que faz `.bak`)
 - `fetch_pdf.py` — download robusto com retry e validação de header `%PDF` (para fontes que já servem PDF nativo)
 - `slugify.py` — converte cargo/órgão em slug UPPERCASE para nome de pasta
