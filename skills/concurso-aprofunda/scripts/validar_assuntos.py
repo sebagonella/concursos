@@ -17,7 +17,20 @@ Uso:
     python validar_assuntos.py --concurso-dir <.../CONCURSOS/SEDES_2026>
     python validar_assuntos.py --concurso-dir <...> --corrigir   # acrescenta o que falta
 
-Sai com 1 se algum assunto estiver incompleto (`--corrigir` conserta e sai 0).
+O validador acusa duas coisas, e só uma delas tem conserto automático:
+
+  - **seção obrigatória ausente** — `--corrigir` acrescenta (com backup `.md.bak`,
+    `.md.2.bak`…), e só a que de fato falta;
+  - **incoerência de frontmatter** (`fontes:` ou localizações que não batem com o id
+    da pasta) — exige decisão humana. `--corrigir` a reporta como NÃO corrigida.
+
+As duas chegavam juntas ao `--corrigir` numa lista só, e ele acrescentava a seção
+de tarefas a TODO arquivo acusado, tivesse ou não a seção: os 13 aprofundamentos do
+vault que só tinham localização faltando ganhariam uma segunda `📝 Para estudar
+depois` a cada execução — e saída 0, dizendo que estava consertado.
+
+Saída: 0 sem pendência · 1 enquanto sobrar alguma (com `--corrigir`, só o que ele
+não sabe consertar) · 2 erro de uso ou nenhum aprofundamento encontrado.
 """
 import argparse
 import re
@@ -27,6 +40,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aprofundamento_id as aid  # noqa: E402
 import notebooklm_pack as nlp  # noqa: E402
+from backup import guardar  # noqa: E402
 
 # As seções que o site e o fluxo dependem de encontrar. Deliberadamente curta:
 # cobrar o template inteiro engessaria a escrita, que varia entre livro e norma.
@@ -51,10 +65,17 @@ def titulo_do(md: Path) -> str:
     return m.group(1).strip() if m else md.stem
 
 
+def cabecalhos(txt: str) -> str:
+    """Os títulos de seção do texto, numa string só para busca por trecho.
+
+    Do nível 2 para baixo: `### 📝 Para estudar depois` é a seção, escrita um nível
+    abaixo — tratá-la como ausente faria o `--corrigir` criar a segunda.
+    """
+    return " · ".join(re.findall(r"^#{2,}\s+(.+)$", txt, re.MULTILINE))
+
+
 def faltantes(md: Path) -> list[str]:
-    txt = md.read_text(encoding="utf-8")
-    cabecalhos = re.findall(r"^##\s+(.+)$", txt, re.MULTILINE)
-    achados = " · ".join(cabecalhos)
+    achados = cabecalhos(md.read_text(encoding="utf-8"))
     return [nome for nome in OBRIGATORIAS if nome not in achados]
 
 
@@ -116,29 +137,49 @@ def secao_de_tarefas(md: Path, slug_assunto: str) -> str:
     return f"\n## 📝 Para estudar depois\n\n{corpo}\n"
 
 
-def inserir(md: Path, bloco: str) -> None:
+# Quem sabe montar cada seção obrigatória. `--corrigir` só conserta o que tem
+# construtor aqui; qualquer outra pendência é reportada como não corrigida.
+CONSTRUTORES = {"Para estudar depois": secao_de_tarefas}
+
+
+def inserir(md: Path, bloco: str) -> Path | None:
     """Acrescenta antes do rodapé de fonte-notebooklm, se houver; senão, no fim.
 
-    Nunca reescreve o que já está no arquivo — o resumo é trabalho do usuário.
+    Devolve o backup gravado, ou `None` quando não escreveu nada.
+
+    Nunca reescreve o que já está no arquivo — o resumo é trabalho do usuário. E
+    **só insere o que falta**: se a seção que o bloco traz já existe, não toca no
+    arquivo nem cria backup. A conferência mora aqui, e não só em quem chama, porque
+    foi o chamador que errou — passava para cá todo arquivo com QUALQUER pendência.
 
     O backup é `.md.bak`, **não** `.bak.md`: quem acha o arquivo principal do
     aprofundamento pega o primeiro `*.md` em ordem, e `…SEDES_2026.bak.md`
     ordena ANTES de `…SEDES_2026.md` — o backup viraria o aprofundamento. Com
     `.md.bak` o `glob("*.md")` nem o enxerga, e o site já o ignora por extensão.
+    Havendo um `.md.bak` anterior, o nome é o próximo livre (`.md.2.bak`…).
     """
     txt = md.read_text(encoding="utf-8")
+    do_bloco, do_arquivo = cabecalhos(bloco), cabecalhos(txt)
+    if any(nome in do_bloco and nome in do_arquivo for nome in OBRIGATORIAS):
+        return None
     marca = "\n---\n<!-- fonte-notebooklm:"
     if marca in txt:
         cabeca, _, cauda = txt.partition(marca)
         novo = cabeca.rstrip("\n") + "\n" + bloco + marca + cauda
     else:
         novo = txt.rstrip("\n") + "\n" + bloco
-    md.with_name(md.name + ".bak").write_text(txt, encoding="utf-8")
+    bak = guardar(md)
     md.write_text(novo, encoding="utf-8")
+    return bak
 
 
-def varrer(raiz: Path) -> list[tuple[Path, str, list[str]]]:
-    """Todo `.md` principal de aprofundamento sob `raiz`, com o que lhe falta."""
+def varrer(raiz: Path) -> list[dict]:
+    """Todo `.md` principal de aprofundamento sob `raiz`, com as pendências dele.
+
+    `faltam` (seções ausentes) e `incoerencias` (frontmatter × id) vêm SEPARADAS:
+    a primeira o `--corrigir` conserta, a segunda não. Somadas numa lista só é que
+    viraram "tudo que está errado se resolve acrescentando a seção de tarefas".
+    """
     achados = []
     for assuntos_dir in sorted(raiz.rglob("assuntos")):
         if not assuntos_dir.is_dir():
@@ -148,8 +189,9 @@ def varrer(raiz: Path) -> list[tuple[Path, str, list[str]]]:
                 md = nlp.arquivo_principal(pasta)
                 if md is None:
                     continue
-                achados.append((md, assunto_dir.name,
-                                faltantes(md) + incoerencias(md, pasta)))
+                achados.append({"md": md, "assunto": assunto_dir.name,
+                                "faltam": faltantes(md),
+                                "incoerencias": incoerencias(md, pasta)})
     return achados
 
 
@@ -158,7 +200,9 @@ def main() -> int:
     ap.add_argument("--concurso-dir", type=Path)
     ap.add_argument("--materia-dir", type=Path)
     ap.add_argument("--corrigir", action="store_true",
-                    help="acrescenta as seções ausentes (com backup .bak.md)")
+                    help="acrescenta a seção obrigatória ausente, e só ela (backup "
+                         ".md.bak, .md.2.bak…). Incoerência de frontmatter não tem "
+                         "conserto automático: é reportada e mantém a saída 1")
     args = ap.parse_args()
 
     raiz = args.concurso_dir or args.materia_dir
@@ -173,23 +217,47 @@ def main() -> int:
         sys.stderr.write(f"ERRO: nenhum aprofundamento encontrado em {raiz}\n")
         return 2
 
-    incompletos = [(md, assunto, falta) for md, assunto, falta in achados if falta]
+    pendentes = [a for a in achados if a["faltam"] or a["incoerencias"]]
     print(f"{len(achados)} aprofundamento(s) conferido(s) — "
-          f"{len(incompletos)} incompleto(s).")
-    if not incompletos:
+          f"{len(pendentes)} com pendência.")
+    if not pendentes:
         return 0
 
-    for md, assunto, falta in incompletos:
-        print(f"  ✗ {assunto}/{md.parent.name}: falta {', '.join(falta)}")
-        if args.corrigir:
-            inserir(md, secao_de_tarefas(md, assunto))
-            print(f"    ✓ seção acrescentada (backup em {md.name}.bak)")
+    corrigidos = sem_secao = nao_corrigidos = 0
+    for a in pendentes:
+        md, rotulo = a["md"], f"{a['assunto']}/{a['md'].parent.name}"
+        for nome in a["faltam"]:
+            print(f"  ✗ {rotulo}: falta a seção `{nome}`")
+            construtor = CONSTRUTORES.get(nome)
+            if not args.corrigir:
+                sem_secao += 1
+            elif construtor and (bak := inserir(md, construtor(md, a["assunto"]))):
+                corrigidos += 1
+                print(f"    ✓ seção acrescentada (backup em {bak.name})")
+            else:
+                nao_corrigidos += 1
+                print("    ✗ NÃO corrigido: não há como montar esta seção sozinho")
+        for inc in a["incoerencias"]:
+            nao_corrigidos += 1
+            print(f"  ✗ {rotulo}: {inc}")
+            if args.corrigir:
+                print("    ✗ NÃO corrigido: é incoerência de frontmatter, e escolher "
+                      "qual lado está certo é decisão sua")
 
     if args.corrigir:
-        return 0
-    for nome, porque in OBRIGATORIAS.items():
-        print(f"\n`{nome}` {porque}.")
-    print("Rode de novo com --corrigir para acrescentar.")
+        # O que sobrou é o que este script não sabe consertar. Sair 0 aqui era
+        # afirmar "consertado" sobre 13 arquivos em que nada foi consertado.
+        print(f"\n{corrigidos} seção(ões) acrescentada(s); "
+              f"{nao_corrigidos} pendência(s) NÃO corrigida(s).")
+        return 1 if nao_corrigidos else 0
+
+    if sem_secao:
+        for nome, porque in OBRIGATORIAS.items():
+            print(f"\n`{nome}` {porque}.")
+        print("Rode de novo com --corrigir para acrescentar a seção ausente.")
+    if nao_corrigidos:
+        print("\nIncoerência de frontmatter não tem conserto automático: acerte o "
+              "campo (ou complete a localização) à mão.")
     return 1
 
 

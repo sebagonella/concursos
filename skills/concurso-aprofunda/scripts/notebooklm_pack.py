@@ -34,6 +34,8 @@ from aprofundamento_id import (  # noqa: E402
     arquivo_principal, eh_pasta_aprofundamento, localizacoes,
 )
 from renomear_aprof import frontmatter_sem_linha_vazia  # noqa: E402
+from assuntos_do_topico import TASKS_MARCADOR  # noqa: E402
+from backup import caminho_de_backup  # noqa: E402
 
 
 def slug(texto: str) -> str:
@@ -339,6 +341,83 @@ def bloco_extras_nb(extras: dict) -> str:
     return "\n".join(f'{k}: "{v}"' for k, v in sorted(extras.items()))
 
 
+# --------------------------------------------------------------------------- #
+# O que o usuário faz NO CORPO do pacote e a regeneração tem de devolver
+# --------------------------------------------------------------------------- #
+_TAREFA = re.compile(r"^(\s*[-*+]\s+)\[(.)\]\s+(.*?)\s*$")
+
+
+def _chave_da_tarefa(texto: str) -> str:
+    """O texto da tarefa sem o que o Obsidian Tasks acrescenta ao marcá-la.
+
+    Marcar pela interface do plugin grava `✅ 2026-11-02` no fim da linha; comparar
+    o texto cru faria a tarefa marcada nunca casar com a do template.
+    """
+    return TASKS_MARCADOR.split(texto, maxsplit=1)[0].strip()
+
+
+def herdar_marcacoes(antigo: str, novo: str) -> tuple[str, int, list[str]]:
+    """Devolve ao pacote regenerado as caixas que o usuário já marcou.
+
+    O bloco `notebooklm_*` do frontmatter já era herdado (`herdar_campos`); o
+    `## ✅ Checklist` do corpo não. Como o corpo sai inteiro do template, toda
+    regeneração devolvia as seis caixas a `- [ ]` — e pior: uma caixa marcada
+    bastava para o pacote contar como "mudou", então rodar o gerador sem ter
+    mudado NADA no assunto já reescrevia o pacote e zerava o checklist.
+
+    Casa a tarefa pelo TEXTO (sem os marcadores do Obsidian Tasks) e, quando casa,
+    repõe a linha antiga inteira — o `[x]` e a data de conclusão que o plugin
+    gravou. Tarefa marcada que não existe mais no pacote novo (o template mudou o
+    texto, ou a linha era do usuário) NÃO é reposta: volta na lista de retorno,
+    para o relatório dizer que ela ficou só no backup.
+
+    Devolve (texto novo, nº de marcações repostas, tarefas marcadas sem par).
+    """
+    marcadas: dict[str, list[str]] = {}
+    for linha in antigo.split("\n"):
+        m = _TAREFA.match(linha)
+        if m and m.group(2) != " ":
+            marcadas.setdefault(_chave_da_tarefa(m.group(3)), []).append(linha)
+    if not marcadas:
+        return novo, 0, []
+    linhas, repostas = novo.split("\n"), 0
+    for i, linha in enumerate(linhas):
+        m = _TAREFA.match(linha)
+        if not m or m.group(2) != " ":
+            continue
+        fila = marcadas.get(_chave_da_tarefa(m.group(3)))
+        if fila:
+            linhas[i] = fila.pop(0)
+            repostas += 1
+    sem_par = [l.strip() for fila in marcadas.values() for l in fila]
+    return "\n".join(linhas), repostas, sem_par
+
+
+def guardar_pacote(destino: Path) -> tuple[Path, Path | None]:
+    """Backup do pacote antes de regenerar. Devolve (o recente, a geração que desceu).
+
+    `_fonte-notebooklm.bak.md` continua sendo o backup MAIS RECENTE, com o nome de
+    sempre: é por esse nome exato que `renomear_aprof.ACOMPANHAM` o leva junto numa
+    renomeação, que `ampliar_aprofundamento.py` o deixa de fora de uma derivação e
+    que o `fix_notebooklm_packs.py` e o `SKILL.md` mandam o usuário procurar o link
+    perdido. Mudar o nome quebraria todos eles sem erro nenhum.
+
+    O que mudou é o que acontece com o `.bak.md` que JÁ estava lá: era sobrescrito,
+    então a segunda regeneração destruía a única cópia do pacote original. Agora
+    ele desce para o primeiro nome livre — `_fonte-notebooklm.md.bak`,
+    `.md.2.bak`… —, terminado em `.bak` e não em `.md`, para não aparecer no
+    Obsidian nem entrar no `glob("*.md")` de ninguém. Ordem cronológica:
+    `.md.bak` (a mais antiga), `.md.2.bak`, …, `.bak.md` (a imediatamente anterior).
+    """
+    recente = destino.with_suffix(".bak.md")
+    desceu = None
+    if recente.exists() and recente.read_bytes() != destino.read_bytes():
+        desceu = caminho_de_backup(destino)
+        recente.replace(desceu)
+    shutil.copy2(destino, recente)
+    return recente, desceu
+
+
 def preencher(tpl: str, ctx: dict) -> str:
     out = tpl
     for k, v in ctx.items():
@@ -357,7 +436,10 @@ def gerar_para_pasta(pasta: Path, subdir: Path, *, concurso: str = "", materia: 
     `subdir` é a pasta do ASSUNTO — a comparação `pasta == subdir` é o que
     distingue o layout plano legado (sem sufixo no nome do notebook).
 
-    Devolve {"estado": "gerado"|"inalterado"|"pulado", ...}; nunca levanta.
+    Devolve {"estado": "gerado"|"inalterado"|"pulado", ...}; nunca levanta. Em
+    "gerado" sobre pacote que já existia vêm também `backup` (o `.bak.md`),
+    `backup_anterior` (a geração que desceu dele, se havia), e — quando o usuário
+    tinha caixas marcadas — `marcacoes_preservadas` e `marcacoes_nao_reaplicadas`.
     """
     assunto_md = arquivo_principal(pasta)
     if assunto_md is None:
@@ -399,17 +481,23 @@ def gerar_para_pasta(pasta: Path, subdir: Path, *, concurso: str = "", materia: 
     ctx["NOTEBOOKLM_EXTRA"] = bloco_extras_nb(herdado["extras"])
 
     novo = preencher(tpl, ctx)
-    bak = None
+    bak = desceu = None
+    repostas, sem_par = 0, []
     # preservar trabalho do usuário: só sobrescreve com backup, e só se mudou
     if destino.exists():
         antigo = destino.read_text(encoding="utf-8")
+        # as caixas marcadas voltam ANTES da comparação: sem isso, marcar uma
+        # tarefa já fazia o pacote contar como alterado e ser reescrito
+        novo, repostas, sem_par = herdar_marcacoes(antigo, novo)
         if antigo == novo:
             return {"estado": "inalterado", "arquivo": str(destino)}
-        bak = destino.with_suffix(".bak.md")
-        shutil.copy2(destino, bak)
+        bak, desceu = guardar_pacote(destino)
     destino.write_text(novo, encoding="utf-8")
     return {"estado": "gerado", "arquivo": str(destino),
-            **({"backup": str(bak)} if bak else {})}
+            **({"backup": str(bak)} if bak else {}),
+            **({"backup_anterior": str(desceu)} if desceu else {}),
+            **({"marcacoes_preservadas": repostas} if repostas else {}),
+            **({"marcacoes_nao_reaplicadas": sem_par} if sem_par else {})}
 
 
 def main():
@@ -424,6 +512,7 @@ def main():
 
     tpl = args.template.read_text(encoding="utf-8")
     gerados, pulados, inalterados, backups = [], [], [], []
+    anteriores, repostas, sem_par = [], 0, {}
 
     for subdir in sorted(args.assuntos_dir.iterdir()):
         if not subdir.is_dir():
@@ -443,11 +532,22 @@ def main():
                 gerados.append(r["arquivo"])
                 if r.get("backup"):
                     backups.append(r["backup"])
+                if r.get("backup_anterior"):
+                    anteriores.append(r["backup_anterior"])
+                repostas += r.get("marcacoes_preservadas", 0)
+                if r.get("marcacoes_nao_reaplicadas"):
+                    sem_par[r["arquivo"]] = r["marcacoes_nao_reaplicadas"]
 
     print(json.dumps({
         "gerados": len(gerados),
         "inalterados": len(inalterados),
         "backups": backups,
+        # o `.bak.md` que já existia não é mais sobrescrito: desce para cá
+        "backups_anteriores": anteriores,
+        # caixas `- [x]` do checklist devolvidas ao pacote regenerado; as que não
+        # acharam a tarefa no pacote novo ficaram só no backup, e têm de ser ditas
+        "marcacoes_preservadas": repostas,
+        "marcacoes_nao_reaplicadas": sem_par,
         "pulados_sem_preenchimento": pulados,
         "arquivos": gerados,
     }, indent=2, ensure_ascii=False))

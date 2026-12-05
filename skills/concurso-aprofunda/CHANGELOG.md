@@ -2,6 +2,87 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.18.0] - 2026-12-05
+
+Uma auditoria só-leitura achou, nesta skill, escritas que destruíam ou falsificavam
+trabalho do usuário — depois de a regra "preservar trabalho do usuário" existir.
+Cada uma foi reproduzida num diretório temporário antes de ser consertada.
+
+### Corrigido
+- **`validar_assuntos.py --corrigir` duplicava a seção de tarefas.** Seção ausente
+  e incoerência de frontmatter chegavam ao laço numa lista só, e ele acrescentava
+  `📝 Para estudar depois` a TODO arquivo acusado, tivesse ou não a seção. Os **13**
+  aprofundamentos do SEDES que só têm localização faltando
+  (`padrao--samu-sp+cruz-vermelha`, `padrao--lc-94+dec-7469`) ganhariam uma segunda
+  seção a cada execução (1 → 2 → 3), com saída 0 e "✓ seção acrescentada". Agora só
+  a seção que de fato falta é inserida (a conferência mora em `inserir()`, não em
+  quem chama), a incoerência sai como **NÃO corrigida** e a saída é 1 enquanto
+  sobrar pendência. Rodar duas vezes não muda nada na segunda. A ajuda prometia
+  backup `.bak.md` — justamente o nome que o código evita.
+- **O segundo backup apagava o primeiro, em cinco scripts.** `build_subject_md.py
+  --forcar`, `validar_assuntos.py --corrigir`, `aplicar_vinculos.py --aplicar` e
+  `migrar_fontes_notebook.py` gravavam o backup do `.md` principal no MESMO nome
+  fixo (`.md.bak`): o 2º `--forcar` trocava a única cópia do resumo escrito à mão
+  pelo arcabouço do 1º, e um script apagava o backup do outro. O
+  `notebooklm_pack.py` fazia o mesmo com `_fonte-notebooklm.bak.md`. O nome agora
+  sai de `backup.py` — o primeiro livre: `.bak`, `.2.bak`, `.3.bak`…
+- **`book_index.py --out` sobrescrevia o mapa corrigido à mão**, com "OK: mapa
+  salvo". Nos 9 `mapa-localizacao*.json` do vault, **nenhuma** das 58 localizações
+  tem `toc` ou `densidade`, os únicos métodos que o script emite: todas foram
+  reescritas lendo o livro (`ancora-capitulo`, `mapeamento por artigo`, `leitura
+  verificada`). Existente e diferente agora NÃO é gravado: saída **3**, aviso no
+  stderr e `gravacao.estado: "ja_existia"` no JSON — com o mapa recalculado junto
+  e a lista dos assuntos que mudariam, para a execução não se perder.
+- **Regerar o pacote NotebookLM zerava o checklist.** As caixas do `## ✅ Checklist`
+  voltavam a `- [ ]`; e uma caixa marcada bastava para o pacote contar como
+  "mudou", então rodar o gerador sem mudar nada no assunto já o reescrevia.
+  Latente: **0** dos 177 pacotes do vault têm caixa marcada hoje. As marcações são
+  repostas casando a tarefa pelo texto (a linha antiga inteira, com a data que o
+  Obsidian Tasks grava); tarefa marcada sem par no pacote novo é reportada.
+- **`reuse_finder.py` dava como reaproveitável o que não tinha livro.**
+  `"" in norm(livro)` é sempre verdadeiro: os **42** dos 177 aprofundamentos sem
+  `localizacao_livro` (norma e material próprio) casavam com QUALQUER livro. Vazio
+  não casa com nada. Consequência assumida: aprofundamento de norma deixa de
+  aparecer no reaproveitamento — antes aparecia para todo livro, inclusive o errado.
+- **O `SKILL.md` mandava rodar `propor_vinculos.py --materia-id <slug>`**, flag que
+  o script nunca teve. Há teste que confere, contra o `--help`, toda flag citada
+  numa chamada `scripts/<nome>.py` do `SKILL.md`.
+
+### Adicionado
+- `book_index.py --forcar`: grava por cima de mapa existente e diferente, com backup.
+- `backup.py`: `caminho_de_backup()` (veio do `flashcards_gen.py`, que agora o
+  importa, como o `migrar_baralhos.py`) e `guardar()`. Há teste que barra script
+  montando nome de backup na mão.
+- No JSON de saída: `backups` (`build_subject_md.py`); `gravacao`
+  (`book_index.py`, quando há `--out`); `backups_anteriores`,
+  `marcacoes_preservadas` e `marcacoes_nao_reaplicadas` (`notebooklm_pack.py`).
+- 16 testes; todos falham no código da 0.17.0.
+
+### Mudou
+- **O backup do pacote tem gerações.** `_fonte-notebooklm.bak.md` continua sendo a
+  versão IMEDIATAMENTE anterior, com o nome de sempre: é por esse nome exato que o
+  `renomear_aprof.py` o leva numa renomeação, que o `ampliar_aprofundamento.py` o
+  deixa de fora de uma derivação e que o `fix_notebooklm_packs.py` manda procurar o
+  link perdido. O que já estava nele desce para `_fonte-notebooklm.md.bak`,
+  `.md.2.bak`… — terminado em `.bak`, e não em `.md`, para não aparecer no Obsidian
+  nem no site. Os dois consumidores do nome exato passaram a reconhecer também as
+  gerações, pelo prefixo `_fonte-notebooklm.`.
+- `validar_assuntos.py`: a saída 0 do `--corrigir` deixou de ser incondicional, e
+  `varrer()` devolve `faltam` e `incoerencias` separados. O cabeçalho da seção é
+  reconhecido também um nível abaixo (`###`).
+- `CONVENCOES.md`: "O arcabouço nunca sobrescreve conteúdo" ganhou o backup que não
+  apaga backup; "Em norma, o `book_index` é triagem" cita as funções em vez de
+  números de linha, que já estavam errados.
+
+### Conhecido, fora desta versão
+- `renomear_aprof.planejar_movimentos` monta o nome de destino com `p.suffix`, que
+  é só o ÚLTIMO sufixo: `flashcards-X.md.bak`, `flashcards-X.md.2.bak` e
+  `flashcards-X.csv.bak` viram os três `flashcards-NOVO.bak`, e o `--aplicar` do
+  `ampliar_aprofundamento.py` grava um por cima do outro. O vault tem esse trio em
+  `lgpd/padrao--lei-13709/`.
+- `fix_notebooklm_packs.py --no-backup` não desliga backup nenhum: quem faz o
+  backup é o gerador, que não recebe a flag.
+
 ## [0.17.0] - 2026-12-05
 
 O formato dos flashcards foi conferido no **código do plugin** Spaced Repetition

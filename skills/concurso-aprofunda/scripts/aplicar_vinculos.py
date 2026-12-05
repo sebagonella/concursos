@@ -7,8 +7,9 @@ Consome o JSON revisado que sai do `propor_vinculos.py` e escreve `materia_id`,
 
 Disciplina (a mesma do `migrar_aprofundamentos.py`, e pelas mesmas razões):
   - **dry-run é o padrão**; só grava com `--aplicar`
-  - **backup** `.bak.md` antes de reescrever, porque dentro desses arquivos mora
-    o resumo escrito à mão — o ativo mais caro do vault
+  - **backup** `.md.bak` antes de reescrever (`.md.2.bak`… se já houver um: backup
+    nunca apaga backup), porque dentro desses arquivos mora o resumo escrito à
+    mão — o ativo mais caro do vault
   - **só mexe no frontmatter**: o corpo (e o progresso, que são os checkboxes)
     passa intacto
   - **nunca inventa**: `topico_id` vazio é gravado como `[]`, que significa
@@ -25,6 +26,9 @@ import json
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from backup import guardar  # noqa: E402
 
 CAMPOS = ("materia_id", "topico_id", "topico")
 
@@ -125,8 +129,9 @@ def main():
                     # pasta do aprofundamento e escolhe o principal por ordem
                     # alfabética — `x.bak.md` vem ANTES de `x.md` e era lido no
                     # lugar do arquivo real, servindo a versão sem o vínculo.
-                    md.with_suffix(".md.bak").write_text(
-                        md.read_text(encoding="utf-8"), encoding="utf-8")
+                    # E no primeiro nome LIVRE: o `.md.bak` que já estiver ali é o
+                    # resumo original que um `--forcar` do arcabouço guardou.
+                    guardar(md)
                     md.write_text(texto, encoding="utf-8")
 
     modo = "APLICADO" if args.aplicar else "DRY-RUN (nada foi escrito)"

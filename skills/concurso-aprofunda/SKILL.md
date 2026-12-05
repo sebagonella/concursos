@@ -1,6 +1,6 @@
 ---
 name: concurso-aprofunda
-version: 0.17.0
+version: 0.18.0
 description: Use quando o usuário já tem uma preparação de concurso montada no vault (pela skill concurso-prep) e quer APROFUNDAR uma matéria a partir de um material denso — tipicamente um livro de referência (PDF/EPUB) que está no vault. A skill localiza no livro cada assunto já mapeado daquela matéria (via sumário ou busca por densidade de termos), gera um arquivo .md por assunto no vault com resumo completo próprio + ponteiros de página + trechos-âncora curtos citados (Modelo 2, sem copiar a obra), e produz flashcards nativos (Obsidian + Anki). Prepara também o insumo para a Etapa NotebookLM (podcast, mapa mental), tratada separadamente. Suporta DOIS NÍVEIS de profundidade (padrao = resumo de revisão; detalhado = tratamento exaustivo com exemplos resolvidos e questões comentadas) e VÁRIOS APROFUNDAMENTOS por assunto (fontes diferentes convivem lado a lado). Triggers - "aprofundar português com o livro X", "pegar os assuntos do livro", "mapear o livro de referência", "gerar flashcards do assunto", "extrair assuntos do material para o vault", "aprofundar mais/mais detalhado esse assunto", "aprofundar com outro livro/outra fonte", "versão detalhada do assunto".
 ---
 
@@ -250,6 +250,12 @@ publica como página com prompts copiáveis. A geração da mídia acontece fora
    - scripts/book_index.py --livro <livro> --assuntos assuntos.json --out mapa-localizacao.json
    - Detecta tipo (PDF-texto/escaneado/EPUB); usa sumário (TOC) ou densidade de termos
    - Saída: para cada assunto {paginas, confianca, metodo}
+   - `--out` NÃO grava por cima de um mapa que já existe com outro conteúdo: o mapa
+     é corrigido à mão depois de gerado (página conferida no livro, artigo→página
+     de uma norma). Nesse caso sai com 3, o mapa recalculado vem no stdout com
+     `gravacao.estado: "ja_existia"`, e a decisão é sua: outro `--out` (um mapa por
+     tópico ou por fonte) ou `--forcar`, que grava com backup (`.bak`, `.2.bak`…).
+     NÃO use `--forcar` por reflexo — ele troca a página conferida pelo palpite.
 
 2b. Verificar REAPROVEITAMENTO entre concursos   [antes de gerar/preencher]
    - scripts/reuse_finder.py --vault-concursos <CONCURSOS/> --livro <livro> \
@@ -262,6 +268,8 @@ publica como página com prompts copiáveis. A geração da mídia acontece fora
    - Só os assuntos "sem_fonte" precisam ser preenchidos do zero.
    - Regra: só reaproveita material EFETIVAMENTE preenchido (status != nao-iniciado
      e sem placeholders pendentes). Nunca reaproveita arcabouço vazio.
+   - Aprofundamento SEM `localizacao_livro` (norma, material próprio) não casa com
+     livro nenhum: o script compara livros, e campo vazio não é "o mesmo livro".
 
 3. Revisar pendências de localização
    - Assuntos "nao_encontrado" ou de confiança baixa vão para pendências
@@ -308,7 +316,9 @@ publica como página com prompts copiáveis. A geração da mídia acontece fora
      num balde "ainda sem tópico". Vindo do assuntos_do_topico.py, ele já está no JSON.
    - NÃO sobrescreve arcabouço existente: assunto que já tem .md é PULADO e
      reportado em `ja_existiam`. É o .md que guarda o resumo escrito à mão.
-     Regerar de propósito exige --forcar, que faz backup .md.bak antes.
+     Regerar de propósito exige --forcar, que faz backup antes e o reporta em
+     `backups`: .md.bak na primeira vez, .md.2.bak na seguinte — backup nunca apaga
+     backup, então o .md.bak é sempre a cópia mais antiga (a original).
    - Se o usuário não disser o nível, pergunte OU use `padrao` e avise que existe
      o `detalhado`. Se ele pedir "mais completo/aprofundado/detalhado", use `detalhado`.
    - Cria assuntos/{assunto}/{nivel}--{fonte}/{assunto}--{nivel}--{fonte}--{CONCURSO}.md
@@ -368,10 +378,18 @@ publica como página com prompts copiáveis. A geração da mídia acontece fora
 
 5c. VALIDAR as seções obrigatórias  [comando]
    - scripts/validar_assuntos.py --concurso-dir <.../CONCURSOS/{CONCURSO}>
-   - Falha (saída 1) listando os assuntos incompletos. `--corrigir` acrescenta a
-     seção ausente com backup `.md.bak`, montando as tarefas só com o que o
-     arquivo já declara (o `fontes:` do frontmatter e o arquivo de flashcards que
-     existe ao lado) — nada de página inventada nem de wikilink adivinhado.
+   - Falha (saída 1) listando os assuntos com pendência, que são de duas
+     naturezas: seção obrigatória ausente e incoerência de frontmatter (`fontes:`
+     ou localizações que não batem com o id da pasta).
+   - `--corrigir` conserta SÓ a primeira: acrescenta a seção ausente (e apenas se
+     ela de fato falta) com backup `.md.bak` (`.md.2.bak`… se já houver um),
+     montando as tarefas só com o que o arquivo já declara (o `fontes:` do
+     frontmatter e o arquivo de flashcards que existe ao lado) — nada de página
+     inventada nem de wikilink adivinhado. É idempotente.
+   - Incoerência de frontmatter NÃO tem conserto automático: sai como
+     "NÃO corrigido" e a saída continua 1 até alguém acertar o campo ou completar a
+     localização. Saída 0 do `--corrigir` significa "não sobrou nada", nunca
+     "rodei".
    - Varrer e não achar nada **falha alto**: sair com sucesso sobre zero arquivos
      é o defeito que fez o `fix_notebooklm_packs` achar 0 dos 158 pacotes.
 
@@ -443,6 +461,14 @@ publica como página com prompts copiáveis. A geração da mídia acontece fora
      cola o link, ou pela concurso-notebooklm que registra o notebook criado. Sem
      isso a URL digitada à mão iria para o .bak.md e o botão desapareceria do site
      sem erro nenhum — e cada campo novo da automação repetiria o mesmo sumiço.
+   - As caixas marcadas do `## ✅ Checklist` também voltam: a tarefa casa pelo
+     texto, e a linha antiga é reposta inteira (com a data que o Obsidian Tasks
+     grava). O JSON traz `marcacoes_preservadas` e `marcacoes_nao_reaplicadas` —
+     esta última lista tarefa marcada que não existe mais no pacote novo, e que
+     por isso ficou só no backup.
+   - Backup do pacote: `_fonte-notebooklm.bak.md` é sempre a versão IMEDIATAMENTE
+     anterior. O que já estava nele não é mais sobrescrito: desce para
+     `_fonte-notebooklm.md.bak`, `.md.2.bak`… (reportado em `backups_anteriores`).
    - Sem --leis-dir a seção de fontes lista só o .md do assunto; passe a pasta de
      leis-baixadas para as normas relacionadas entrarem como fonte sugerida.
 
@@ -513,13 +539,14 @@ Divisão de responsabilidades por artefato:
 Em `scripts/`:
 - `aprofundamento_id.py` — **convenção de nomes de aprofundamento (fonte de verdade)**: monta e lê `{nivel}--{fonte}`; a `concurso-publica` tem cópia sincronizada
 - `textmatch.py` — normalização e similaridade textual (compartilhado)
-- `book_index.py` — **(Subsistema A)** localiza assuntos no livro (TOC ou densidade)
+- `backup.py` — **o nome do backup, num lugar só**: primeiro nome livre (`X.bak`, `X.2.bak`…), porque backup nunca apaga backup. Todo script que grava por cima de arquivo do usuário importa daqui — não monte o nome na mão
+- `book_index.py` — **(Subsistema A)** localiza assuntos no livro (TOC ou densidade). `--out` não sobrescreve mapa existente e diferente (saída 3); `--forcar` grava com backup
 - `reuse_finder.py` — reaproveitamento: acha assuntos já aprofundados com o mesmo livro em outros concursos
 - `notebooklm_pack.py` — gera o pacote NotebookLM por assunto (camada manual)
 - `fix_notebooklm_packs.py` — atualiza os _fonte-notebooklm.md de um concurso já existente (com backup), sem regenerar resumos/flashcards
 - `book_coverage.py` — relatório de cobertura: o que no livro está fora do edital (pulável)
 - `build_subject_md.py` — **(Subsistema B)** gera o arcabouço .md por assunto
-- `validar_assuntos.py` — confere que cada `.md` de assunto tem as seções obrigatórias do template (`--corrigir` acrescenta o que falta, com backup). Existe porque 25 assuntos foram escritos fora do template e perderam a seção das tarefas, sem erro nenhum
+- `validar_assuntos.py` — confere que cada `.md` de assunto tem as seções obrigatórias do template e que o frontmatter bate com o id da pasta (`--corrigir` acrescenta a seção que falta, com backup; incoerência de frontmatter é reportada como não corrigida e mantém a saída 1). Existe porque 25 assuntos foram escritos fora do template e perderam a seção das tarefas, sem erro nenhum
 - `flashcards_gen.py` — geração nativa de flashcards (Obsidian + Anki). Passe `--aprofundamento`/`--nome-base` para o nome do arquivo casar com o wikilink do `.md`
 - `migrar_baralhos.py` — leva baralhos gravados até a 0.16 para o formato atual (`??`→`?`, tag `flashcards/<concurso>/<materia>`; `--unir-orfaos` cola a resposta cortada por linha em branco). Simula por padrão; `--aplicar` grava com backup
 - `ampliar_aprofundamento.py` — **acrescenta fonte(s) a um aprofundamento existente** (modos `ampliar`/`derivar`), renomeando pasta, arquivos, mídia e wikilinks e preservando o notebook já criado (dry-run por padrão)
@@ -536,7 +563,9 @@ mostra a matéria com cobertura **desconhecida** (nunca zero — falso zero esco
 trabalho feito). O conserto é em dois passos, com revisão humana no meio:
 
 ```bash
-python3 scripts/propor_vinculos.py --concurso-dir <...> --materia-id <slug> \
+# varre o concurso INTEIRO: não há filtro por matéria — o `materia_id` é proposto
+# dentro do JSON, um por matéria, para você conferir
+python3 scripts/propor_vinculos.py --concurso-dir <...> \
     --out vinculos.json          # propõe; NÃO grava
 # abra o vinculos.json, confira e corrija à mão o que estiver errado
 python3 scripts/aplicar_vinculos.py --vinculos vinculos.json --aplicar
@@ -550,6 +579,6 @@ vínculo errado afirma cobertura que não existe.
 - **Nunca fingir localização.** Confiança baixa/não-encontrado vira pendência explícita.
 - **Direitos autorais (Modelo 2).** O resumo é original; do livro entram só páginas e trechos curtos citados. A skill não extrai o texto integral da obra.
 - **Degradação graciosa.** Sem OCR, PDFs-imagem viram pendência com aviso. Sem `notebooklm-py`, a ponte fica manual.
-- **Preservar trabalho do usuário.** Re-execuções não sobrescrevem resumos/cards já preenchidos sem aviso.
+- **Preservar trabalho do usuário.** Re-execuções não sobrescrevem resumos/cards já preenchidos sem aviso. O padrão é um só: pula o existente, reporta no JSON, e `--forcar` grava com backup — que nunca apaga backup (`.bak`, `.2.bak`…).
 - **Sem fonte externa é uma escolha declarada, não a ausência de argumentos.** `--proprio` grava `{nivel}--proprio`; deixar a lista de fontes vazia sem a flag significa que a derivação FALHOU, e o script avisa. Confundir os dois faria material deliberado parecer erro de configuração — e o inverso.
 - **Sem fonte, não inventar dispositivo.** Número de lei, artigo, súmula ou jurisprudência de que não se tenha certeza vira pendência, não texto.

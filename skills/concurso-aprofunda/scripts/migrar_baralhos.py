@@ -32,7 +32,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from flashcards_gen import caminho_de_backup, tag_do_baralho  # noqa: E402
+from backup import caminho_de_backup  # noqa: E402
+from flashcards_gen import tag_do_baralho  # noqa: E402
 
 _FM_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 _TAG_SOLTA = re.compile(r"^#flashcards(/[\w\-/]+)?\s*$")
