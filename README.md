@@ -13,8 +13,9 @@ Skills do [Claude Code](https://claude.com/claude-code) que automatizam a prepar
 | **`concurso-publica`** | 3 | Do **vault** → site estático navegável com **todo** o conteúdo do concurso, espelhando a organização em COMUM e cargos: edital, cronograma, mapas de matéria, leis, histórico, sinergia, discursiva e o aprofundamento — com o podcast tocando, o vídeo rodando, flashcards como quiz e os prompts do NotebookLM a um toque |
 | **`concurso-notebooklm`** | 3+ | Executa os pacotes NotebookLM que a Etapa 2 deixou prontos: cria o notebook, sobe as fontes, gera as mídias e salva os arquivos com o nome que o site reconhece. **Opcional** — o modo manual continua valendo, e a biblioteca usada não é oficial |
 | **`concurso-afere`** | 5 | Mede o material já aprofundado contra a **prova real** (caderno + gabarito oficial): quantas questões o conteúdo responde, por nível `padrao`/`detalhado`, onde falha e o que corrigir. Afere uma matéria, várias ou todas as de um cargo |
+| **`concurso-radar`** | — | Acompanha **notícias e atos oficiais** do concurso (feeds de imprensa, busca do gov.br, contrato no PNCP, arquivo no site da banca) e registra o que há de novo numa linha do tempo, com fonte, data e se está confirmado em fonte oficial. Roda uma vez por dia sem interação e só chama a IA quando há item novo. **Só informa** — não reconcilia edital nem mexe no plano de estudo |
 
-Cada etapa consome a saída da anterior.
+Cada etapa consome a saída da anterior; a `concurso-radar` corre ao lado, sem etapa.
 
 ## O fluxo, do edital ao site no ar
 
@@ -230,6 +231,16 @@ O site gerado pela Etapa 3 pode ser servido num container Docker enxuto. Tudo em
 
 O container usa **bind mount**, então atualizar o site é só sincronizar arquivos — sem rebuild de imagem nem restart. Limites dimensionados para ~3 usuários simultâneos (0.5 CPU / 128 MB). Detalhes, troca de porta e troubleshooting em [`deploy/README.md`](deploy/README.md).
 
+## Radar diário (servidor doméstico)
+
+A `concurso-radar` roda sozinha uma vez por dia, por timer do systemd de usuário. O job consulta as fontes sem IA e só chama o agente — pelo runner headless do vault, com teto de custo — quando há item novo:
+
+```bash
+skills/concurso-radar/scripts/radar-headless.sh --dry-run     # consulta as fontes e mostra o que faria
+```
+
+Units do timer e instalação passo a passo em [`deploy/radar/README.md`](deploy/radar/README.md).
+
 ## Documentação
 
 ### Comece por aqui
@@ -240,6 +251,7 @@ O container usa **bind mount**, então atualizar o site é só sincronizar arqui
 | [`docs/SETUP-VAULT.md`](docs/SETUP-VAULT.md) | Preparar o vault Obsidian: estrutura esperada em `30_AREAS/CARREIRA/CONCURSOS/`, plugins e fluxo de trabalho |
 | [`CLAUDE.md`](CLAUDE.md) | **Convenções invioláveis** — todas vieram de bug real, e o número medido que acompanha cada uma é o que impede a regressão. As transversais estão lá na íntegra; as de uma skill só, no `CONVENCOES.md` dela, indexadas em [Por skill](CLAUDE.md#por-skill) |
 | [`deploy/README.md`](deploy/README.md) | Servir o site num servidor doméstico: Docker, rsync, DNS local, troca de porta e troubleshooting |
+| [`deploy/radar/README.md`](deploy/radar/README.md) | Ligar o radar diário no servidor: timer do systemd de usuário, ensaio, como ler o journal |
 | [`docs/CONTRATO-DE-DADOS.md`](docs/CONTRATO-DE-DADOS.md) | **O que uma skill escreve e a seguinte lê**, campo a campo: `.meta.json`, frontmatter do mapa e do assunto, contrato do pacote NotebookLM e o modelo do site. As skills não se chamam — conversam pelo vault, e por isso os nomes de campo são contrato público |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | O ciclo de contribuição, como rodar os testes e **o que cada guarda do CI barra** |
 | [`docs/fluxo-concurso.mmd`](docs/fluxo-concurso.mmd) | Fonte Mermaid do diagrama acima, com as notas de layout que o bloco renderizado não mostra |
@@ -255,6 +267,7 @@ Cada skill tem a mesma anatomia: `SKILL.md` é o orquestrador que o Claude execu
 | `concurso-publica` | [`SKILL.md`](skills/concurso-publica/SKILL.md) | [`README.md`](skills/concurso-publica/README.md) | [`CHANGELOG.md`](skills/concurso-publica/CHANGELOG.md) |
 | `concurso-notebooklm` | [`SKILL.md`](skills/concurso-notebooklm/SKILL.md) | [`README.md`](skills/concurso-notebooklm/README.md) | [`CHANGELOG.md`](skills/concurso-notebooklm/CHANGELOG.md) |
 | `concurso-afere` | [`SKILL.md`](skills/concurso-afere/SKILL.md) | [`README.md`](skills/concurso-afere/README.md) | [`CHANGELOG.md`](skills/concurso-afere/CHANGELOG.md) |
+| `concurso-radar` | [`SKILL.md`](skills/concurso-radar/SKILL.md) | [`README.md`](skills/concurso-radar/README.md) | [`CHANGELOG.md`](skills/concurso-radar/CHANGELOG.md) |
 
 ### Subagents da Etapa 1
 

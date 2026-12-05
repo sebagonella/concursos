@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+	xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+	>
+
+<channel>
+	<title>ConvergenciaDigital</title>
+	<atom:link href="https://convergenciadigital.com.br/feed/" rel="self" type="application/rss+xml" />
+	<link>https://convergenciadigital.com.br</link>
+	<description>Portal de notícias e fatos relevantes dos setores de TI e Telecom no Brasil e no mundo.</description>
+	<lastBuildDate>Fri, 04 Dec 2026 21:34:59 +0000</lastBuildDate>
+	<language>pt-BR</language>
+	<sy:updatePeriod>
+	hourly	</sy:updatePeriod>
+	<sy:updateFrequency>
+	1	</sy:updateFrequency>
+	<generator>https://wordpress.org/?v=7.1.5</generator>
+
+<image>
+	<url>https://convergenciadigital.com.br/wp-content/uploads/2025/05/cropped-CD-icon-32x32.png</url>
+	<title>ConvergenciaDigital</title>
+	<link>https://convergenciadigital.com.br</link>
+	<width>32</width>
+	<height>32</height>
+</image>
+
+	<item>
+		<title>Analistas de TI: Órgãos federais registram 1366 pedidos por profissionais. Governo alocou apenas 235 novos ATIs</title>
+		<link>https://convergenciadigital.com.br/governo/analistas-de-ti-orgaos-federais-registram-1366-pedidos-por-profissionais-governo-alocou-apenas-235-novos-atis/</link>
+		
+		<pubDate>Fri, 04 Dec 2026 20:18:34 +0000</pubDate>
+				<category><![CDATA[Carreira]]></category>
+		<category><![CDATA[Governo]]></category>
+		<category><![CDATA[Analistas de TI]]></category>
+		<category><![CDATA[Governo Digital]]></category>
+		<category><![CDATA[Manchete]]></category>
+		<guid isPermaLink="false">https://convergenciadigital.com.br/?p=57472</guid>
+
+					<description><![CDATA[Levantamento da Associação Nacional dos Analistas de Tecnologia da Informação (ANATI) sobre os aprovados no Concurso Público Nacional Unificado (CPNU) identificou que, dos 1.151 candidatos aprovados para a carreira, apenas 371 permanecem em exercício no serviço público.
+
+]]></description>
+										<content:encoded><![CDATA[(corpo integral removido do fixture; o coletor nunca le este campo)]]></content:encoded>
+					
+		
+		
+			</item>
+	<item>
+		<title>Prevent Senior assume que ataque hacker vazou dados de clientes</title>
+		<link>https://convergenciadigital.com.br/mercado/prevent-senior-assume-que-ataque-hacker-vazou-dados-de-clientes/</link>
+		
+		<pubDate>Fri, 04 Dec 2026 17:34:08 +0000</pubDate>
+				<category><![CDATA[Mercado]]></category>
+		<category><![CDATA[Segurança]]></category>
+		<category><![CDATA[Destaque]]></category>
+		<category><![CDATA[Hackers]]></category>
+		<category><![CDATA[Vazamento de dados]]></category>
+		<guid isPermaLink="false">https://convergenciadigital.com.br/?p=57464</guid>
+
+					<description><![CDATA[Operadora comunicou o incidente à política e à ANPD, mas não informa quantos beneficiários tiveram suas informações vazadas.
+]]></description>
+										<content:encoded><![CDATA[(corpo integral removido do fixture; o coletor nunca le este campo)]]></content:encoded>
+					
+		
+		
+			</item>
+	<item>
+		<title>Justiça derruba decisão da ANPD e permite volta das lives na plataforma Discord</title>
+		<link>https://convergenciadigital.com.br/governo/justica-derruba-decisao-da-anpd-e-permite-volta-das-lives-na-plataforma-discord/</link>
+		
+		<pubDate>Fri, 04 Dec 2026 13:52:17 +0000</pubDate>
+				<category><![CDATA[Governo]]></category>
+		<category><![CDATA[Internet]]></category>
+		<category><![CDATA[ANPD]]></category>
+		<category><![CDATA[Discord]]></category>
+		<category><![CDATA[Manchete]]></category>
+		<guid isPermaLink="false">https://convergenciadigital.com.br/?p=57451</guid>
+
+					<description><![CDATA[Decisão foi da 14ª Vara Federal Cível da Seção Judiciária de Brasília.
+]]></description>
+										<content:encoded><![CDATA[(corpo integral removido do fixture; o coletor nunca le este campo)]]></content:encoded>
+					
+		
+		
+			</item>
+</channel>
+</rss>

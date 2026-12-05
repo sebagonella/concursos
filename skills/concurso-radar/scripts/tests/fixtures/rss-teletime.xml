@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+	xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+	xmlns:media="http://search.yahoo.com/mrss/" >
+
+<channel>
+	<title>TELETIME News</title>
+	<atom:link href="https://teletime.com.br/feed/" rel="self" type="application/rss+xml" />
+	<link>https://teletime.com.br</link>
+	<description>Notícias e análises sobre telecomunicações</description>
+	<lastBuildDate>Fri, 04 Dec 2026 22:36:48 +0000</lastBuildDate>
+	<language>pt-BR</language>
+	<sy:updatePeriod>
+	hourly	</sy:updatePeriod>
+	<sy:updateFrequency>
+	1	</sy:updateFrequency>
+	
+
+<image>
+	<url>https://teletime.com.br/wp-content/uploads/2024/03/cropped-Logo-TELETIME2024_Site-OK-512x512-1-32x32.png</url>
+	<title>TELETIME News</title>
+	<link>https://teletime.com.br</link>
+	<width>32</width>
+	<height>32</height>
+</image>
+
+	<item>
+		<title>Agenda digital, agências e streaming na movimentação do Congresso</title>
+		<link>https://teletime.com.br/04/12/2026/agenda-digital-agencias-e-streaming-na-movimentacao-do-congresso/</link>
+					<comments>https://teletime.com.br/04/12/2026/agenda-digital-agencias-e-streaming-na-movimentacao-do-congresso/#respond</comments>
+		
+		<pubDate>Fri, 04 Dec 2026 22:03:41 +0000</pubDate>
+				<category><![CDATA[Teletime]]></category>
+		<category><![CDATA[Análises | Artigos]]></category>
+		<category><![CDATA[Newsletter]]></category>
+		<category><![CDATA[agenda institucional]]></category>
+		<category><![CDATA[Câmara]]></category>
+		<category><![CDATA[mercado]]></category>
+		<category><![CDATA[Senado]]></category>
+		<guid isPermaLink="false">https://teletime.com.br/?p=580678</guid>
+
+					<description><![CDATA[<p><img width="534" height="462" src="https://teletime.com.br/wp-content/uploads/2026/07/Copia-de-Design-sem-nome-2-534x462.webp" class="attachment-td_534x462 size-td_534x462 not-transparent wp-post-image" alt="Copia de Design sem nome 2" decoding="async" fetchpriority="high" data-has-transparency="false" data-dominant-color="8c7e73" style="--dominant-color: #8c7e73;" title="Agenda digital, agências e streaming na movimentação do Congresso 1"></p>Agenda digital avança na Câmara e promete intensificação no Senado na penúltima semana de trabalhos do ano. AgÊncias reguladoras ficam para depois]]></description>
+		
+					<wfw:commentRss>https://teletime.com.br/04/12/2026/agenda-digital-agencias-e-streaming-na-movimentacao-do-congresso/feed/</wfw:commentRss>
+			<slash:comments>0</slash:comments>
+		
+		
+			</item>
+	<item>
+		<title>Multa &#039;por infração&#039;: o critério que falta à ANPD</title>
+		<link>https://teletime.com.br/04/12/2026/anpd-multas-infracao/</link>
+					<comments>https://teletime.com.br/04/12/2026/anpd-multas-infracao/#respond</comments>
+		
+		<pubDate>Fri, 04 Dec 2026 19:13:32 +0000</pubDate>
+				<category><![CDATA[Teletime]]></category>
+		<category><![CDATA[Análises | Artigos]]></category>
+		<category><![CDATA[Newsletter]]></category>
+		<category><![CDATA[ANPD]]></category>
+		<category><![CDATA[artigo do leitor]]></category>
+		<category><![CDATA[Big Techs]]></category>
+		<category><![CDATA[fiscalização]]></category>
+		<category><![CDATA[LGPD]]></category>
+		<category><![CDATA[privacidade]]></category>
+		<category><![CDATA[proteção de dados]]></category>
+		<category><![CDATA[Regulação de Plataformas]]></category>
+		<guid isPermaLink="false">https://teletime.com.br/?p=580637</guid>
+
+					<description><![CDATA[<p><img width="534" height="462" src="https://teletime.com.br/wp-content/uploads/2026/12/Design-sem-nome-2026-12-04T155959.279-534x462.webp" class="attachment-td_534x462 size-td_534x462 not-transparent wp-post-image" alt="Design sem nome 2026 12 04T155959.279" decoding="async" srcset="https://teletime.com.br/wp-content/uploads/2026/12/Design-sem-nome-2026-12-04T155959.279-534x462.webp 534w, https://teletime.com.br/wp-content/uploads/2026/12/Design-sem-nome-2026-12-04T155959.279-1068x924.webp 1068w" sizes="(max-width: 534px) 100vw, 534px" data-has-transparency="false" data-dominant-color="77767b" style="--dominant-color: #77767b;" title="Multa &#039;por infração&#039;: o critério que falta à ANPD 2"></p>Duas decisões de primeira instância na Agência Nacional de Proteção de Dados (ANPD), com sete semanas de intervalo, deram tratamento distinto aos mesmos princípios da LGPD; a revisão do Regulamento de Dosimetria é a oportunidade para fixar uma regra de concurso de infrações.]]></description>
+		
+					<wfw:commentRss>https://teletime.com.br/04/12/2026/anpd-multas-infracao/feed/</wfw:commentRss>
+			<slash:comments>0</slash:comments>
+		
+		
+			</item>
+</channel>
+</rss>

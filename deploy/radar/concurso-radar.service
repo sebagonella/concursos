@@ -1,0 +1,17 @@
+[Unit]
+Description=Radar de concursos: coleta as fontes e so chama a IA se houver item novo
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Opcional: RADAR_MAX_BUDGET, RADAR_TIMEOUT, RADAR_PROJETO, RADAR_VAULT_RUN.
+# VAULT_ROOT e VAULT_IA_REPO ja chegam pelo ~/.config/environment.d/ do usuario.
+EnvironmentFile=-%h/.config/concurso-radar.env
+ExecStart=%h/.local/bin/concurso-radar-headless
+StandardOutput=journal
+StandardError=journal
+# Teto do job inteiro: cada concurso com novidade pode usar ate RADAR_TIMEOUT (600 s)
+# de agente, mais a coleta e a sincronizacao do vault.
+TimeoutStartSec=3600
+Nice=10

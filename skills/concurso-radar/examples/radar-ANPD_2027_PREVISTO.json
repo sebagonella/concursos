@@ -1,0 +1,71 @@
+{
+  "_comentario": "Exemplo de configuração do radar para o concurso da ANPD (banca: Cebraspe). Copie para {vault}/30_AREAS/CARREIRA/CONCURSOS/ANPD_2027_PREVISTO/_COMUM/09-RADAR/radar.json e ajuste `desde`. Chave que começa com `_` é comentário; qualquer outra chave desconhecida é erro.",
+  "concurso": "ANPD_2027_PREVISTO",
+  "desde": "2026-11-01",
+  "termos": [
+    "ANPD",
+    "Autoridade Nacional de Proteção de Dados",
+    "Agência Nacional de Proteção de Dados"
+  ],
+  "termos_excluir": [],
+  "max_por_execucao": 25,
+  "tags": ["concurso/anpd-2027-previsto"],
+  "fontes": [
+    {
+      "id": "gran-busca-anpd",
+      "tipo": "rss",
+      "url": "https://blog.grancursosonline.com.br/?s=anpd&feed=rss2",
+      "origem": "imprensa"
+    },
+    {
+      "id": "estrategia",
+      "tipo": "rss",
+      "url": "https://www.estrategiaconcursos.com.br/blog/feed/",
+      "origem": "imprensa"
+    },
+    {
+      "id": "concursosnobrasil",
+      "tipo": "rss",
+      "url": "https://concursosnobrasil.com/feed/",
+      "origem": "imprensa"
+    },
+    {
+      "_por_que": "Imprensa de telecom cita a ANPD todo dia por motivos que não são o concurso (multa, decisão judicial, vazamento). Sem `exigir_tambem`, cada uma dessas matérias acordaria a IA. É `concurso público` e não `concurso` porque o Teletime publicou matéria sobre a ANPD falando em 'concurso de infrações'.",
+      "id": "teletime",
+      "tipo": "rss",
+      "url": "https://teletime.com.br/feed/",
+      "origem": "imprensa",
+      "exigir_tambem": ["concurso público", "edital", "Cebraspe", "vagas"]
+    },
+    {
+      "id": "convergencia-digital",
+      "tipo": "rss",
+      "url": "https://convergenciadigital.com.br/feed/",
+      "origem": "imprensa",
+      "exigir_tambem": ["concurso público", "edital", "Cebraspe", "vagas"]
+    },
+    {
+      "_por_que": "A busca já é no portal do órgão e pela palavra `concurso`; exigir a sigla no título cortaria comunicado oficial que não a repete.",
+      "id": "govbr-anpd-busca-concurso",
+      "tipo": "govbr_busca",
+      "url": "https://www.gov.br/anpd/pt-br/@@search?SearchableText=concurso&sort_on=Date&sort_order=reverse",
+      "origem": "oficial",
+      "filtrar_termos": false
+    },
+    {
+      "id": "pncp-contrato-cebraspe",
+      "tipo": "pncp_contrato",
+      "url": "https://pncp.gov.br/api/pncp/v1/orgaos/44365866000171/contratos/2026/29",
+      "origem": "oficial",
+      "titulo": "PNCP: contrato da ANPD com o Cebraspe (organização do concurso)"
+    },
+    {
+      "id": "cebraspe-edital-abertura",
+      "tipo": "url_existe",
+      "url": "https://cdn.cebraspe.org.br/concursos/ANPD_26/arquivos/ED_1_2026_ANPD_ABERTURA.pdf",
+      "origem": "oficial",
+      "titulo": "Edital de abertura publicado no site do Cebraspe",
+      "tipo_esperado": "pdf"
+    }
+  ]
+}
