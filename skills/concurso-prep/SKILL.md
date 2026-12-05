@@ -91,8 +91,8 @@ O que existe é de dois tipos, e a skill nunca os mistura:
 | Nível | De onde vem | O que a skill faz com ele |
 |---|---|---|
 | **certo** | documentos oficiais **do próprio concurso** (portaria de autorização, termo de referência/ETP da contratação da banca, contrato) e a **lei da carreira** | mapa de matéria, leis baixadas, recomendação de aprofundar já |
-| **provável** | disciplina/tópico que aparece em ≥ metade dos **editais de referência** (mesma banca, órgãos análogos) | mapa de matéria; aprofundar os de maior frequência |
-| **especulativo** | aparece em poucas referências, ou depende de especialidade ainda não divulgada | listado no dossiê, **fora** do plano — sem mapa, sem cronograma |
+| **provável** | disciplina cobrada de **todos os cargos** em ≥ metade dos **editais de referência** (mesma banca, órgãos análogos) — e nunca em um só | mapa de matéria; aprofundar os de maior frequência |
+| **especulativo** | aparece em poucas referências, ou só como específica de um cargo/especialidade (`depende_de_especialidade`: vale se o concurso novo tiver aquela especialidade, e isso só o edital diz) | listado no dossiê, **fora** do plano — sem mapa, sem cronograma |
 
 Passos (substituem a Etapa 2; da Etapa 3 em diante o fluxo é o do modo previsto):
 
@@ -108,9 +108,11 @@ Passos (substituem a Etapa 2; da Etapa 3 em diante o fluxo é o do modo previsto
    obrigatória por matéria): a lei que o órgão aplica, a lei da carreira, o que o
    termo de referência nomear.
 4. **Compor.** `scripts/compor_base.py --referencias … --certos certos.json --out
-   01-EDITAL/base-composta.json`. Leia `candidatas_a_equivalencia`: decidir que
-   "Português" e "Língua Portuguesa" são a mesma disciplina é **seu** juízo — escreva
-   `equivalencias.json` e rode de novo. O script nunca funde sozinho.
+   01-EDITAL/base-composta.json`. Leia `candidatas_a_equivalencia` (pares de editais
+   **diferentes**, parecidos no nome ou no conteúdo): decidir que "Informática" e
+   "Noções de TI" são a mesma disciplina é **seu** juízo — escreva
+   `equivalencias.json` e rode de novo. O script nunca funde sozinho. Sem esse passo
+   quase nada chega a provável: cada edital dá um nome à mesma disciplina.
 5. **Mostre o resumo ao usuário e confirme** (matérias certas, prováveis e
    especulativas) antes de gerar qualquer mapa.
 6. A `base-composta.json` cumpre o contrato da Etapa 2: siga da Etapa 3 em diante

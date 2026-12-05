@@ -19,8 +19,12 @@ o mapa em `--equivalencias`; o script lista os pares suspeitos em vez de fundi-l
 
 Níveis de confiança (por matéria e por tópico):
   certo        veio de `--certos` (documento oficial do próprio concurso / lei)
-  provavel     aparece em >= `--limiar` das referências (padrão: metade)
-  especulativo aparece em menos que isso
+  provavel     aparece em >= `--limiar` das referências (padrão: metade) E em pelo
+               menos 2 delas — o que só um edital traz é o conteúdo DAQUELE órgão
+  especulativo o resto — inclusive a matéria que se repete entre as referências
+               mas só como ESPECÍFICA de um cargo/especialidade: ela só vale se o
+               concurso novo tiver aquela especialidade, e isso só o edital diz
+               (`depende_de_especialidade: true`)
 
 Uso:
     python compor_base.py --referencias ref-a.json ref-b.json ... \
@@ -56,10 +60,18 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from diff_editais import normalizar, sao_o_mesmo_tema  # noqa: E402
-from materia_id import propor_id  # noqa: E402
+from materia_id import propor_id, tokens_significativos  # noqa: E402
 
 CERTO, PROVAVEL, ESPECULATIVO = "certo", "provavel", "especulativo"
 LIMIAR_TEMA = 0.75          # o mesmo do diff: tópico "igual" entre dois editais
+# Frequência só distingue alguma coisa a partir de duas referências. Com a fração
+# sozinha, 2 editais e limiar 0,5 davam "provável" para TUDO o que um deles trazia:
+# o primeiro ensaio real (ANVISA + ANA, para a ANPD) pôs 65 matérias no plano de
+# estudo, entre elas Farmacologia e Hidrologia.
+MINIMO_DE_REFERENCIAS = 2
+# Candidata a equivalência: nome parecido (Jaccard dos tokens) ou conteúdo parecido
+# (fração dos tokens dos tópicos da menor contida na maior).
+LIMIAR_NOME, LIMIAR_CONTEUDO, MINIMO_DE_TOKENS = 0.5, 0.5, 4
 SUBITEM = "(previsto — base composta)"
 
 
@@ -78,6 +90,8 @@ def carregar_referencia(path: Path) -> dict:
     rid = f"{propor_id(str(d.get('orgao_sigla') or d.get('orgao') or path.stem))}-{d.get('ano', '')}".strip("-")
     return {"id": rid, "orgao": d.get("orgao"), "sigla": d.get("orgao_sigla"),
             "ano": d.get("ano"), "banca": d.get("banca"), "arquivo": path.name,
+            "cargos": sorted({c.get("sigla") for c in d.get("cargos_validados", [])
+                              if c.get("sigla")}),
             "total_questoes": (d.get("estrutura_prova", {}).get("objetiva", {})
                                .get("total_questoes")),
             "discursiva": (d.get("estrutura_prova", {}).get("discursiva", {})
@@ -93,7 +107,33 @@ def _canonico(mid: str, equivalencias: dict[str, list[str]]) -> str:
 
 
 def _nivel(freq: int, total: int, limiar: float) -> str:
-    return PROVAVEL if total and freq / total >= limiar else ESPECULATIVO
+    provavel = total and freq >= MINIMO_DE_REFERENCIAS and freq / total >= limiar
+    return PROVAVEL if provavel else ESPECULATIVO
+
+
+def mesma_banca(a: str, b: str) -> bool:
+    """`Cebraspe` e `Cebraspe (Centro Brasileiro de Pesquisa em …)` são a mesma banca:
+    cada edital-parser escreve o nome de um jeito. Vale quando os tokens do nome mais
+    curto estão todos no mais longo."""
+    ta, tb = set(tokens_significativos(a or "")), set(tokens_significativos(b or ""))
+    if not ta or not tb:
+        return False
+    menor, maior = (ta, tb) if len(ta) <= len(tb) else (tb, ta)
+    return menor <= maior
+
+
+def comum_a_todos(materia: dict, referencia: dict) -> bool:
+    """A matéria é cobrada de TODOS os cargos daquele edital?
+
+    Frequência só prevê o que é comum. "Microeconomia" aparece em 3 de 4 editais de
+    agência — sempre no cargo de especialidade Economia. Contá-la como provável para
+    um concurso cujas especialidades ainda não foram divulgadas seria pôr no plano
+    de todo mundo o conteúdo de um cargo que talvez nem exista.
+    """
+    cargos, ids = set(referencia.get("cargos") or []), set(materia.get("cargos_ids") or [])
+    if cargos and ids:
+        return ids >= cargos
+    return materia.get("tipo") != "especificos_cargo"
 
 
 def agrupar_topicos(por_ref: list[tuple[str, list[str]]]) -> list[dict]:
@@ -131,17 +171,20 @@ def compor(referencias: list[dict], certos: dict, equivalencias: dict[str, list[
         for m in r["materias"]:
             mid = _canonico(m.get("materia_id") or propor_id(m.get("nome", "")), equivalencias)
             g = grupos.setdefault(mid, {"nomes": [], "tipos": [], "referencias": [],
-                                        "topicos_por_ref": []})
+                                        "comuns": [], "topicos_por_ref": []})
             g["nomes"].append(m.get("nome", mid))
             g["tipos"].append(m.get("tipo", "gerais"))
             if r["id"] not in g["referencias"]:      # referências DISTINTAS
                 g["referencias"].append(r["id"])
+            if comum_a_todos(m, r) and r["id"] not in g["comuns"]:
+                g["comuns"].append(r["id"])
             g["topicos_por_ref"].append((r["id"], m.get("topicos", [])))
 
     materias, especulativas = [], []
     for mid, g in grupos.items():
-        freq = len(g["referencias"])
-        nivel = _nivel(freq, total, limiar)
+        freq, freq_comum = len(g["referencias"]), len(g["comuns"])
+        nivel = _nivel(freq_comum, total, limiar)
+        depende = nivel == ESPECULATIVO and _nivel(freq, total, limiar) == PROVAVEL
         detalhe = []
         for tg in agrupar_topicos(g["topicos_por_ref"]):
             f = len(tg["referencias"])
@@ -155,6 +198,7 @@ def compor(referencias: list[dict], certos: dict, equivalencias: dict[str, list[
             "subitem_edital": SUBITEM,
             "cargos_ids": [cargo_sigla],
             "confianca": nivel, "frequencia": freq, "de": total,
+            "frequencia_comum": freq_comum, "depende_de_especialidade": depende,
             "referencias": g["referencias"],
             "nomes_nas_referencias": sorted(set(g["nomes"])),
             "topicos": [t["texto"] for t in detalhe if t["confianca"] == PROVAVEL],
@@ -175,6 +219,7 @@ def compor(referencias: list[dict], certos: dict, equivalencias: dict[str, list[
             alvo = {"nome": c.get("nome", mid), "materia_id": mid,
                     "tipo": c.get("tipo", "especificos_comuns"), "subitem_edital": SUBITEM,
                     "cargos_ids": [cargo_sigla], "frequencia": 0, "de": total,
+                    "frequencia_comum": 0, "depende_de_especialidade": False,
                     "referencias": [], "nomes_nas_referencias": [],
                     "topicos": [], "topicos_detalhe": []}
             materias.append(alvo)
@@ -182,6 +227,7 @@ def compor(referencias: list[dict], certos: dict, equivalencias: dict[str, list[
             especulativas.remove(alvo)
             materias.append(alvo)
         alvo["confianca"] = CERTO
+        alvo["depende_de_especialidade"] = False
         alvo["fonte_certa"] = fonte
         for t in c.get("topicos", []):
             n = normalizar(t)
@@ -208,22 +254,52 @@ def compor(referencias: list[dict], certos: dict, equivalencias: dict[str, list[
                           f"do plano (está em materias_especulativas)")
     ordem = {CERTO: 0, PROVAVEL: 1, ESPECULATIVO: 2}
     materias.sort(key=lambda m: (ordem[m["confianca"]], -m["frequencia"], m["nome"]))
-    especulativas.sort(key=lambda m: (-m["frequencia"], m["nome"]))
+    especulativas.sort(key=lambda m: (not m["depende_de_especialidade"],
+                                      -m["frequencia"], m["nome"]))
     return {"materias": materias, "especulativas": especulativas, "avisos": avisos}
 
 
+def _tokens_do_conteudo(m: dict) -> set:
+    """Tokens dos tópicos, sem os números de item ("1", "2.3") que todo edital tem."""
+    toks = set()
+    for t in m["topicos_detalhe"]:
+        toks.update(x for x in tokens_significativos(t["texto"]) if not x.isdigit())
+    return toks
+
+
 def candidatas_a_equivalencia(todas: list[dict]) -> list[dict]:
-    """Pares de matérias com nome parecido que NÃO foram fundidos. O script não
-    funde por conta própria: 'Direito Administrativo' e 'Direito Constitucional'
-    também são parecidos."""
+    """Pares de matérias que PODEM ser a mesma disciplina e não foram fundidos.
+
+    O script não funde por conta própria — decidir é juízo do agente, que responde
+    em `--equivalencias`. Dois filtros, ambos saídos do primeiro ensaio real, em que
+    a comparação de nomes letra a letra propôs "Hidrologia ~ Toxicologia" e
+    "Língua Portuguesa ~ Língua Inglesa":
+
+      - **só entre editais diferentes.** Duas matérias que o MESMO edital lista
+        separadas são distintas por desenho do próprio edital;
+      - **por palavra inteira**, no nome (`motivo: nome`) ou no conteúdo
+        (`motivo: conteudo` — "Informática" num edital e "Noções de TI" no outro não
+        têm palavra em comum no nome, e têm nos tópicos).
+    """
+    nomes = [set(tokens_significativos(m["nome"])) for m in todas]
+    conteudos = [_tokens_do_conteudo(m) for m in todas]
     pares = []
     for i, a in enumerate(todas):
-        for b in todas[i + 1:]:
-            ok, score = sao_o_mesmo_tema(normalizar(a["nome"]), normalizar(b["nome"]), 0.6)
-            if ok:
+        for j in range(i + 1, len(todas)):
+            b = todas[j]
+            if set(a["referencias"]) & set(b["referencias"]):
+                continue
+            uniao = nomes[i] | nomes[j]
+            nome = len(nomes[i] & nomes[j]) / len(uniao) if uniao else 0.0
+            menor = min(len(conteudos[i]), len(conteudos[j]))
+            conteudo = (len(conteudos[i] & conteudos[j]) / menor
+                        if menor >= MINIMO_DE_TOKENS else 0.0)
+            if nome >= LIMIAR_NOME or conteudo >= LIMIAR_CONTEUDO:
                 pares.append({"a": a["materia_id"], "b": b["materia_id"],
-                              "nomes": [a["nome"], b["nome"]], "score": round(score, 2)})
-    return sorted(pares, key=lambda p: -p["score"])
+                              "nomes": [a["nome"], b["nome"]],
+                              "motivo": "nome" if nome >= LIMIAR_NOME else "conteudo",
+                              "nome": round(nome, 2), "conteudo": round(conteudo, 2)})
+    return sorted(pares, key=lambda p: -max(p["nome"], p["conteudo"]))
 
 
 def estimar_estrutura(referencias: list[dict]) -> dict:
@@ -280,7 +356,7 @@ def main():
     r = compor(referencias, certos, equivalencias, args.limiar, args.cargo_sigla)
     avisos = r["avisos"]
     outras_bancas = sorted({str(x["banca"]) for x in referencias
-                            if propor_id(str(x["banca"] or "")) != propor_id(args.banca)})
+                            if not mesma_banca(str(x["banca"] or ""), args.banca)})
     if outras_bancas:
         avisos.append(f"referências de outra banca ({', '.join(outras_bancas)}): servem "
                       f"para o CONTEÚDO, não para o estilo de prova da {args.banca}")
@@ -305,6 +381,8 @@ def main():
         "resumo": {"referencias": len(referencias),
                    "materias_certas": contagem[CERTO], "materias_provaveis": contagem[PROVAVEL],
                    "materias_especulativas": len(r["especulativas"]),
+                   "das_quais_dependem_de_especialidade": sum(
+                       m["depende_de_especialidade"] for m in r["especulativas"]),
                    "topicos_no_plano": sum(len(m["topicos"]) for m in r["materias"])},
         "warnings": avisos, "errors": [],
     }

@@ -1288,17 +1288,19 @@ def test_fetch_lei_recusa_fonte_em_pdf():
 import compor_base as cb  # noqa: E402
 
 
-def _referencia(sigla, ano, materias, banca="Cebraspe", total=120):
-    """Um edital de referência no contrato da Etapa 2 — o que o edital-parser devolve."""
+def _referencia(sigla, ano, materias, banca="Cebraspe", total=120,
+                cargos=("ESPECIALISTA",)):
+    """Um edital de referência no contrato da Etapa 2 — o que o edital-parser devolve.
+    Matéria com 5º elemento é de só aqueles cargos; sem ele, de todos."""
     return {
         "orgao": f"Agência {sigla}", "orgao_sigla": sigla, "ano": ano, "banca": banca,
         "datas_chave": {"prova_data": f"{ano}-04-21"},
-        "cargos_validados": [{"nome_completo": "Especialista", "sigla": "ESPECIALISTA"}],
+        "cargos_validados": [{"nome_completo": f"Especialista {c}", "sigla": c} for c in cargos],
         "estrutura_prova": {"objetiva": {"total_questoes": total},
                             "discursiva": {"presente": True}},
-        "materias": [{"nome": n, "materia_id": mid, "tipo": tipo, "subitem_edital": "14.2",
-                      "topicos": tops, "cargos_ids": ["ESPECIALISTA"]}
-                     for n, mid, tipo, tops in materias],
+        "materias": [{"nome": m[0], "materia_id": m[1], "tipo": m[2], "subitem_edital": "14.2",
+                      "topicos": m[3], "cargos_ids": list(m[4] if len(m) > 4 else cargos)}
+                     for m in materias],
     }
 
 
@@ -1461,11 +1463,99 @@ def test_base_composta_nao_sobrescreve_base_ajustada():
         assert (d / "base.json.bak").read_text(encoding="utf-8") == ajustada
 
 
+
+def test_base_composta_uma_referencia_so_nunca_e_provavel():
+    """Com 2 editais e limiar 0,5, a fração sozinha dava 'provável' para tudo o que
+    UM deles trazia. No primeiro ensaio real (ANVISA + ANA, para a ANPD) foram 65
+    matérias no plano de estudo, entre elas Farmacologia e Hidrologia."""
+    with tempfile.TemporaryDirectory() as d:
+        b = json.loads(_compor(Path(d), _REFS[:2]).stdout)
+        no_plano = {m["materia_id"] for m in b["materias"]}
+        assert no_plano == {"lingua-portuguesa"}, no_plano
+        fora = {m["materia_id"] for m in b["materias_especulativas"]}
+        assert {"gestao-projetos", "raciocinio-logico", "transparencia-confidencialidade"} <= fora
+        # e o tópico que só um dos dois traz também fica fora
+        lp = b["materias"][0]
+        assert lp["topicos"] == ["1 Compreensão e interpretação de textos de gêneros variados."]
+
+
+def test_base_composta_mesma_banca_escrita_de_dois_jeitos_nao_e_outra_banca():
+    with tempfile.TemporaryDirectory() as d:
+        longa = "Cebraspe (Centro Brasileiro de Pesquisa em Avaliação e Seleção e de Promoção de Eventos)"
+        refs = [_REFS[0], dict(_REFS[1], banca=longa), _REFS[2]]
+        b = json.loads(_compor(Path(d), refs).stdout)
+        assert not any("outra banca" in w for w in b["warnings"]), b["warnings"]
+    assert cb.mesma_banca("Instituto Quadrix", "Quadrix")
+    assert not cb.mesma_banca("Cebraspe", "FGV")
+
+
+def test_base_composta_candidata_a_equivalencia_e_so_entre_editais_diferentes():
+    """A comparação de nomes letra a letra propunha 'Hidrologia ~ Toxicologia' e
+    'Língua Portuguesa ~ Língua Inglesa'. Duas matérias do MESMO edital são distintas
+    por desenho dele; e parecença é por palavra inteira, no nome ou no conteúdo."""
+    seg = ["1 Segurança da informação: confidencialidade, integridade e disponibilidade.",
+           "2 Banco de dados relacionais e linguagem SQL."]
+    refs = [
+        _referencia("ANVISA", 2024, [
+            ("Língua Portuguesa", "lingua-portuguesa", "gerais", _PT),
+            ("Língua Inglesa", "lingua-inglesa", "gerais", ["1 Compreensão de textos em língua inglesa."]),
+            ("Toxicologia", "toxicologia", "especificos_cargo", ["1 Toxicocinética e toxicodinâmica."]),
+            ("Informática", "informatica", "gerais", seg)]),
+        _referencia("ANA", 2024, [
+            ("Língua Portuguesa", "lingua-portuguesa", "gerais", _PT),
+            ("Hidrologia", "hidrologia", "especificos_cargo", ["1 Ciclo hidrológico e balanço hídrico."]),
+            ("Noções de Tecnologia da Informação", "nocoes-tecnologia-informacao", "gerais",
+             ["1 Segurança da informação: confidencialidade, integridade e disponibilidade.",
+              "2 Noções de banco de dados relacionais e de linguagem SQL."])]),
+    ]
+    with tempfile.TemporaryDirectory() as d:
+        b = json.loads(_compor(Path(d), refs).stdout)
+        pares = {frozenset((p["a"], p["b"])): p for p in b["candidatas_a_equivalencia"]}
+        assert frozenset(("lingua-portuguesa", "lingua-inglesa")) not in pares    # mesmo edital
+        assert frozenset(("hidrologia", "toxicologia")) not in pares              # nada em comum
+        ti = pares.get(frozenset(("informatica", "nocoes-tecnologia-informacao")))
+        assert ti and ti["motivo"] == "conteudo", b["candidatas_a_equivalencia"]
+
+
+
+def test_base_composta_materia_so_de_uma_especialidade_nao_e_provavel():
+    """'Microeconomia' aparece em 3 de 4 editais de agência — sempre no cargo de
+    Economia. Num concurso cujas especialidades ainda não saíram, ela não vai para o
+    plano de todo mundo: fica fora, marcada como dependente de especialidade."""
+    micro = ["1 Teoria do consumidor.", "2 Estruturas de mercado."]
+    dois = ("ESPECIALISTA-GERAL", "ESPECIALISTA-ECONOMIA")
+    refs = [
+        _referencia("ANA", 2024, [
+            ("Língua Portuguesa", "lingua-portuguesa", "gerais", _PT),
+            ("Microeconomia", "microeconomia", "especificos_cargo", micro, ["ESPECIALISTA-ECONOMIA"]),
+        ], cargos=dois),
+        _referencia("ANTT", 2023, [
+            ("Língua Portuguesa", "lingua-portuguesa", "gerais", _PT),
+            ("Microeconomia", "microeconomia", "especificos_cargo", micro, ["ESPECIALISTA-ECONOMIA"]),
+        ], cargos=dois),
+    ]
+    with tempfile.TemporaryDirectory() as d:
+        b = json.loads(_compor(Path(d), refs).stdout)
+        assert {m["materia_id"] for m in b["materias"]} == {"lingua-portuguesa"}
+        mi = next(m for m in b["materias_especulativas"] if m["materia_id"] == "microeconomia")
+        assert mi["depende_de_especialidade"] is True
+        assert mi["frequencia"] == 2 and mi["frequencia_comum"] == 0, mi
+        assert b["resumo"]["das_quais_dependem_de_especialidade"] == 1
+        assert _validar_parsed(b) == []
+
+        # a MESMA matéria, cobrada de todos os cargos nos dois editais, é provável
+        for r in refs:
+            r["materias"][1]["cargos_ids"] = list(dois)
+        b = json.loads(_compor(Path(d), refs).stdout)
+        assert "microeconomia" in {m["materia_id"] for m in b["materias"]}
+
+
 def test_template_do_dossie_tem_os_tres_niveis_e_o_gatilho():
     tpl = (ROOT.parent / "assets" / "templates" / "dossie-base-composta.md.tpl").read_text(
         encoding="utf-8")
     for campo in ("{{TABELA_FATOS_OFICIAIS}}", "{{TABELA_CERTO}}", "{{TABELA_PROVAVEL}}",
-                  "{{TABELA_ESPECULATIVO}}", "{{TABELA_REFERENCIAS}}", "{{O_QUE_NAO_SE_SABE}}",
+                  "{{TABELA_ESPECULATIVO}}", "{{TABELA_POR_ESPECIALIDADE}}",
+                  "{{TABELA_REFERENCIAS}}", "{{O_QUE_NAO_SE_SABE}}",
                   "--reconciliar"):
         assert campo in tpl, campo
 
