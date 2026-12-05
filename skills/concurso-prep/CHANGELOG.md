@@ -54,9 +54,22 @@ e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   comparará com o edital oficial. Estrutura da prova sai marcada `estimada: true`.
   Exige ≥ 2 referências, avisa referência de outra banca, e `--out` não sobrescreve
   base ajustada à mão sem `--forcar` (que faz `.bak`).
+- Três regras saíram do **primeiro ensaio com editais reais** (ANVISA e ANA 2024,
+  ANAC e ANTT 2023, para a ANPD), que a versão só-fixture não pegava:
+  - **Uma referência só nunca é "provável".** Com 2 editais e limiar 0,5, a fração
+    sozinha pôs 65 matérias no plano, entre elas Farmacologia e Hidrologia.
+  - **Matéria que só aparece como específica de um cargo não é provável**: fica
+    fora do plano com `depende_de_especialidade: true`. Microeconomia está em 3 dos
+    4 editais — sempre no cargo de Economia.
+  - **Candidata a equivalência só entre editais diferentes, por palavra inteira**
+    (nome ou conteúdo). A comparação letra a letra propunha "Hidrologia ~
+    Toxicologia" e "Língua Portuguesa ~ Língua Inglesa" (29 pares com 2 editais;
+    17 com 4, depois da correção).
+  - O mesmo nome de banca escrito de dois jeitos (`Cebraspe` × `Cebraspe (Centro
+    Brasileiro de…)`) deixou de ser avisado como "outra banca".
 - Template `dossie-base-composta.md.tpl` (o que se sabe, com fonte e data; os três
   níveis; o que **não** se sabe; o gatilho da reconciliação).
-- 11 testes (`test_base_composta_*`, o fixture conferido contra o schema).
+- 15 testes (`test_base_composta_*`, o fixture conferido contra o schema).
 
 ### Sem mudança
 - Reconciliação: quando o edital sair, é o `--reconciliar` de sempre (CASO A).

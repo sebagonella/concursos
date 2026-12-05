@@ -22,8 +22,8 @@ data_geracao: {{DATA_GERACAO}}
 | Nível | O que significa | O que fazer |
 |---|---|---|
 | **Certo** | Tem documento oficial do próprio concurso ou lei por trás | Estudar e aprofundar já |
-| **Provável** | Aparece em pelo menos {{LIMIAR_PCT}}% dos editais de referência | Estudar; aprofundar os de maior frequência |
-| **Especulativo** | Aparece em poucos editais de referência, ou depende da especialidade | **Não** estudar ainda — esperar o edital |
+| **Provável** | Cobrada de todos os cargos em pelo menos {{LIMIAR_PCT}}% dos editais de referência (e nunca em um só) | Estudar; aprofundar os de maior frequência |
+| **Especulativo** | Aparece em poucos editais de referência, ou só como específica de uma especialidade | **Não** estudar ainda — esperar o edital |
 
 ## 1. O que o concurso já publicou
 
@@ -38,11 +38,22 @@ concursos — vale como previsão, não como fato.
 
 ## 3. Provável
 
-Frequência = em quantos dos {{N_REFERENCIAS}} editais de referência a matéria aparece.
+Frequência = em quantos dos {{N_REFERENCIAS}} editais de referência a matéria é cobrada de todos
+os cargos. Os tópicos são a **redação dos editais de referência**, não a do edital
+deste concurso.
 
 {{TABELA_PROVAVEL}}
 
 ## 4. Especulativo (fora do plano de estudo)
+
+### 4.1 Depende da especialidade
+
+Repete-se entre as referências, mas sempre no cargo de uma especialidade. Só vale se o
+edital trouxer essa especialidade.
+
+{{TABELA_POR_ESPECIALIDADE}}
+
+### 4.2 Demais
 
 {{TABELA_ESPECULATIVO}}
 
