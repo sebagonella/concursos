@@ -27,8 +27,9 @@ jobs:
       - name: Validar sintaxe dos scripts shell
         run: |
           # inclui scripts/tests/*.sh: as suítes de shell ficaram de fora quando
-          # existia só a do install, e uma suíte que não compila passaria batido
-          for f in scripts/*.sh scripts/tests/*.sh; do bash -n "$f"; done
+          # existia só a do install, e uma suíte que não compila passaria batido.
+          # skills/*/scripts/*.sh: o job diário da concurso-radar mora dentro da skill
+          for f in scripts/*.sh scripts/tests/*.sh skills/*/scripts/*.sh; do bash -n "$f"; done
 
       # `bash -n` só vê sintaxe. São 566 linhas de shell que mexem em `~/.claude` e
       # num `rsync --delete` para um servidor — o defeito que apagou o diretório de
@@ -37,7 +38,7 @@ jobs:
       - name: shellcheck
         run: |
           sudo apt-get install -y shellcheck
-          shellcheck -x scripts/*.sh scripts/tests/*.sh deploy/deploy.sh
+          shellcheck -x scripts/*.sh scripts/tests/*.sh deploy/deploy.sh skills/*/scripts/*.sh
 
       - name: Higiene do pacote (sem caches nem nomes estranhos)
         run: |

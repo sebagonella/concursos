@@ -1,0 +1,12 @@
+[Unit]
+Description=Radar de concursos, uma vez ao dia (06:40 + ate 15 min)
+
+[Timer]
+OnCalendar=*-*-* 06:40:00
+# Servidor desligado na hora marcada: roda assim que voltar.
+Persistent=true
+# Nao bate nas fontes sempre no mesmo segundo, nem junto com outro job do vault.
+RandomizedDelaySec=900
+
+[Install]
+WantedBy=timers.target

@@ -12,6 +12,7 @@ opcional sobre a segunda:
 3. **`concurso-publica`** — o vault vira site estático, servido por Docker na rede doméstica.
 4. **`concurso-notebooklm`** — camada **opcional** que executa os pacotes do NotebookLM. Ver "NotebookLM manual, automação como camada opcional".
 5. **`concurso-afere`** — mede o material contra a **prova real**. É a única etapa que olha para trás: com o caderno e o gabarito oficial, apura quantas questões o conteúdo escrito responde, compara os níveis `padrao` e `detalhado` e aponta o que corrigir. O script prepara o determinístico (versão do caderno, faixa de questões, gabarito, casamento de matéria) e **o agente julga** — nota que script inventa é nota que não vale.
+6. **`concurso-radar`** — fora das etapas, ao lado delas: acompanha notícias e atos oficiais do concurso e registra o que há de novo em `_COMUM/09-RADAR/`. É a única que **roda sem ninguém pedir** — uma vez por dia, por timer — e nem assim é um serviço: é um job que consulta as fontes, termina, e só chama o agente quando há item novo. Ver "O radar corre ao lado, e só informa".
 
 ## O fluxo completo, do edital ao site no ar
 
@@ -229,6 +230,18 @@ Duas restrições descobertas ao ler a biblioteca, e que moldaram o escopo: ela 
 
 O `book_index.py` tenta casar os assuntos com o **sumário** do livro (preciso quando existe). Sem sumário utilizável, cai para **densidade de termos** por página. Ambos retornam um score, e baixa confiança vira pendência explícita — a skill nunca inventa uma página.
 
+### O radar corre ao lado, e só informa
+
+A `concurso-radar` não entra no diagrama do fluxo porque não é etapa: nenhuma skill consome o que ela escreve, e ela não consome a saída de nenhuma além de saber que a pasta do concurso existe. Três decisões a moldam.
+
+**Coletor sem IA, agente só com novidade.** Consultar as fontes todo dia é trabalho determinístico; decidir se uma manchete é edital publicado ou previsão de cursinho é julgamento. Separar os dois faz o dia normal — sem novidade — custar zero: o `radar_coletar.py` consulta, casa termos, descarta o já visto e, com o lote vazio, o job termina sem chamar o agente. É a mesma divisão script × agente das outras skills, com uma consequência a mais: o custo acompanha a quantidade de notícia, não a de dias.
+
+**Uma única porta de escrita.** O agente entrega um JSON com o julgamento (classe, relevância, confirmado ou não em fonte oficial, resumo) e quem escreve no vault é o `radar_gravar.py` — que recusa classe fora da lista, pega título e endereço do que o coletor guardou (endereço retranscrito por modelo é link quebrado) e nunca sobrescreve nota nem linha. Um item só deixa de ser *pendente* depois que a nota e a linha estão no disco: job interrompido repete trabalho, não perde notícia.
+
+**Só informa.** Edital publicado vira um item `edital` com a ação sugerida ("rodar a concurso-prep com --reconciliar"), e para aí. A reconciliação reescreve o plano de estudo de alguém e depende de conferir o edital de verdade; disparada por uma manchete, seria a skill fingindo precisão em escala. Pelo mesmo motivo, o que a imprensa antecipa é `rumor`, com `confirmado_em_fonte_oficial: false`, por mais confiável que o veículo pareça — e o gravador recusa a combinação contrária.
+
+A execução sem interação usa o runner headless do vault em vez de chamar o agente direto: é ele que sincroniza o vault antes e depois, aplica o perfil de permissões e o teto de custo, e registra no Log do Dia. Como o runner recebe o texto desse registro **antes** de o agente rodar, o evento crítico — que só se conhece depois — vai ao Log do Dia numa segunda chamada, sem IA, com a linha montada a partir do resultado do gravador. Instalação em [`deploy/radar/README.md`](../deploy/radar/README.md).
+
 ## Fluxo de dados entre as skills
 
 A `concurso-prep` grava duas coisas que as etapas seguintes consomem, e **cada consumidor lê a sua**:
@@ -239,6 +252,8 @@ A `concurso-prep` grava duas coisas que as etapas seguintes consomem, e **cada c
 A distinção não é detalhe de implementação: quem for consertar vínculo de material legado precisa saber que o `topico_id` do aprofundamento aponta para um tópico do MAPA, não para uma entrada do `.meta.json`. O contrato completo, campo a campo, está em [CONTRATO-DE-DADOS.md](CONTRATO-DE-DADOS.md).
 
 O `reuse_finder.py` varre o vault inteiro procurando `(livro, assunto)` já aprofundados em **outros** concursos, para reaproveitar em vez de refazer.
+
+A `concurso-radar` fica fora dessa cadeia: escreve só em `_COMUM/09-RADAR/`, que nenhuma outra skill lê (a `concurso-publica` publica as seções `01` a `08`), e do restante da pasta lê, no máximo, o `.meta.json` ao montar a configuração.
 
 ## Dependências e degradação
 

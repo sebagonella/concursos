@@ -30,7 +30,7 @@ oferece ao abrir uma PR, que é justamente o momento em que ele importa.
 ## Rodar os testes
 
 ```bash
-bash scripts/test-all.sh              # tudo: 5 suítes Python + 2 de shell
+bash scripts/test-all.sh              # tudo: 6 suítes Python + 2 de shell
 python3 skills/<skill>/scripts/tests/test_smoke.py    # uma só, standalone
 ```
 
@@ -51,7 +51,7 @@ Além de rodar as suítes, o [`tests.yml`](.github/workflows/tests.yml) barra:
 | Diagrama sincronizado | o bloco ```mermaid do README divergindo do `.mmd` |
 | Nome de pasta do vault | a pasta de histórico escrita sem o sufixo `-CONCURSO`, que é o nome real |
 | `Versão atual` | a linha virando um segundo changelog (máx. 400 chars) |
-| Sintaxe shell | `bash -n` em `scripts/*.sh`, `scripts/tests/*.sh` e `deploy/deploy.sh` |
+| Sintaxe shell | `bash -n` (e `shellcheck`) em `scripts/*.sh`, `scripts/tests/*.sh`, `deploy/deploy.sh` e `skills/*/scripts/*.sh` |
 | Higiene | `__pycache__` commitado, nome de arquivo com `{` ou `}` |
 | Docker | `docker-compose.yml` que não parseia |
 

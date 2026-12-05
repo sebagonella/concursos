@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+  <head>
+    <meta charset="utf-8">
+    <title>Busca — FIXTURE ESCRITO A PARTIR DO TEMPLATE search.pt DO PLONE, NAO E RESPOSTA REAL</title>
+  </head>
+  <body>
+    <form id="searchform" action="@@search" class="searchPage">
+      <div id="search-results-wrapper">
+        <div id="search-results-bar">
+          <span id="results-count">
+            <strong id="search-results-number">3</strong>
+            itens atendem ao seu critério.
+          </span>
+        </div>
+        <div class="autotabs">
+          <nav class="autotoc-nav" id="searchResultsSort">
+            <span class="autotab-heading">Ordenar por</span>
+            <a href="@@search?SearchableText=concurso&amp;sort_on=Date&amp;sort_order=reverse" data-sort="Date">data (mais recente primeiro)</a>
+          </nav>
+          <div id="search-results" data-default-sort="Date">
+            <ol class="searchResults">
+              <li>
+                <span class="result-title">
+                  <a href="https://www.gov.br/exemplo/pt-br/assuntos/noticias/resultado-de-exemplo-1" class="state-published">Resultado de exemplo 1: comunicado sobre o concurso público</a>
+                </span>
+                <span class="discreet">
+                  <span class="documentAuthor">
+                    por
+                    <a href="https://www.gov.br/exemplo/pt-br/author/ascom">Ascom</a>
+                  </span>
+                  <span>
+                    <span class="documentPublished">
+                      &mdash;
+                      <span>publicado</span>
+                      28/11/2026 15h30,
+                    </span>
+                    <span class="documentModified">
+                      <span>última modificação</span>
+                      02/12/2026 09h12
+                    </span>
+                  </span>
+                </span>
+                <p class="discreet croppedDescription">Descrição de exemplo do primeiro resultado, como o Plone a recorta.</p>
+                <cite class="documentLocation link-location">
+                  <span>Localizado em</span>
+                  <span>
+                    <a href="https://www.gov.br/exemplo/pt-br/assuntos">Assuntos</a>
+                    <span class="breadcrumbSeparator">/</span>
+                  </span>
+                  <span>
+                    <a href="https://www.gov.br/exemplo/pt-br/assuntos/noticias">Notícias</a>
+                  </span>
+                </cite>
+              </li>
+              <li>
+                <span class="result-title">
+                  <img src="https://www.gov.br/exemplo/pt-br/pdf.png" alt="PDF" width="16" height="16" />
+                  <a href="/exemplo/pt-br/acesso-a-informacao/resultado-de-exemplo-2.pdf/view" class="state-published">Resultado de exemplo 2: arquivo anexo</a>
+                </span>
+                <span class="discreet">
+                  <span>
+                    <span class="documentModified">
+                      <span>última modificação</span>
+                      15/10/2026 11h00
+                    </span>
+                  </span>
+                  <span>
+                    &mdash;
+                    arquivado em:
+                    <span>
+                      <a href="https://www.gov.br/exemplo/pt-br/@@search?Subject%3Alist=Concurso" class="link-category" rel="tag">Concurso</a>
+                    </span>
+                  </span>
+                </span>
+              </li>
+              <li>
+                <span class="result-title">
+                  <a href="https://www.gov.br/exemplo/pt-br/resultado-de-exemplo-3" class="state-published">Resultado de exemplo 3: página sem data visível</a>
+                </span>
+                <p class="discreet croppedDescription">Resultado sem linha de autoria: o Plone a omite para anônimo quando a opção está desligada.</p>
+              </li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </form>
+  </body>
+</html>
