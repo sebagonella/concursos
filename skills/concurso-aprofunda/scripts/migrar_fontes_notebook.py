@@ -30,6 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import notebooklm_pack as nlp  # noqa: E402
+from backup import guardar  # noqa: E402
 
 CAMPO = "fontes_notebook"
 
@@ -53,7 +54,8 @@ def gravar_campo(md: Path, nomes: list[str]) -> None:
 
     O backup é `.md.bak`, **nunca** `.bak.md`: quem acha o arquivo principal do
     aprofundamento pega o primeiro `*.md` em ordem, e `….bak.md` ordenaria ANTES
-    do `….md` — o backup viraria o aprofundamento.
+    do `….md` — o backup viraria o aprofundamento. Havendo um `.md.bak` de outro
+    script, o nome é o próximo livre (`.md.2.bak`…): backup nunca apaga backup.
     """
     txt = md.read_text(encoding="utf-8")
     m = re.match(r"(---\n)(.*?)(\n---\n)", txt, re.S)
@@ -63,7 +65,7 @@ def gravar_campo(md: Path, nomes: list[str]) -> None:
     linha = re.compile(rf"^{CAMPO}:.*$", re.M)
     corpo_fm = (linha.sub(f"{CAMPO}: {valor}", m.group(2), count=1)
                 if linha.search(m.group(2)) else m.group(2) + f"\n{CAMPO}: {valor}")
-    md.with_name(md.name + ".bak").write_text(txt, encoding="utf-8")
+    guardar(md)
     md.write_text(m.group(1) + corpo_fm + m.group(3) + txt[m.end():], encoding="utf-8")
 
 

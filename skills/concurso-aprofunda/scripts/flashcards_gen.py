@@ -48,6 +48,9 @@ import sys
 import unicodedata
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from backup import caminho_de_backup  # noqa: E402  (o nome do backup mora num lugar só)
+
 
 def slug(texto: str) -> str:
     nfkd = unicodedata.normalize("NFKD", texto)
@@ -217,17 +220,6 @@ def acrescentar_anki_csv(destino: Path, cards: list[dict], assunto: str) -> int:
             for c in novos:
                 w.writerow([c["front"], c["back"], f"{slug(assunto)} {slug(c['tag'])}".strip()])
     return len(novos)
-
-
-def caminho_de_backup(path: Path) -> Path:
-    """Primeiro nome livre: X.bak, X.2.bak, X.3.bak… Backup nunca apaga backup — o
-    segundo `--forcar` destruía a única cópia do baralho original."""
-    cand = path.with_name(path.name + ".bak")
-    n = 2
-    while cand.exists():
-        cand = path.with_name(f"{path.name}.{n}.bak")
-        n += 1
-    return cand
 
 
 def gerar_anki_csv(cards: list[dict], destino: Path, assunto: str):

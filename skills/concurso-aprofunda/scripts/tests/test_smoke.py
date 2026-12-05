@@ -88,6 +88,91 @@ def test_book_index_nao_encontrado_vira_pendencia():
         assert any("NÃO LOCALIZADO" in p for p in out["pendencias"])
 
 
+def _indexar(d: Path, *extra):
+    """Roda o indexador sobre o livro de teste, com `--out` em `d/mapa.json`."""
+    livro = d / "livro.txt"
+    if not livro.exists():
+        _make_book(livro)
+    assuntos = d / "a.json"
+    assuntos.write_text(json.dumps({
+        "materia": "Português", "assuntos": ["Concordância verbal", "Crase"]
+    }), encoding="utf-8")
+    return subprocess.run(
+        [sys.executable, str(ROOT / "book_index.py"), "--livro", str(livro),
+         "--assuntos", str(assuntos), "--out", str(d / "mapa.json"), *extra],
+        capture_output=True, text=True)
+
+
+def _curar(mapa: Path, paginas: list) -> bytes:
+    """O que se faz com o mapa depois de gerado: conferir no livro e corrigir à mão."""
+    m = json.loads(mapa.read_text(encoding="utf-8"))
+    m["localizacoes"]["Crase"] = {"paginas": paginas, "confianca": "alta",
+                                  "metodo": "leitura verificada"}
+    mapa.write_text(json.dumps(m, indent=2, ensure_ascii=False), encoding="utf-8")
+    return mapa.read_bytes()
+
+
+def test_book_index_nao_sobrescreve_mapa_corrigido_a_mao():
+    """Regressão: `--out` gravava por cima sem conferir, e com "OK: mapa salvo".
+
+    O mapa é corrigido depois de gerado — nos 9 `mapa-localizacao*.json` do vault,
+    nenhuma das 58 localizações tem `toc` ou `densidade`, os únicos métodos que o
+    script emite. Rodar o indexador de novo (o modo seletivo faz isso a cada
+    tópico) trocava a página conferida pelo palpite, sem backup.
+    """
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        mapa = d / "mapa.json"
+        assert _indexar(d).returncode == 0          # primeira vez: grava
+        curado = _curar(mapa, [1018, 1045])
+
+        r = _indexar(d)                              # segunda: não pode gravar
+        assert mapa.read_bytes() == curado, "o mapa corrigido à mão foi sobrescrito"
+        assert r.returncode == 3, (r.returncode, r.stderr)
+        assert "NÃO gravado" in r.stderr
+        # e está no JSON, não só no stderr — com o mapa recalculado junto, para o
+        # trabalho da execução não se perder
+        out = json.loads(r.stdout)
+        assert out["gravacao"]["estado"] == "ja_existia", out["gravacao"]
+        assert out["gravacao"]["localizacao_diferente"] == ["Crase"]
+        assert out["localizacoes"]["Crase"]["metodo"] == "toc"
+        assert not list(d.glob("*.bak")), "não gravou, então não há o que guardar"
+
+
+def test_book_index_forcar_grava_com_backup_que_nao_apaga_backup():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        mapa = d / "mapa.json"
+        _indexar(d)
+        curado1 = _curar(mapa, [1018, 1045])
+        r = _indexar(d, "--forcar", "--json")
+        assert r.returncode == 0, r.stderr
+        out = json.loads(r.stdout)
+        assert out["gravacao"]["estado"] == "forcado"
+        assert out["gravacao"]["backup"] == str(d / "mapa.json.bak")
+        assert json.loads(mapa.read_text(encoding="utf-8"))["localizacoes"]["Crase"][
+            "metodo"] == "toc"
+        assert "gravacao" not in mapa.read_text(encoding="utf-8"), \
+            "o relato da execução não faz parte do mapa"
+        assert (d / "mapa.json.bak").read_bytes() == curado1
+
+        curado2 = _curar(mapa, [77, 78])
+        assert _indexar(d, "--forcar").returncode == 0
+        assert (d / "mapa.json.bak").read_bytes() == curado1, "o 2º --forcar apagou o 1º backup"
+        assert (d / "mapa.json.2.bak").read_bytes() == curado2
+
+
+def test_book_index_regravar_o_mesmo_mapa_nao_e_conflito():
+    """Existente e IGUAL não é trabalho de ninguém a proteger: sai 0, sem backup."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        assert _indexar(d).returncode == 0
+        r = _indexar(d, "--json")
+        assert r.returncode == 0, r.stderr
+        assert json.loads(r.stdout)["gravacao"]["estado"] == "inalterado"
+        assert not list(d.glob("*.bak"))
+
+
 # ------------------------- build_subject_md ------------------------- #
 def test_build_subject_gera_md_com_ponteiro():
     with tempfile.TemporaryDirectory() as d:
@@ -2470,6 +2555,384 @@ def test_copia_do_aprofundamento_id_nao_divergiu():
     assert corpo(daqui) == corpo(copia), (
         "aprofundamento_id.py divergiu entre concurso-aprofunda e concurso-publica; "
         "edite o original (esta skill) e copie por cima da cópia")
+
+
+# ------------------- escritas destrutivas (0.18.0) ------------------- #
+def _aprof_com_localizacao_faltando(d: Path) -> Path:
+    """Duas fontes no id e UM mapa: é o que o `build_subject_md.py` gera quando só a
+    primeira fonte foi indexada — e a forma dos 13 aprofundamentos do vault que o
+    validador acusa sem que lhes falte seção nenhuma (`padrao--samu-sp+cruz-vermelha`,
+    `padrao--lc-94+dec-7469`)."""
+    m = _mapa(d, "m1.json", "A.pdf",
+              {"Crase": {"paginas": [1, 9], "confianca": "alta", "metodo": "toc"}})
+    r = _build(d, [m], "Livro A (Alfa),Livro B (Beta)")
+    assert r.returncode == 0, r.stderr
+    return next((d / "assuntos" / "crase" / "padrao--alfa+beta").glob("crase--*.md"))
+
+
+def _validar(d: Path, *extra):
+    return subprocess.run([sys.executable, str(ROOT / "validar_assuntos.py"),
+                           "--materia-dir", str(d), *extra],
+                          capture_output=True, text=True)
+
+
+def test_corrigir_nao_duplica_a_secao_que_ja_existe():
+    """Regressão: `--corrigir` acrescentava a seção de tarefas a TODO arquivo acusado.
+
+    Seção ausente e incoerência de frontmatter chegavam numa lista só, e o laço
+    chamava `inserir()` para qualquer item dela. Os 13 aprofundamentos do vault que
+    só têm localização faltando ganhariam uma segunda `📝 Para estudar depois` a
+    cada execução (1 → 2 → 3), com saída 0 e "✓ seção acrescentada".
+    """
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        md = _aprof_com_localizacao_faltando(d)
+        # o usuário já estudou: uma caixa marcada na seção que NÃO pode ser duplicada
+        md.write_text(md.read_text(encoding="utf-8").replace(
+            "- [ ] Resolver questões", "- [x] Resolver questões"), encoding="utf-8")
+        antes = md.read_text(encoding="utf-8")
+        assert antes.count("Para estudar depois") == 1 and "- [x] Resolver" in antes
+
+        for rodada in (1, 2):                      # e rodar de novo não muda nada
+            r = _validar(d, "--corrigir")
+            assert md.read_text(encoding="utf-8") == antes, \
+                f"rodada {rodada}: o arquivo foi reescrito sem lhe faltar seção"
+            assert not list(md.parent.glob("*.bak")), "backup de uma escrita indevida"
+            # o que ele não sabe consertar é DITO, e a saída não finge sucesso
+            assert r.returncode == 1, (rodada, r.returncode, r.stdout)
+            assert "sem ponteiro de página" in r.stdout
+            assert "NÃO corrigido" in r.stdout
+            assert "seção acrescentada" not in r.stdout
+
+
+def test_corrigir_insere_so_a_secao_que_falta_e_e_idempotente():
+    """Falta a seção E há incoerência: uma se conserta, a outra se reporta."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        md = _aprof_com_localizacao_faltando(d)
+        txt = md.read_text(encoding="utf-8")
+        # escrito fora do template: a seção de tarefas sumiu, o rodapé ficou
+        ini, fim = txt.index("## 📝 Para estudar depois"), txt.index("\n---\n<!-- fonte-notebooklm")
+        md.write_text(txt[:ini].rstrip("\n") + "\n" + txt[fim:], encoding="utf-8")
+        original = md.read_bytes()
+
+        r = _validar(d, "--corrigir")
+        depois = md.read_text(encoding="utf-8")
+        assert depois.count("## 📝 Para estudar depois") == 1
+        assert depois.index("Para estudar depois") < depois.index("<!-- fonte-notebooklm")
+        assert "seção acrescentada" in r.stdout and "NÃO corrigido" in r.stdout
+        assert r.returncode == 1, "a localização que falta continua faltando"
+        assert md.with_name(md.name + ".bak").read_bytes() == original
+
+        r2 = _validar(d, "--corrigir")
+        assert md.read_text(encoding="utf-8") == depois, "a 2ª rodada mexeu no arquivo"
+        assert not md.with_name(md.name + ".2.bak").exists(), "backup sem escrita"
+        assert "seção acrescentada" not in r2.stdout and r2.returncode == 1
+
+
+def test_corrigir_sai_0_quando_conserta_tudo_e_a_ajuda_diz_o_backup_certo():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        md = _assunto_no_disco(d, "## 🧩 Estrutura da norma\n\nTexto.\n")
+        assert _validar(d).returncode == 1
+        r = _validar(d, "--corrigir")
+        assert r.returncode == 0, r.stdout
+        assert f"backup em {md.name}.bak" in r.stdout
+        r2 = _validar(d, "--corrigir")
+        assert r2.returncode == 0 and "0 com pendência" in r2.stdout
+    # a ajuda prometia `.bak.md`, que é justamente o nome que o código evita
+    ajuda = subprocess.run([sys.executable, str(ROOT / "validar_assuntos.py"), "--help"],
+                           capture_output=True, text=True).stdout
+    assert ".bak.md" not in ajuda and ".md.bak" in ajuda, ajuda
+
+
+def test_inserir_recusa_secao_que_ja_existe():
+    """A conferência mora em `inserir()`, não só em quem chama: foi o chamador que
+    errou. Vale também para a seção escrita um nível abaixo (`###`)."""
+    import validar_assuntos as va
+    with tempfile.TemporaryDirectory() as d:
+        md = _assunto_no_disco(Path(d), "### 📝 Para estudar depois\n\n- [x] Ler\n")
+        antes = md.read_bytes()
+        assert va.faltantes(md) == []
+        assert va.inserir(md, va.secao_de_tarefas(md, "crase")) is None
+        assert md.read_bytes() == antes and not list(md.parent.glob("*.bak"))
+
+
+def test_build_subject_md_segundo_forcar_nao_apaga_o_resumo_original():
+    """Regressão: o backup tinha nome fixo (`.md.bak`) e era gravado por cima.
+
+    O 1º `--forcar` guardava o resumo; o 2º guardava, no MESMO arquivo, o arcabouço
+    que o 1º tinha gerado — e a única cópia do texto escrito à mão deixava de existir.
+    """
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        lista = d / "assuntos.txt"
+        lista.write_text("Crase\n", encoding="utf-8")
+        args = ["--assuntos", str(lista), "--proprio", "--materia", "Português"]
+        assert _rodar_build(d, args).returncode == 0
+        alvo = (d / "assuntos" / "crase" / "padrao--proprio"
+                / "crase--padrao--proprio--TESTE_2026.md")
+        alvo.write_text(alvo.read_text(encoding="utf-8").replace(
+            "{RESUMO}", "Resumo que levou horas para escrever."), encoding="utf-8")
+
+        r1 = json.loads(_rodar_build(d, args + ["--forcar"]).stdout)
+        r2 = json.loads(_rodar_build(d, args + ["--forcar"]).stdout)
+        bak1, bak2 = alvo.with_name(alvo.name + ".bak"), alvo.with_name(alvo.name + ".2.bak")
+        assert "Resumo que levou horas" in bak1.read_text(encoding="utf-8"), \
+            "o 2º --forcar gravou por cima do backup do resumo original"
+        assert "{RESUMO}" in bak2.read_text(encoding="utf-8")
+        # o nome deixou de ser previsível, então o relatório diz onde foi parar
+        assert r1["backups"] == [str(bak1)] and r2["backups"] == [str(bak2)], (r1, r2)
+
+
+def test_backup_de_um_script_nao_apaga_o_de_outro():
+    """Cinco scripts gravavam o backup do `.md` principal no MESMO nome fixo.
+
+    `--forcar` no arcabouço e depois qualquer um dos outros deixava no `.md.bak` a
+    versão já regenerada. O nome agora sai de `backup.py` em todos.
+    """
+    import migrar_fontes_notebook as mig
+    # validar_assuntos --corrigir
+    with tempfile.TemporaryDirectory() as d:
+        md = _assunto_no_disco(Path(d), "## 🧩 Estrutura da norma\n\nTexto.\n")
+        bak = md.with_name(md.name + ".bak")
+        bak.write_text("RESUMO ORIGINAL", encoding="utf-8")
+        antes = md.read_bytes()
+        assert _validar(Path(d), "--corrigir").returncode == 0
+        assert bak.read_text(encoding="utf-8") == "RESUMO ORIGINAL", "validar_assuntos"
+        assert md.with_name(md.name + ".2.bak").read_bytes() == antes
+    # migrar_fontes_notebook
+    with tempfile.TemporaryDirectory() as d:
+        achado = mig.varrer(_vault_migracao(Path(d)))[0]
+        md = achado["md"]
+        bak = md.with_name(md.name + ".bak")
+        bak.write_text("RESUMO ORIGINAL", encoding="utf-8")
+        antes = md.read_bytes()
+        mig.gravar_campo(md, achado["sugeridas"])
+        assert bak.read_text(encoding="utf-8") == "RESUMO ORIGINAL", "migrar_fontes_notebook"
+        assert md.with_name(md.name + ".2.bak").read_bytes() == antes
+    # aplicar_vinculos --aplicar
+    with tempfile.TemporaryDirectory() as d:
+        md, v = _vault_falso_com_vinculos(Path(d))
+        bak = md.with_name(md.name + ".bak")
+        bak.write_text("RESUMO ORIGINAL", encoding="utf-8")
+        antes = md.read_bytes()
+        assert _rodar_aplicar(v, "--aplicar").returncode == 0
+        assert bak.read_text(encoding="utf-8") == "RESUMO ORIGINAL", "aplicar_vinculos"
+        assert md.with_name(md.name + ".2.bak").read_bytes() == antes
+        assert len(list(md.parent.glob("*.md"))) == 1, "backup não pode terminar em .md"
+
+
+def test_o_nome_do_backup_mora_num_lugar_so():
+    """A regra "não pega por analogia": cada script montava o nome do backup por
+    conta própria, e foi assim que cinco deles sobrescreviam. Quem precisa de backup
+    importa de `backup.py` — e nenhum outro script volta a montar o nome na mão."""
+    import backup
+    import flashcards_gen
+    import migrar_baralhos
+    assert flashcards_gen.caminho_de_backup is backup.caminho_de_backup
+    assert migrar_baralhos.caminho_de_backup is backup.caminho_de_backup
+    na_mao = re.compile(r'with_suffix\("\.md\.bak"\)|name \+ "\.bak"\)\.write')
+    culpados = [p.name for p in sorted(ROOT.glob("*.py"))
+                if p.name != "backup.py" and na_mao.search(p.read_text(encoding="utf-8"))]
+    assert not culpados, f"backup com nome montado na mão (sobrescreve): {culpados}"
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "x.md"
+        f.write_text("1", encoding="utf-8")
+        nomes = []
+        for conteudo in ("2", "3", "4"):
+            nomes.append(backup.guardar(f).name)
+            f.write_text(conteudo, encoding="utf-8")
+        assert nomes == ["x.md.bak", "x.md.2.bak", "x.md.3.bak"], nomes
+        assert (Path(d) / "x.md.bak").read_text(encoding="utf-8") == "1", "o original"
+
+
+def _regerar_pack(aprof: Path) -> dict:
+    r = subprocess.run([sys.executable, str(ROOT / "notebooklm_pack.py"),
+                        "--assuntos-dir", str(aprof.parents[1]), "--concurso", "X_2026",
+                        "--materia", "Português"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+def _mudar_o_assunto(aprof: Path, titulo: str) -> None:
+    """Muda o título do assunto — o que faz o pacote inteiro (nome do notebook,
+    prompts, perguntas) precisar ser regenerado."""
+    md = next(aprof.glob("crase--*.md"))
+    md.write_text(re.sub(r'^title: ".*"$', f'title: "{titulo}"',
+                         md.read_text(encoding="utf-8"), count=1, flags=re.M),
+                  encoding="utf-8")
+
+
+def test_regerar_pack_guarda_todas_as_geracoes_do_backup():
+    """Regressão: `_fonte-notebooklm.bak.md` era sobrescrito a cada regeneração.
+
+    A 2ª regeneração destruía a única cópia do pacote original. O `.bak.md` segue
+    sendo o backup MAIS RECENTE (há leitores que dependem desse nome exato); o que
+    já estava nele desce para `_fonte-notebooklm.md.bak`, `.md.2.bak`…
+    """
+    with tempfile.TemporaryDirectory() as d:
+        aprof = _vault_aprof(Path(d))
+        pack = aprof / "_fonte-notebooklm.md"
+        geracoes = []
+        for n, titulo in ((1, "Crase I"), (2, "Crase II"), (3, "Crase III")):
+            pack.write_text(pack.read_text(encoding="utf-8") + f"\nANOTACAO-{n}\n",
+                            encoding="utf-8")
+            geracoes.append(pack.read_bytes())
+            _mudar_o_assunto(aprof, titulo)
+            rel = _regerar_pack(aprof)
+            assert rel["gerados"] == 1, rel
+            assert rel["backups"] == [str(aprof / "_fonte-notebooklm.bak.md")]
+        assert (aprof / "_fonte-notebooklm.bak.md").read_bytes() == geracoes[2], "a mais recente"
+        assert (aprof / "_fonte-notebooklm.md.bak").read_bytes() == geracoes[0], \
+            "a 2ª regeneração destruiu o pacote original"
+        assert (aprof / "_fonte-notebooklm.md.2.bak").read_bytes() == geracoes[1]
+        assert rel["backups_anteriores"] == [str(aprof / "_fonte-notebooklm.md.2.bak")]
+        # nenhuma geração nova termina em `.md`: apareceria no Obsidian e no site
+        assert sorted(p.name for p in aprof.glob("_fonte-notebooklm*.md")) == [
+            "_fonte-notebooklm.bak.md", "_fonte-notebooklm.md"]
+        import notebooklm_pack as nlp
+        assert nlp.arquivo_principal(aprof).name.startswith("crase--")
+
+
+def test_regerar_pack_preserva_o_checklist_marcado():
+    """Regressão: toda regeneração devolvia as caixas do `## ✅ Checklist` a `- [ ]`.
+
+    O bloco `notebooklm_*` do frontmatter já era herdado; as caixas do corpo, não.
+    Defeito latente — 0 dos 177 pacotes do vault têm caixa marcada hoje —, que
+    dispararia na primeira marcação: a caixa marcada bastava para o pacote contar
+    como "mudou" e ser reescrito, mesmo sem nada ter mudado no assunto.
+    """
+    with tempfile.TemporaryDirectory() as d:
+        aprof = _vault_aprof(Path(d))
+        pack = aprof / "_fonte-notebooklm.md"
+        txt = pack.read_text(encoding="utf-8")
+        assert txt.count("- [ ] ") == 6, "o checklist do template mudou; ajuste o teste"
+        # marcadas à mão e pela interface do Obsidian Tasks (que grava a data)
+        txt = txt.replace("- [ ] Notebook criado com as fontes",
+                          "- [x] Notebook criado com as fontes ✅ 2026-11-02")
+        txt = txt.replace("- [ ] 🎧 Podcast gerado e salvo", "- [x] 🎧 Podcast gerado e salvo")
+        pack.write_text(txt, encoding="utf-8")
+        marcado = pack.read_bytes()
+
+        # 1) nada mudou no assunto: o pacote não pode nem ser reescrito
+        rel = _regerar_pack(aprof)
+        assert pack.read_bytes() == marcado, "regerar sem mudança zerou o checklist"
+        assert rel["gerados"] == 0 and rel["inalterados"] == 1, rel
+        assert not (aprof / "_fonte-notebooklm.bak.md").exists()
+
+        # 2) o assunto mudou: o pacote é regenerado, e as marcações voltam
+        _mudar_o_assunto(aprof, "Crase revisada")
+        rel = _regerar_pack(aprof)
+        novo = pack.read_text(encoding="utf-8")
+        assert "Crase revisada" in novo, "não regenerou"
+        assert "- [x] Notebook criado com as fontes ✅ 2026-11-02" in novo
+        assert "- [x] 🎧 Podcast gerado e salvo" in novo
+        assert novo.count("- [ ] ") == 4, "marcou o que o usuário não marcou"
+        assert rel["marcacoes_preservadas"] == 2 and rel["marcacoes_nao_reaplicadas"] == {}, rel
+
+
+def test_marcacao_sem_tarefa_correspondente_e_reportada():
+    """Tarefa marcada cujo texto não existe no pacote novo não se inventa em lugar
+    nenhum — e também não some calada: vai no JSON, e fica no backup."""
+    with tempfile.TemporaryDirectory() as d:
+        aprof = _vault_aprof(Path(d))
+        pack = aprof / "_fonte-notebooklm.md"
+        pack.write_text(pack.read_text(encoding="utf-8")
+                        + "\n- [x] Ouvir o podcast no ônibus\n", encoding="utf-8")
+        _mudar_o_assunto(aprof, "Crase revisada")
+        rel = _regerar_pack(aprof)
+        assert rel["marcacoes_nao_reaplicadas"] == {
+            str(pack): ["- [x] Ouvir o podcast no ônibus"]}, rel
+        assert "Ouvir o podcast" in (aprof / "_fonte-notebooklm.bak.md").read_text(
+            encoding="utf-8")
+
+
+def test_geracoes_do_backup_do_pacote_viajam_e_nao_sao_derivadas():
+    """Os nomes novos (`_fonte-notebooklm.md.bak`, `.md.2.bak`) têm de receber o
+    mesmo tratamento que `_fonte-notebooklm.bak.md` já tinha por nome exato."""
+    import renomear_aprof as ren
+    with tempfile.TemporaryDirectory() as d:
+        # legado plano: só viaja o que pertence ao aprofundamento
+        origem = Path(d) / "assuntos" / "crase"
+        origem.mkdir(parents=True)
+        md = origem / "crase.md"
+        md.write_text("---\ntitle: x\n---\n", encoding="utf-8")
+        for nome in ("_fonte-notebooklm.md.bak", "_fonte-notebooklm.md.2.bak"):
+            (origem / nome).write_text("g", encoding="utf-8")
+        nomes = {p.name: novo for p, novo in ren.planejar_movimentos(
+            origem, md, "crase--padrao--a--X", formato="legado-plano")}
+        assert nomes.get("_fonte-notebooklm.md.bak") == "_fonte-notebooklm.md.bak"
+        assert nomes.get("_fonte-notebooklm.md.2.bak") == "_fonte-notebooklm.md.2.bak"
+    with tempfile.TemporaryDirectory() as d:
+        # derivar: o backup do pacote do original guarda a URL do notebook DELE
+        aprof = _vault_aprof(Path(d), com_url=True)
+        (aprof / "_fonte-notebooklm.md.bak").write_text("abc-123", encoding="utf-8")
+        _ampliar(aprof, "--modo", "derivar", "--aplicar")
+        novo = aprof.parent / "padrao--alfa+beta"
+        assert novo.is_dir()
+        assert sorted(p.name for p in novo.glob("_fonte-notebooklm*")) == [
+            "_fonte-notebooklm.md"], sorted(p.name for p in novo.iterdir())
+
+
+def test_reuse_finder_localizacao_vazia_nao_casa_com_livro_nenhum():
+    """Regressão: `"" in norm(livro)` é sempre verdadeiro.
+
+    Aprofundamento de norma e material próprio não têm `localizacao_livro` — 42 dos
+    177 do vault — e todos saíam como "já aprofundado com este mesmo livro", para
+    QUALQUER livro. O fixture é a saída real do `build_subject_md.py --proprio`.
+    """
+    import reuse_finder as rf
+    assert rf.livro_bate("", "Gramatica-Pestana.pdf") is False
+    assert rf.livro_bate("Pestana.pdf — págs. 1–9", "") is False
+    assert rf.livro_bate("Pestana.pdf — págs. 1018–1045", "Pestana.pdf") is True
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        lista = d / "assuntos.txt"
+        lista.write_text("Crase\n", encoding="utf-8")
+        out = d / "CONCURSOS" / "SEDES_2026" / "_COMUM" / "03-APROFUNDAMENTO" / "p" / "assuntos"
+        r = subprocess.run([sys.executable, str(ROOT / "build_subject_md.py"),
+                            "--assuntos", str(lista), "--proprio", "--out-dir", str(out),
+                            "--concurso", "SEDES_2026", "--materia", "Português"],
+                           capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        md = out / "crase" / "padrao--proprio" / "crase--padrao--proprio--SEDES_2026.md"
+        txt = re.sub(r"\{[A-Z_]{3,}\}", "conteúdo real", md.read_text(encoding="utf-8"))
+        md.write_text(txt.replace("status: nao-iniciado", "status: concluido"),
+                      encoding="utf-8")
+        assert "localizacao_livro" not in txt, "o fixture deixou de ser o caso vazio"
+
+        assuntos = d / "a.json"
+        assuntos.write_text(json.dumps({"assuntos": ["Crase"]}), encoding="utf-8")
+        r = subprocess.run([sys.executable, str(ROOT / "reuse_finder.py"),
+                            "--vault-concursos", str(d / "CONCURSOS"),
+                            "--livro", "Gramatica-Pestana.pdf", "--assuntos", str(assuntos),
+                            "--concurso-atual", "BB_2027_PREVISTO"],
+                           capture_output=True, text=True)
+        rel = json.loads(r.stdout)
+        assert rel["reaproveitaveis"] == {}, \
+            f"material sem livro casou com um livro: {rel['reaproveitaveis']}"
+        assert rel["sem_fonte"] == ["Crase"]
+
+
+def test_skill_md_nao_cita_flag_que_o_script_nao_tem():
+    """O `SKILL.md` mandava rodar `propor_vinculos.py --materia-id <slug>`, flag que
+    o script nunca teve — o argparse recusa e o agente fica sem o passo. Confere,
+    contra o `--help` de cada script, toda flag citada na MESMA linha (e nas de
+    continuação) de uma chamada `scripts/<nome>.py` do `SKILL.md`."""
+    skill = (ROOT.parent / "SKILL.md").read_text(encoding="utf-8")
+    chamadas = re.findall(r"scripts/([a-z_]+)\.py((?:[^\n]*\\\n)*[^\n]*)", skill)
+    assert len(chamadas) >= 10, "a varredura do SKILL.md deixou de achar as chamadas"
+    ajuda, erros = {}, []
+    for script, resto in chamadas:
+        if script not in ajuda:
+            ajuda[script] = subprocess.run(
+                [sys.executable, str(ROOT / f"{script}.py"), "--help"],
+                capture_output=True, text=True).stdout
+        for flag in re.findall(r"(?<![\w-])--[a-z][a-z-]+", resto):
+            if not re.search(rf"{flag}(?![a-z-])", ajuda[script]):
+                erros.append(f"{script}.py {flag}")
+    assert not erros, f"SKILL.md cita flag inexistente: {sorted(set(erros))}"
 
 
 def _run_standalone():
