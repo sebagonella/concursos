@@ -143,7 +143,7 @@ Google e quebra sem aviso. Sem a biblioteca, o pacote gerado aqui continua compl
 O histórico de versões vive no [CHANGELOG.md](CHANGELOG.md) — antes havia um roadmap
 aqui que repetia e contradizia o changelog.
 
-Versão atual: **0.17.0** — os flashcards passam a sair no formato que o plugin Spaced Repetition lê de verdade: cartão simples (`?`) em vez de reverso (`??`, que dobrava cada baralho), baralho por concurso e matéria (`#flashcards/<concurso>/<materia>`), resposta inteira mesmo com parágrafos, e `--acrescentar` para somar cartões sem apagar o histórico de revisão. `migrar_baralhos.py` leva os baralhos antigos. Na 0.16.0: `--listar` deixa de exigir um `--topico` descartável, e as convenções da skill passaram a morar no `CONVENCOES.md` dela. Na 0.15.0: ponteiro que cobre ≥80% do documento é rebaixado e vira pendência; na Lei 11.340 a densidade dava `pp. 1–9` para 8 dos 10 assuntos num documento de 9 páginas, e saía limpo. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
+Versão atual: **0.17.0** — os flashcards saem no formato que o plugin Spaced Repetition lê: cartão simples (`?`) em vez de reverso (`??`, que dobrava o baralho), baralho por concurso e matéria, resposta inteira mesmo com parágrafos, e `--acrescentar` para somar cartões sem apagar o histórico de revisão. `migrar_baralhos.py` leva os baralhos antigos. Histórico no [CHANGELOG.md](CHANGELOG.md).
 `padrao--pestana` vira `padrao--pestana+rosenthal`, levando junto mídia, flashcards,
 wikilinks e o notebook já criado; e localização por fonte, com `localizacao_2:` para a
 segunda). Na 0.7.2: correção de documentação — o `SKILL.md` ainda afirmava que a
