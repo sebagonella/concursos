@@ -59,7 +59,7 @@ from aprofundamento_id import (  # noqa: E402
 from renomear_aprof import (  # noqa: E402
     ler_frontmatter, atualizar_frontmatter, planejar_movimentos, mapa_de_links,
     reescrever_referencias, reescrever_wikilinks_flashcards,
-    concurso_do_path, raiz_dos_concursos,
+    concurso_do_path, raiz_dos_concursos, PREFIXO_PACOTE,
 )
 from build_subject_md import fmt_paginas  # noqa: E402
 import notebooklm_pack as nlp  # noqa: E402
@@ -162,6 +162,8 @@ def planejar(aprof_dir: Path, *, fontes: list[str], slugs: list[str],
     if modo == "derivar":
         movimentos = [(p, n) for p, n in movimentos
                       if p.name not in NAO_COPIA_EM_DERIVAR
+                      # nem as gerações anteriores do backup do pacote
+                      and not p.name.startswith(PREFIXO_PACOTE)
                       and (copiar_midias or not p.name.startswith(PREFIXOS_MIDIA))]
 
     midias = _midias(aprof_dir)

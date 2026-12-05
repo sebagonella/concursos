@@ -74,7 +74,9 @@ A skill localiza os assuntos no livro, gera os `.md` por assunto (que o Claude p
 ## Scripts (uso isolado)
 
 ```bash
-# Localizar assuntos no livro
+# Localizar assuntos no livro. Se mapa.json já existe com outro conteúdo (ele é
+# corrigido à mão depois de gerado), NÃO é sobrescrito: sai com 3 e reporta em
+# `gravacao`; --forcar grava com backup (.bak, .2.bak…)
 python scripts/book_index.py --livro livro.pdf --assuntos assuntos.json --out mapa.json
 
 # Gerar arcabouço .md por assunto — SEMPRE com --fontes e --nivel: sem eles o
@@ -143,7 +145,7 @@ Google e quebra sem aviso. Sem a biblioteca, o pacote gerado aqui continua compl
 O histórico de versões vive no [CHANGELOG.md](CHANGELOG.md) — antes havia um roadmap
 aqui que repetia e contradizia o changelog.
 
-Versão atual: **0.17.0** — os flashcards saem no formato que o plugin Spaced Repetition lê: cartão simples (`?`) em vez de reverso (`??`, que dobrava o baralho), baralho por concurso e matéria, resposta inteira mesmo com parágrafos, e `--acrescentar` para somar cartões sem apagar o histórico de revisão. `migrar_baralhos.py` leva os baralhos antigos. Histórico no [CHANGELOG.md](CHANGELOG.md).
+Versão atual: **0.18.0** — regravar deixa de destruir trabalho: backup nunca apaga backup (`.bak`, `.2.bak`…), `book_index.py --out` não sobrescreve mapa corrigido à mão (`--forcar` grava com backup), `validar_assuntos.py --corrigir` não duplica a seção de tarefas e regerar o pacote NotebookLM preserva o checklist marcado. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
 `padrao--pestana` vira `padrao--pestana+rosenthal`, levando junto mídia, flashcards,
 wikilinks e o notebook já criado; e localização por fonte, com `localizacao_2:` para a
 segunda). Na 0.7.2: correção de documentação — o `SKILL.md` ainda afirmava que a
