@@ -23,7 +23,7 @@ Coleção de 5 skills que automatizam a preparação para concursos públicos br
 
 ## Comandos essenciais
 ```bash
-bash scripts/install.sh [--only <skill>|--local|--uninstall]   # reiniciar sessão após instalar
+bash scripts/install.sh [--only <skill>|--uninstall|--global]  # padrão: .claude/ DESTE repo (~/.claude só com --global); reiniciar sessão após instalar
 bash scripts/test-all.sh                                       # todas as suítes + shell tests
 ./deploy/deploy.sh --concurso-dir <dir> [--dry-run|--so-este|--setup]
 ```

@@ -33,10 +33,12 @@ deploy-*/
 # duas duplicaria tudo e abriria espaço para divergirem.
 # O .claude/CLAUDE.md (integração com o vault) é fonte e continua versionado.
 #
-# O glob é `**/` e não `.claude/` porque um `install.sh --local` rodado de dentro de
-# uma subpasta grava lá, não na raiz: já apareceu um deploy/.claude/ de 1,3 MB que o
-# padrão ancorado na raiz não pegava — e o Claude Code passou a carregar as quatro
-# skills duplicadas, com escopo `deploy:`, competindo com as originais.
+# O glob é `**/` e não `.claude/` porque o `install.sh --local` já gravou relativo
+# ao diretório CORRENTE: rodado de dentro de uma subpasta, deixou um deploy/.claude/
+# de 1,3 MB que o padrão ancorado na raiz não pegava — e o Claude Code passou a
+# carregar as quatro skills duplicadas, com escopo `deploy:`, competindo com as
+# originais. Hoje o instalador ancora na raiz do repositório (deduzida da posição do
+# script); o glob fica como segunda barreira.
 **/.claude/skills/
 **/.claude/agents/
 

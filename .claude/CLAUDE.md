@@ -25,4 +25,4 @@ Toda nota e tarefa em `20_PROJETOS/PROFISSIONAL/14_concursos/` deve carregar `pr
 <!-- vault-gerenciado:fim -->
 
 ## Comandos rapidos
-- `bash scripts/install.sh` · `bash scripts/test-all.sh` · `./deploy/deploy.sh --concurso-dir <dir> --dry-run`
+- `bash scripts/install.sh` (instala no `.claude/` deste repo; nunca em `~/.claude` sem `--global`) · `bash scripts/test-all.sh` · `./deploy/deploy.sh --concurso-dir <dir> --dry-run`
