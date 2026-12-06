@@ -2088,6 +2088,29 @@ def avisar_rotulos_extras(escopos: list[dict]) -> list[str]:
     return sorted(extras)
 
 
+def substituido_por(base: Path) -> str | None:
+    """Nome da pasta irmã que SUBSTITUI este concurso — a que o declara em
+    `reconciliado_de` no `.meta.json` —, ou None.
+
+    Na reconciliação a pasta prevista não é renomeada: a oficial nasce ao lado. Sem
+    isto o site mostra as duas como se as duas valessem, e o nome da pasta não ajuda —
+    a prevista continua se chamando `…_PREVISTO` e a oficial, só `ORGAO_ANO`."""
+    try:
+        irmas = sorted(p for p in base.parent.iterdir()
+                       if p.is_dir() and p != base and not p.name.startswith("."))
+    except OSError:
+        return None
+    for irma in irmas:
+        try:
+            meta = json.loads((irma / ".meta.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(meta, dict) and meta.get("reconciliado_de") == base.name:
+            return irma.name
+    return None
+
+
+
 def coletar_concurso(base: Path) -> dict:
     _DESCARTADOS_PLACEHOLDER.clear()    # a coleta é chamável mais de uma vez no processo
     _BARALHOS_SEM_CARTAO.clear()
@@ -2167,8 +2190,12 @@ def coletar_concurso(base: Path) -> dict:
         # renderizavam, já que a raiz não tem número que represente 3 cargos com
         # vagas e salários diferentes.
         "meta": {k: v for k, v in meta.items() if k in
-                 ("orgao", "ano", "banca", "modo", "datas_chave", "estrutura_prova",
+                 ("orgao", "ano", "banca", "modo", "versao", "reconciliado_de",
+                  "datas_chave", "estrutura_prova",
                   "vagas_ac", "vagas_total", "salario", "cargos_validados")},
+        # versão é metadado (`modo`, `versao`, `reconciliado_de` acima), nunca o sufixo
+        # do nome da pasta; e quem substitui este concurso só a pasta irmã sabe dizer
+        "substituido_por": substituido_por(base),
         "escopos": escopos,
         # no modelo, não só no stderr: quem consome a coleta é o builder, e
         # arquivo que sumiu da publicação precisa ser contável

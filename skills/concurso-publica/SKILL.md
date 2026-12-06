@@ -1,6 +1,6 @@
 ---
 name: concurso-publica
-version: 0.28.1
+version: 0.29.0
 description: Use quando o usuário quiser transformar a estrutura de um concurso já gerada no vault (pelas skills concurso-prep e concurso-aprofunda) em um site estático navegável para uso local/rede doméstica. Publica TODO o conteúdo abaixo da pasta do concurso, espelhando a organização do vault (COMUM e um galho por cargo) - edital e análise da banca, cronograma, mapas de matéria, materiais e leis baixadas, histórico, sinergia, discursiva, títulos, o radar de notícias e o aprofundamento. Cada matéria tem duas visões (Plano, do mapa do edital, e Estudo, dos assuntos aprofundados); no Plano, cada tópico leva o literal do edital, os subtópicos derivados, o material recomendado, as pegadinhas da banca, a meta de questões e as seções que o mapa tiver além dessas. Cada assunto tem os seis recursos do NotebookLM (resumo em áudio, resumo em vídeo, mapa mental, cartões de estudo, teste e relatório) a um clique, por link para o notebook — nenhuma mídia é copiada para o site —, flashcards como quiz e uma página com os prompts do pacote NotebookLM prontos para copiar. O site é só leitura. Triggers - "publicar o concurso como site", "gerar páginas web do concurso", "site do vault", "ver o material no navegador", "montar o site de estudo", "levar os mapas de matéria para a web", "ver as pegadinhas da banca no site", "publicar o pacote do NotebookLM".
 ---
 
@@ -244,6 +244,23 @@ Suíte de smoke completa (`bash scripts/test-all.sh`), com uma regressão por de
 `cargos[]` continua presente como **alias** de `escopos[]`: `--modelo
 site-model.json` é contrato público e um `site-model.json` salvo antes não deve
 quebrar. Ver docstring do `site_collector.py` para o formato completo.
+
+### A versão do concurso (prevista, oficial, substituída)
+
+Quando o edital sai, a `concurso-prep` cria a versão oficial numa pasta **ao lado** da
+prevista, e nenhuma das duas é renomeada. O site publica as duas, e diz qual é qual pelo
+**metadado**, não pelo nome da pasta:
+
+- o modelo traz `meta.modo`, `meta.versao`, `meta.reconciliado_de` (do `.meta.json`) e
+  `substituido_por` (a pasta irmã que declara este concurso em `reconciliado_de`);
+- o índice de concursos mostra as etiquetas `previsto`, `oficial`, `retificado` e
+  `substituído`, põe a versão em vigor antes da que ela substituiu e diz, no cartão da
+  substituída, qual é a que vale;
+- a capa de cada versão leva um aviso de uma linha, com link para o índice — que é
+  refeito a cada build com todos os concursos publicados, então nunca é link morto.
+
+Para as duas aparecerem certas, as duas precisam ser construídas: publique a oficial
+(`--concurso-dir` dela) e deixe o deploy reconstruir a prevista, como ele já faz.
 
 ## Scripts
 

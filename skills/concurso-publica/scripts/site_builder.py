@@ -56,6 +56,29 @@ def nome_legivel(slug: str) -> str:
     return re.sub(r"\s{2,}", " ", s).strip()
 
 
+def etiquetas_de_versao(c: dict) -> list[str]:
+    """As etiquetas de versão de um concurso: `previsto`, `oficial`, `retificado`,
+    `substituído`. `c` é o manifesto do concurso (ou o recorte equivalente do modelo).
+
+    Versão é METADADO do `.meta.json` (`modo`, `versao`, `reconciliado_de`), e quem foi
+    substituído só a pasta irmã sabe dizer. O nome da pasta não serve: na reconciliação
+    ela não é renomeada, então a prevista segue `…_PREVISTO` depois de substituída e a
+    oficial é só `ORGAO_ANO`. O nome só vale para manifesto antigo, gravado antes de
+    esses campos existirem."""
+    nome = str(c.get("concurso") or "").upper()
+    modo, versao = c.get("modo"), str(c.get("versao") or "").upper()
+    tags = []
+    if modo == "previsto" or (not modo and "PREVISTO" in nome):
+        tags.append("previsto")
+    elif "RETIFICADO" in versao or (not versao and "RETIFICADO" in nome):
+        tags.append("retificado")
+    elif c.get("reconciliado_de"):
+        tags.append("oficial")
+    if c.get("substituido_por"):
+        tags.append("substituído")
+    return tags
+
+
 # --------------------------------------------------------------------------- #
 # rotas: onde cada página mora, decidido ANTES de renderizar
 # --------------------------------------------------------------------------- #
@@ -2143,9 +2166,26 @@ def pagina_capa(modelo: dict, rotas: "Rotas", rota: str) -> str:
     r = modelo["resumo"]
     resumo_txt = (f'{r["n_materias"]} matéria(s) · {r["n_assuntos"]} assuntos '
                   f'aprofundados · {r.get("n_documentos", 0)} documento(s)')
+    # A versão do concurso, dita uma vez na capa. O link é para o índice de concursos,
+    # que é refeito a cada build com TODOS os publicados: apontar direto para a outra
+    # versão seria link morto sempre que ela ainda não tivesse sido publicada.
+    aviso_versao = ""
+    raiz_href = esc(relativo("index.html", rota))
+    if modelo.get("substituido_por"):
+        aviso_versao = (
+            '<p class="aviso-versao substituida">Esta versão foi <strong>substituída</strong> por '
+            f'<strong>{esc(nome_legivel(modelo["substituido_por"]))}</strong>. Fica publicada como '
+            f'registro; a versão em vigor está em <a href="{raiz_href}">Concursos</a>.</p>')
+    elif meta.get("reconciliado_de"):
+        aviso_versao = (
+            '<p class="aviso-versao">Versão montada a partir do edital. Substitui '
+            f'<strong>{esc(nome_legivel(meta["reconciliado_de"]))}</strong>, que continua em '
+            f'<a href="{raiz_href}">Concursos</a> como registro.</p>')
+
     corpo = f"""<div class="papel">
   <div class="sobrancelha">Preparação</div>
   <h1>{esc(nome_legivel(modelo["concurso"]))}</h1>
+  {aviso_versao}
   {ficha}
   <p>{esc(resumo_txt)}</p>
 </div>
@@ -2177,15 +2217,16 @@ def pagina_raiz(concursos: list[dict]) -> str:
             except ValueError:
                 etiquetas.append(esc(c["prova_data"]))
         nome = c["concurso"]
-        tag = ""
-        if "PREVISTO" in nome.upper():
-            tag = '<span class="tag">previsto</span>'
-        elif "RETIFICADO" in nome.upper():
-            tag = '<span class="tag">retificado</span>'
+        tag = "".join(f'<span class="tag">{esc(t)}</span>' for t in etiquetas_de_versao(c))
+        em_vigor = ""
+        if c.get("substituido_por"):
+            em_vigor = (f'<div class="resumo">em vigor: '
+                        f'{esc(nome_legivel(c["substituido_por"]))}</div>')
         return f"""<a class="item concurso-item" href="{esc(c["slug"])}/index.html">
   <h3>{esc(nome_legivel(nome))}{tag}</h3>
   <div class="meta">{" · ".join(etiquetas)}</div>
   <div class="resumo">{c.get("n_materias", 0)} matéria(s) · {c.get("n_assuntos", 0)} assuntos aprofundados</div>
+  {em_vigor}
 </a>"""
 
     # agrupar por órgão
@@ -2195,7 +2236,8 @@ def pagina_raiz(concursos: list[dict]) -> str:
         por_orgao.setdefault(orgao, []).append(c)
 
     def chave_data(c):
-        return c.get("prova_data") or "9999"
+        # a versão em vigor antes da que ela substituiu
+        return (bool(c.get("substituido_por")), c.get("prova_data") or "9999")
 
     blocos = []
     for orgao in sorted(por_orgao):
@@ -2470,6 +2512,11 @@ def construir(modelo: dict, destino: Path, com_raiz: bool = True) -> dict:
         "orgao": meta.get("orgao") or re.split(r"[_-]", concurso)[0],
         "banca": meta.get("banca"),
         "prova_data": (meta.get("datas_chave") or {}).get("prova_data"),
+        # versão: o índice raiz lê daqui, nunca do nome da pasta
+        "modo": meta.get("modo"),
+        "versao": meta.get("versao"),
+        "reconciliado_de": meta.get("reconciliado_de"),
+        "substituido_por": modelo.get("substituido_por"),
         "n_materias": modelo["resumo"]["n_materias"],
         "n_assuntos": modelo["resumo"]["n_assuntos"],
         "gerado_em": datetime.now().isoformat(timespec="seconds"),

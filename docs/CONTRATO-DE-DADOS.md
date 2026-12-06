@@ -207,8 +207,8 @@ profundidade é frágil de editar à mão.
 | `base_composta_sha256` | string SHA-256 dos bytes de `01-EDITAL/base-composta.json` | prep (versão leve) | prep (validador) |
 | `gerado_sem[]` | lista de rótulo: `mapas de matéria`, `cronograma`, `análise de banca`, `pasta do cargo`, `sinergia` | prep (versão leve) | prep (validador: não cobra o declarado, e confere a declaração) |
 | `estrutura_prova.estimada` | bool | prep (`compor_base.py`) | prep (diff: divergência vira "estimativa não confirmada") |
-| `versao` | rótulo: `V1-PREVISTO`, `V2-OFICIAL`, `V3-RETIFICADO` | prep (`reconciliar.py`; a versão leve já nasce com `V1-PREVISTO`) | prep (`versoes.py`, validador) |
-| `reconciliado_de` | nome da pasta **irmã** que esta versão substitui | prep (`reconciliar.py`) | prep (`versoes.py`: a versão viva é a que nenhuma irmã declara aqui; validador) |
+| `versao` | rótulo: `V1-PREVISTO`, `V2-OFICIAL`, `V3-RETIFICADO` | prep (`reconciliar.py`; a versão leve já nasce com `V1-PREVISTO`) | prep (`versoes.py`, validador); publica (etiqueta `retificado`) |
+| `reconciliado_de` | nome da pasta **irmã** que esta versão substitui | prep (`reconciliar.py`) | prep (`versoes.py`: a versão viva é a que nenhuma irmã declara aqui; validador); radar (qual radar roda); publica (etiquetas `oficial` e `substituído`, aviso da capa) |
 | `data_reconciliacao` · `reconciliacao` | `YYYY-MM-DD` · contagem do diff (matérias, confirmadas, tópicos mantidos/alterados/…) | prep (`reconciliar.py`) | — (registro) |
 | `datas_previstas` | `{chave: YYYY-MM-DD}` — `edital`, `prova_objetiva_e_discursivas` ou as chaves de `datas_chave` | prep (versão leve) | prep (diff: estimativas conferidas) |
 
@@ -444,9 +444,17 @@ Saída do `site_collector.py`, entrada do `site_builder.py`. É contrato públic
 `skills/concurso-publica/examples/site-model-exemplo.json` — **gerado pelo coletor**,
 nunca escrito à mão.
 
-Chaves de topo: `concurso`, `dir`, `meta`, `escopos[]`, `cargos[]` (alias de
-compatibilidade), `descartados_placeholder[]`, `baralhos_sem_cartao[]`, `avisos[]`,
-`midia_local_ignorada`, `backups_no_conteudo`, `resumo`.
+Chaves de topo: `concurso`, `dir`, `meta`, `substituido_por`, `escopos[]`, `cargos[]`
+(alias de compatibilidade), `descartados_placeholder[]`, `baralhos_sem_cartao[]`,
+`avisos[]`, `midia_local_ignorada`, `backups_no_conteudo`, `resumo`.
+
+- **Versão do concurso** — `meta.modo`, `meta.versao` e `meta.reconciliado_de` vêm do
+  `.meta.json`; `substituido_por` é o nome da pasta irmã que declara este concurso em
+  `reconciliado_de` (ou `null`). É disso que saem as etiquetas `previsto`, `oficial`,
+  `retificado` e `substituído` do índice e o aviso da capa — **nunca do sufixo do nome
+  da pasta**, que não muda na reconciliação. Os quatro vão também para o manifesto
+  (`.concurso.json`), de onde o índice raiz os lê; só manifesto antigo, sem esses
+  campos, cai no nome.
 
 - **`avisos[]`** — o que ficou de fora e alguém precisa saber, uma frase por caso:
   endereço do NotebookLM que não passou na conferência (§4: onde está, em que chave e
