@@ -223,7 +223,8 @@ cada parte da pasta anterior é fixo:
 | `.notebooklm.json`, `01-EDITAL/documentos-oficiais/`, `04-MATERIAIS/leis-baixadas/`, `05-HISTORICO-CONCURSO/provas-anteriores/` | **copiado** como está (é do concurso e continua valendo). Copia se ausente; igual = nada; diferente = conflito, e fica o da pasta nova. Os `00-INDICE.md` não são copiados: a skill os regera |
 | `01-EDITAL/dossie-evidencias.md`, `base-composta.json`, `certos.json`, `equivalencias.json`, `edital-proxy.pdf`, `05-HISTORICO-CONCURSO/editais-de-referencia/`, `editais-anteriores/` | **fica só na anterior** (é a base da previsão); o `00-DIFF` da nova aponta para lá |
 | mapas, cronograma, índices, sinergia, discursiva, títulos, `99-Status.md` | **regerado** do edital oficial pela skill, na pasta nova |
-| `03-APROFUNDAMENTO/`, `09-RADAR/` | **não é desta skill**: continua na anterior até a skill dona levar; o relatório lista como pendência |
+| `03-APROFUNDAMENTO/` | **não é desta skill**: continua na anterior até a skill dona levar; o relatório lista como pendência |
+| `09-RADAR/` | **não é desta skill**: continua na anterior — e rodando — até a `concurso-radar` levar (`radar_transportar.py`); o relatório traz o comando |
 
 **`cargos_ids`, não `cargos`.** Rotear pelo nome do cargo cria pastas como
 `EDAS Serviço Social/`. O schema (`skills/concurso-prep/assets/schema-edital.json`)
@@ -542,6 +543,14 @@ os três arquivos de estado nunca são publicados (ver
 | `.radar-ultimo-resultado.json` | gravador | `radar-headless.sh` (o agente gravou? houve evento crítico?) |
 | `00-LINHA-DO-TEMPO.md` | gravador, **só acrescentando no fim** | o humano; o coletor (a marca `<!-- radar:ID -->` vale como "já visto") |
 | `itens/AAAA-MM-DD-<slug>.md` | gravador, **só criando** | o humano; o gravador (`radar_id`, para não duplicar) |
+
+**Reconciliação.** A pasta do concurso não é renomeada; a versão nova nasce ao lado. Quem leva
+o radar para ela é o `radar_transportar.py`, que escreve `radar.json`, `.radar-estado.json`,
+`00-LINHA-DO-TEMPO.md` e `itens/*.md` **na pasta nova**, trocando o nome do concurso (`concurso:`,
+alvo dos links, `title`) e as tags `concurso/…` pelas da pasta nova. Na anterior não escreve nada;
+o lote e o último resultado não são levados. O radar vivo de uma cadeia de versões é o da versão mais
+nova que tem `radar.json` (`radar_comum.substituido_por`): antes do transporte é a anterior,
+depois é a nova, e nunca as duas.
 
 **O lote do coletor** (`radar_coletar.py`, stdout): `concurso`, `coletado_em`, `novos[]`,
 `adiados`, `ja_vistos`, `fontes_ok[]`, `fontes_com_erro[]` (`fonte`, `tipo`, `erro`,

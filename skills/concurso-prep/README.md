@@ -399,7 +399,7 @@ concurso-prep/
 
 ## 📜 Changelog
 
-Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.19.0** — a reconciliação não renomeia mais pasta: a oficial nasce ao lado, a versão vira metadado (`versoes.py`) e `reconciliar.py` amarra as duas e rende o `00-DIFF`, sem escrever na anterior. Na 1.18.0: o validador entende a versão leve e confere a identidade do concurso.
+Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.19.1** — o relatório da reconciliação traz o comando que leva o radar para a pasta nova (`radar_transportar.py`, da `concurso-radar`). Na 1.19.0: a reconciliação não renomeia mais pasta; a oficial nasce ao lado, a versão vira metadado (`versoes.py`) e `reconciliar.py` amarra as duas, sem escrever na anterior.
 
 ---
 
