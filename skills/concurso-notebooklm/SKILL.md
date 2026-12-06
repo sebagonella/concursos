@@ -1,6 +1,6 @@
 ---
 name: concurso-notebooklm
-version: 0.6.0
+version: 0.7.0
 description: >
   Use quando o usuário quiser EXECUTAR automaticamente os pacotes NotebookLM que a
   skill concurso-aprofunda já preparou no vault — criar o notebook, subir as fontes,
