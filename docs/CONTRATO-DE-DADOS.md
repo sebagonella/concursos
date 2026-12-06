@@ -27,8 +27,13 @@ concurso-aprofunda ──> .md do assunto ──> publica, afere
                    └─> _fonte-notebooklm.md ──> notebooklm (executa), publica (página
                                                  dos prompts + links dos recursos)
 
-concurso-notebooklm ──> notebooklm_url, notebooklm_status ──> publica
-                    └─> mídia baixada na pasta ──> (ninguém: a publica só a conta)
+concurso-notebooklm ──> notebooklm_url, notebooklm_status,
+                        notebooklm_link_<recurso>         ──> publica
+                    (não baixa mais nada; a mídia baixada até a 0.6.0 que ainda
+                     estiver na pasta conta como recurso já feito, e a publica só
+                     a conta)
+
+usuário ──> <CONCURSO>/.notebooklm.json ──> notebooklm (com quem compartilhar)
 
 concurso-afere ──> 00-AFERICAO-*.md ──> publica
 
@@ -306,27 +311,32 @@ citado no corpo do pacote não é recurso.
 | Campo | Quem escreve | Quem lê |
 |---|---|---|
 | `nome_notebook` | aprofunda | notebooklm (cria o notebook), publica (exibe) |
-| `notebooklm_link_audio` / `_video` / `_mapa_mental` / `_cartoes` / `_teste` / `_relatorio` | aprofunda (`registrar_recurso.py`; o gerador emite as seis vazias, entre aspas, em lugar fixo) | publica (botão "Abrir" do recurso; selos) |
-| `notebooklm_url` | notebooklm, ou o usuário à mão | publica (botão do notebook) |
-| `notebooklm_status` | notebooklm; aprofunda (`registrar_recurso.py`, duas transições) | publica (exibe na página do pacote) |
+| `notebooklm_link_audio` / `_video` / `_mapa_mental` / `_cartoes` / `_teste` / `_relatorio` | aprofunda (`registrar_recurso.py`; o gerador emite as seis vazias, entre aspas, em lugar fixo); notebooklm (`nlm_coleta.py` e `nlm_conferir.py`, pela mesma regra de endereço — nenhum dos dois troca um link por outro sem `--forcar`) | publica (botão "Abrir" do recurso; selos); notebooklm (recurso com link não é gerado de novo) |
+| `notebooklm_url` | notebooklm, ou o usuário à mão | publica (botão do notebook); notebooklm (do notebook criado à mão, é daqui que sai o id) |
+| `notebooklm_status` | notebooklm (os quatro valores abaixo); aprofunda (`registrar_recurso.py`, duas transições) | publica (exibe na página do pacote) |
 | `notebooklm_id` | notebooklm | notebooklm |
-| `notebooklm_midias_migradas` | a migração das mídias antigas (`migrar_recursos_notebooklm.py`, aprofunda 0.20.0) — lista separada por vírgula, ex.: `"audio,video"`; só entram recursos da tabela, e o que já tinha link fica de fora | aprofunda (`registrar_recurso.py`: quando todas têm link, `conferir` vira `criado`) |
+| `notebooklm_midias_migradas` | a migração das mídias antigas (`migrar_recursos_notebooklm.py`, aprofunda 0.20.0) — lista separada por vírgula, ex.: `"audio,video"`; só entram recursos da tabela, e o que já tinha link fica de fora | aprofunda (`registrar_recurso.py`: quando todas têm link, `conferir` vira `criado`); notebooklm (a mesma transição, e recurso listado conta como **já feito**: não é gerado de novo) |
 | `notebooklm_midias_obsoletas` | aprofunda (`ampliar_aprofundamento.py`) — os recursos que tinham link quando a fonte foi acrescentada | ninguém por código: é aviso para quem abre o pacote |
 | `notebooklm_fontes_subidas` / `_faltando` | notebooklm | ninguém por código: é o registro, para quem abre o pacote, de com que fontes os recursos foram gerados |
-| `arquivo_podcast` / `_mapa_mental` / `_video` / `_report` | aprofunda | notebooklm 0.6.0 (nomeia o download). **A publica não lê mais** — saem do template quando a automação deixar de baixar |
+| `arquivo_podcast` / `_mapa_mental` / `_video` / `_report` | aprofunda | notebooklm, **só** para achar pelo nome exato a mídia baixada que ainda está na pasta (vault não migrado) — e funciona sem eles, pelo nome da convenção. A publica não lê mais. A automação deixou de baixar na 0.7.0: nada mais depende destas chaves |
 
 **O recurso é um link, e nada é baixado.** São seis recursos por aprofundamento, nos
 dois níveis — resumo em áudio, resumo em vídeo, mapa mental, cartões de estudo, teste
 e relatório —, e a lista mora num lugar só: `recursos_notebooklm.py`, fonte de verdade
-na `concurso-aprofunda`, cópia sincronizada na `concurso-publica`, travada por teste
-nas duas.
+na `concurso-aprofunda`, com cópia sincronizada na `concurso-publica` e na
+`concurso-notebooklm`, cada cópia travada por teste na suíte de quem a guarda.
 
 **O endereço.** Só `https`, e o host tem de ser **exatamente** `notebook.google.com`
 ou `notebooklm.google.com` (o produto foi renomeado para Gemini Notebook em 2026 e o
 endereço antigo redireciona). A regra é a mesma para quem grava e para quem lê: o
 `registrar_recurso.py` recusa o que não passa, e a `concurso-publica` confere de novo
 na leitura — o frontmatter também se edita à mão —, não publica o botão e põe o
-endereço recusado em `avisos`.
+endereço recusado em `avisos`. A `concurso-notebooklm` monta o endereço do recurso
+como a biblioteca monta — `https://<primeiro host>/notebook/<id>?artifactId=<id>`,
+os dois ids percent-encodados — e o passa pela mesma regra antes de gravar. Sem o
+identificador do recurso ela grava o endereço do **notebook** e diz isso no JSON
+(`"especifico": false`): não inventa endereço. Para decidir se um link registrado é
+"outro link", os dois hosts contam como o mesmo.
 
 **`notebooklm_status`.** O que se grava daqui em diante:
 
@@ -339,6 +349,13 @@ endereço recusado em `avisos`.
 
 Quem lê **tolera** os valores do modelo anterior, `completo` e `parcial`, com ou sem
 aspas — o vault ainda os tem —, e não os traduz para um estado de hoje.
+
+A `concurso-notebooklm` grava os quatro, e só eles: `criado` ao criar o notebook,
+`gerando` enquanto houver geração pedida e não coletada (a memória disso é o sidecar),
+de volta a `criado` quando a coleta esvazia o sidecar. `conferir` só sai — para
+`criado` — quando **todos** os recursos de `notebooklm_midias_migradas` têm link, que
+é a mesma regra do `registrar_recurso.py`; quem preenche esses links sem gerar nada
+é o `nlm_conferir.py`, a partir do que existe no notebook.
 
 **O que saiu do pacote** na `concurso-aprofunda` 0.19.0: a seção "Arquivos gerados"
 (wikilinks para mídia local) e o checklist de seis caixas. Entrou a seção fixa "Como
@@ -354,7 +371,7 @@ Do **corpo** a automação lê duas coisas, pela estrutura e não pela prosa
 | Trecho do corpo | Quem escreve | O que a notebooklm lê |
 |---|---|---|
 | Seção `## 1. Fontes para subir no notebook` | aprofunda (`montar_lista_fontes`) | de cada item numerado, o nome de arquivo entre crases — são as fontes a subir, nesta ordem. Item sem nome entre crases (o recorte do livro, marcado *(Referência)*) não sobe |
-| Primeiro bloco cercado de cada seção de gerável | aprofunda | o prompt, enviado byte a byte. A seção é reconhecida pelo título: a automação casa `Audio Overview`/`podcast`, `Mind Map`/`mapa mental`, `Video Overview`/`vídeo` e `Report`/`relatório`, e por isso os títulos de **cartões de estudo** e **teste** não podem conter essas palavras. O site lê do mesmo jeito, para os seis — então seção que não é de recurso **não pode ter bloco cercado** |
+| Primeiro bloco cercado de cada seção de recurso | aprofunda | o prompt, enviado byte a byte. A seção é reconhecida pelo título, com a `recurso_da_secao` da tabela — a mesma regra com que o site a reconhece, para os seis recursos, e que casa também os títulos do pacote anterior, de quatro seções. A automação envia cinco (áudio, vídeo, relatório, cartões e teste); o prompt do mapa mental é lido e fica para o modo manual. Seção que não é de recurso **não pode ter bloco cercado** |
 
 É por aqui que o `fontes_notebook` do assunto (§3) chega ao notebook: a
 `concurso-aprofunda` o lê ao montar a lista da seção 1, e a `concurso-notebooklm`
@@ -364,15 +381,36 @@ sobe; e a ficha do site mostra o **declarado** (`fontes_notebook`), não o que s
 
 O estado volátil fica no sidecar `_notebooklm-estado.json`, fora do frontmatter —
 ele muda a cada execução e cada mudança dispararia o backup do gerador. É também a
-memória do que já foi **pedido**: enquanto uma tarefa está lá, a mídia não é pedida
+memória do que já foi **pedido**: enquanto uma tarefa está lá, o recurso não é pedido
 de novo.
 
 | Chave do sidecar | Conteúdo |
 |---|---|
 | `notebook_id` | o mesmo do frontmatter |
-| `tarefas[].tipo`, `.task_id`, `.arquivo` | o gerável, o id da geração em voo e o nome com que salvar |
+| `tarefas[].tipo` | a chave do recurso (`audio`, `video`, `relatorio`, `cartoes`, `teste`). Sidecar gravado até a 0.6.0 traz `podcast` e `report`, lidos como `audio` e `relatorio` |
+| `tarefas[].task_id` | o id da geração em voo — que é também o id do recurso no notebook: é por ele que a coleta acha o recurso na listagem e monta o link |
 | `tarefas[].pedido_em` | data **e hora** ISO do pedido (`2026-12-05T13:15:00`) — o teto de idade da coleta é contado daqui. Sidecar gravado até a 0.5.0 traz só a data, que vale como o fim daquele dia |
-| `tarefas[].tentativas` | downloads que caíram (a tarefa é dada por perdida no terceiro) |
+| `tarefas[].forcado` | presente (`true`) quando a geração foi pedida com `--forcar` sobre um recurso que já tinha registro: na coleta, o link novo substitui o anterior, com backup do pacote. Sem a marca, link diferente já registrado vira pendência |
+
+O sidecar não guarda mais `arquivo` nem `tentativas` (eram do download); os que
+vierem de um sidecar antigo são ignorados.
+
+**Com quem compartilhar — `<CONCURSO>/.notebooklm.json`.** Fica na raiz da pasta do
+concurso (a que tem o `.meta.json`), no vault, escrito pelo usuário; só a
+`concurso-notebooklm` lê.
+
+```json
+{"compartilhar_com": ["pessoa@example.com", "outra@example.com"]}
+```
+
+| Chave | Conteúdo |
+|---|---|
+| `compartilhar_com` | lista de e-mails que recebem acesso de **leitura** a cada notebook do concurso — ao criar (`nlm_run.py`) e ao conferir (`nlm_conferir.py`). Nunca link público |
+
+Arquivo ausente = nada é compartilhado, e o comando diz isso. O conteúdo **não é dado
+de saída**: nenhuma conta vai para stdout, stderr, JSON de resultado, sidecar,
+frontmatter ou mensagem de erro — só a contagem. Entrada sem forma de e-mail é
+contada e ignorada, nunca citada.
 
 ---
 

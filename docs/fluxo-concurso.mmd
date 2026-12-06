@@ -54,10 +54,13 @@ flowchart TB
         end
         subgraph AUTO["<b>concurso-notebooklm</b> — opcional"]
             direction TB
-            m1["<b>nlm_run</b><br/>cria o notebook, sobe as<br/>fontes e dispara — não espera"]
-            m2["<b>nlm_coleta</b><br/>baixa e nomeia pelo<br/><code>arquivo_*</code> do pacote;<br/><i>extensão vem dos bytes</i>"]
-            m3["grava <code>notebooklm_*</code><br/>no frontmatter do pacote"]
-            m1 --> m2 --> m3
+            m1["<b>nlm_run --recursos</b><br/>cria o notebook, sobe as fontes,<br/>compartilha e dispara só o que<br/>foi pedido — não espera"]
+            m2["<b>nlm_coleta</b><br/>o que ficou pronto vira link em<br/><code>notebooklm_link_*:</code><br/><i>nada é baixado</i>"]
+            m3["<b>nlm_conferir</b><br/>notebook que já existe: lê os<br/>recursos e preenche os links<br/>que faltam — não gera nada"]
+            m1 --> m2
+            %% o conferir não é passo seguinte da coleta: é outra entrada no mesmo
+            %% caminho. O link invisível só o mantém na coluna, abaixo dos dois.
+            m2 ~~~ m3
         end
         %% link invisível: sem ele os dois caminhos empilham em vez de ficar lado a lado
         MAN ~~~ AUTO

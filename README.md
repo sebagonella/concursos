@@ -11,7 +11,7 @@ Skills do [Claude Code](https://claude.com/claude-code) que automatizam a prepar
 | **`concurso-prep`** | 1 | Do **edital** → estrutura completa de estudos: cronograma adaptativo (até 4 fases, conforme o prazo), mapas por matéria, análise da banca, histórico do órgão, leis baixadas (MD+PDF), sinergias entre concursos |
 | **`concurso-aprofunda`** | 2 | Do **livro de referência** → um `.md` por assunto (resumo próprio + páginas do livro + citações curtas), flashcards (Obsidian/Anki) e o pacote para gerar seis recursos no NotebookLM — resumo em áudio, resumo em vídeo, mapa mental, cartões de estudo, teste e relatório —, guardados por **link**, sem baixar mídia. Aceita **várias fontes** por aprofundamento, e sabe **acrescentar uma fonte ao que já está escrito** |
 | **`concurso-publica`** | 3 | Do **vault** → site estático navegável com **todo** o conteúdo do concurso, espelhando a organização em COMUM e cargos: edital, cronograma, mapas de matéria, leis, histórico, sinergia, discursiva e o aprofundamento — com os recursos do NotebookLM a um link de distância, flashcards como quiz e os prompts do pacote a um toque. Só leitura: nada se marca nem se envia pelo site |
-| **`concurso-notebooklm`** | 3+ | Executa os pacotes NotebookLM que a Etapa 2 deixou prontos: cria o notebook, sobe as fontes e gera as mídias. Ainda baixa os arquivos, que o site não publica mais — o que vale é o link de cada recurso, registrado pela Etapa 2. **Opcional** — o modo manual continua valendo, e a biblioteca usada não é oficial |
+| **`concurso-notebooklm`** | 3+ | Executa os pacotes NotebookLM que a Etapa 2 deixou prontos: cria o notebook, sobe as fontes, gera os recursos **pedidos** (áudio, vídeo, relatório, cartões e teste — nada sem pedido explícito) e registra no pacote o **link** de cada um. Nada é baixado. Confere notebooks que já existem, preenchendo os links que faltam, e os compartilha com as contas do concurso. **Opcional** — o modo manual continua valendo, e a biblioteca usada não é oficial |
 | **`concurso-afere`** | 5 | Mede o material já aprofundado contra a **prova real** (caderno + gabarito oficial): quantas questões o conteúdo responde, por nível `padrao`/`detalhado`, onde falha e o que corrigir. Afere uma matéria, várias ou todas as de um cargo |
 | **`concurso-radar`** | — | Acompanha **notícias e atos oficiais** do concurso (feeds de imprensa, busca do gov.br, contrato no PNCP, arquivo no site da banca) e registra o que há de novo numa linha do tempo, com fonte, data e se está confirmado em fonte oficial. Roda uma vez por dia sem interação e só chama a IA quando há item novo. **Só informa** — não reconcilia edital nem mexe no plano de estudo |
 
@@ -60,10 +60,11 @@ flowchart TB
         end
         subgraph AUTO["<b>concurso-notebooklm</b> — opcional"]
             direction TB
-            m1["<b>nlm_run</b><br/>cria o notebook, sobe as<br/>fontes e dispara — não espera"]
-            m2["<b>nlm_coleta</b><br/>baixa e nomeia pelo<br/><code>arquivo_*</code> do pacote;<br/><i>extensão vem dos bytes</i>"]
-            m3["grava <code>notebooklm_*</code><br/>no frontmatter do pacote"]
-            m1 --> m2 --> m3
+            m1["<b>nlm_run --recursos</b><br/>cria o notebook, sobe as fontes,<br/>compartilha e dispara só o que<br/>foi pedido — não espera"]
+            m2["<b>nlm_coleta</b><br/>o que ficou pronto vira link em<br/><code>notebooklm_link_*:</code><br/><i>nada é baixado</i>"]
+            m3["<b>nlm_conferir</b><br/>notebook que já existe: lê os<br/>recursos e preenche os links<br/>que faltam — não gera nada"]
+            m1 --> m2
+            m2 ~~~ m3
         end
         MAN ~~~ AUTO
     end

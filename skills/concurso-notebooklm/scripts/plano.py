@@ -1,57 +1,75 @@
 #!/usr/bin/env python3
 """
-plano.py — decidir o que gerar, e com que nome salvar.
+plano.py — decidir o que gerar, e montar o endereço do que ficou pronto.
 
 Puro: só lê `Pacote` e checa presença de arquivo. Nenhuma rede, nenhum import da
 biblioteca do NotebookLM. É aqui que mora o comportamento — a fronteira de rede
 (`porta.py`) só executa o que este módulo decidiu.
+
+Desde a 0.7.0 nada é baixado: o recurso fica no notebook e o pacote guarda o LINK
+dele. E nada é gerado sem pedido explícito — não existe mais recurso padrão.
 """
 from __future__ import annotations
 
-import glob
-import re
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
 
-from pacote import Pacote
+from pacote import NIVEIS, Pacote  # noqa: F401 — `NIVEIS` é reexportado para os comandos
+from recursos_notebooklm import CHAVES, HOSTS_NOTEBOOKLM, POR_CHAVE
 
-# Cada gerável: variantes aceitas e a variante padrão.
-# `mapa_mental` está FORA de propósito — ver `MAPA_MENTAL_FORA`.
+# O que a automação gera: variantes aceitas e a variante padrão de cada recurso. As
+# chaves são as da tabela (`recursos_notebooklm.CHAVES`), e as variantes são as que
+# o `--format` do subcomando REAL aceita — `notebooklm generate <sub> --help` da
+# 0.7.3. Até a 0.6.0 o relatório anunciava `briefing` e `blog`, que a CLI recusa
+# (são `briefing-doc` e `blog-post`): passou verde porque o dublê aceitava tudo.
+# Cartões e teste não têm variante: quantidade e dificuldade saem do nível do
+# aprofundamento, como manda o roteiro do pacote (ver `porta.PortaCLI.gerar`).
 GERAVEIS = {
-    "podcast": (("deep-dive", "brief", "critique", "debate"), "deep-dive"),
+    "audio": (("deep-dive", "brief", "critique", "debate"), "deep-dive"),
     "video": (("explainer", "brief"), "explainer"),
-    "report": (("custom", "study-guide", "briefing", "blog"), "custom"),
+    "relatorio": (("custom", "study-guide", "briefing-doc", "blog-post"), "custom"),
+    "cartoes": ((), ""),
+    "teste": ((), ""),
 }
 
-# O default é só o podcast. O mapa mental saiu do default por decisão do dono do
-# repo, e a razão é técnica: a biblioteca não aceita prompt customizado para mapa
-# mental (o `PROMPT_MINDMAP` do pacote não seria enviado) e o download vem em JSON,
-# formato que o `CATALOGO_MIDIAS` da concurso-publica não reconhece — o arquivo
-# ficaria invisível no site. Enquanto isso não se resolver, mapa mental é manual.
-PADRAO = ("podcast:deep-dive",)
-
+# O mapa mental continua MANUAL, e a razão é o que o `generate mind-map` da 0.7.3
+# aceita (conferido no `--help`): não tem argumento posicional — o prompt do pacote
+# só entraria por `--instructions`, que vale apenas para o tipo `note-backed` —, é
+# síncrono (não tem `--no-wait`, e o resto do ciclo é disparar e coletar depois) e o
+# tipo criado por padrão muda na 0.8.0. Recusar dizendo isso é diferente de ignorar.
 MAPA_MENTAL_FORA = (
-    "mapa mental está fora da automação por ora: a biblioteca não aceita prompt "
-    "customizado para ele e o download vem em JSON, que o site não reconhece como "
-    "mídia. Gere-o à mão pelo roteiro da seção 3 do pacote."
+    "mapa mental continua manual nesta versão: o `generate mind-map` da notebooklm-py "
+    "não recebe o prompt do pacote como os outros recursos (não tem argumento "
+    "posicional, só `--instructions`, e só para o tipo `note-backed`), é síncrono "
+    "(não tem `--no-wait`) e muda de tipo padrão na 0.8.0. Gere-o à mão no Estúdio com "
+    "o prompt da seção \"Mapa mental (Mind Map)\" do pacote e registre o link: "
+    "`registrar_recurso.py --pasta <pasta do pacote> --recurso mapa_mental --link "
+    "<endereço>` (concurso-aprofunda). Se o mapa já existe no notebook, o "
+    "`nlm_conferir.py` também preenche o link."
 )
+MANUAIS = {"mapa_mental": MAPA_MENTAL_FORA}
 
 TOKENS_ESPECIAIS = ("nada", "tudo")
 
-# As extensões que o `CATALOGO_MIDIAS` da concurso-publica reconhece por tipo. Se o
-# download vier num container diferente do declarado mas ainda desta lista, dá para
-# renomear e o site continua enxergando; fora dela, vira pendência nomeada.
-EXTENSOES_ACEITAS = {
-    "podcast": (".m4a", ".mp3", ".wav", ".ogg"),
-    "video": (".mp4", ".webm", ".mov"),
-    "report": (".md", ".pdf", ".txt"),
+# Como os recursos se chamavam no `--midias` até a 0.6.0. Não são aceitos como
+# apelido — uma lista com dois nomes para a mesma coisa é como a tabela deixa de
+# ser uma só —, mas o erro diz o nome de hoje.
+NOMES_ANTIGOS = {"podcast": "audio", "report": "relatorio"}
+
+# A mídia BAIXADA do modelo anterior, para reconhecer o que ainda está nas pastas de
+# um vault não migrado: (chave `arquivo_*` do frontmatter, prefixos do nome,
+# extensões). Prefixos e extensões são os do `CATALOGO_MIDIAS` da concurso-publica,
+# que é quem conta essa mídia no build — há teste que compara.
+MIDIA_ANTIGA = {
+    "audio": ("arquivo_podcast", ("podcast", "audio", "resumo-audio"),
+              (".m4a", ".mp3", ".wav", ".ogg")),
+    "video": ("arquivo_video", ("video", "resumo-video"), (".mp4", ".webm", ".mov")),
+    "mapa_mental": ("arquivo_mapa_mental", ("mapa-mental", "mapa"),
+                    (".png", ".jpg", ".jpeg", ".svg", ".webp")),
+    "relatorio": ("arquivo_report", ("report", "relatorio"), (".md", ".pdf", ".txt")),
+    "teste": ("", ("teste", "quiz"), (".md", ".pdf", ".txt")),
 }
-
-
-# Os níveis de profundidade, que são o prefixo da pasta `{nivel}--{fonte}`. Quem os
-# define é o `aprofundamento_id.py` da concurso-aprofunda; aqui só se FILTRA por eles
-# (`--nivel`), e há teste que compara as duas listas.
-NIVEIS = ("padrao", "detalhado")
 
 # O que há a fazer num pacote, depois de planejado. Três estados, e não dois, porque
 # "sem tarefa" esconde dois casos opostos: o pacote que já tem notebook (onde conferir
@@ -59,39 +77,52 @@ NIVEIS = ("padrao", "detalhado")
 # deixar um notebook vazio para trás).
 TRABALHO, MANUTENCAO, OCIOSO = "trabalho", "manutencao", "ocioso"
 
-MOTIVO_EM_VOO = ("já pedida em {quando} e ainda não coletada — rode nlm_coleta.py; "
+MOTIVO_EM_VOO = ("já pedido em {quando} e ainda não coletado — rode nlm_coleta.py; "
                  "pedir de novo duplicaria a geração")
 
+# O host com que os endereços são montados: o primeiro da tabela, que é o do produto
+# hoje. O outro (o antigo, que a biblioteca ainda usa) redireciona para ele, e
+# `pacote.mesmo_endereco` trata os dois como o mesmo. Não há host escrito aqui — nem
+# em comentário: há teste que procura.
+HOST = HOSTS_NOTEBOOKLM[0]
 
-class MidiaInvalida(ValueError):
-    """Argumento de --midias que não dá para atender. Vira exit 3."""
+
+class RecursoInvalido(ValueError):
+    """Argumento de --recursos que não dá para atender. Vira exit 3."""
 
 
 @dataclass(frozen=True)
 class Tarefa:
-    tipo: str            # podcast | video | report
-    variante: str        # deep-dive, explainer, custom…
-    arquivo: str         # nome com que salvar, vindo do pacote
+    tipo: str            # chave do recurso: audio | video | relatorio | cartoes | teste
+    variante: str        # deep-dive, explainer, custom… ("" quando o recurso não tem)
     prompt: str          # o prompt curado, como está no pacote
+    forcado: bool = False   # havia registro deste recurso e `--forcar` mandou regerar
 
     @property
     def rotulo(self) -> str:
-        return f"{self.tipo}:{self.variante}"
+        return f"{self.tipo}:{self.variante}" if self.variante else self.tipo
 
 
-def parse_midias(texto: str | None) -> list:
-    """`"podcast:debate,report"` → `[("podcast","debate"), ("report","custom")]`.
+def parse_recursos(texto: str | None) -> list | None:
+    """`"audio:debate,relatorio"` → `[("audio","debate"), ("relatorio","custom")]`.
+
+    `None` quando nada foi pedido — e então NADA é gerado: o comando só mostra a
+    situação. Não há recurso padrão. `"nada"` devolve `[]`, que é outro pedido: criar
+    o notebook e subir as fontes, sem gerar recurso.
 
     Valida à mão porque `argparse` não valida CSV — mesmo caminho do `--formatos`
     do `fetch_lei.py`. Token inválido nomeia as opções válidas em vez de falhar seco.
     """
-    bruto = (texto or ",".join(PADRAO)).strip()
-    if not bruto or bruto == "nada":
+    bruto = (texto or "").strip()
+    if not bruto:
+        return None
+    if bruto == "nada":
         return []
     if bruto == "tudo":
         return [(t, GERAVEIS[t][1]) for t in GERAVEIS]
 
-    escolhidas, vistos = [], set()
+    validos = ", ".join(GERAVEIS) + ", " + ", ".join(TOKENS_ESPECIAIS)
+    escolhidos, vistos = [], set()
     for pedaco in bruto.split(","):
         pedaco = pedaco.strip()
         if not pedaco:
@@ -100,55 +131,94 @@ def parse_midias(texto: str | None) -> list:
         tipo = tipo.strip().replace("-", "_")
         variante = variante.strip()
 
-        if tipo == "mapa_mental":
-            raise MidiaInvalida(MAPA_MENTAL_FORA)
+        if tipo in MANUAIS:
+            raise RecursoInvalido(MANUAIS[tipo])
+        if tipo in NOMES_ANTIGOS:
+            raise RecursoInvalido(
+                f"`{tipo}` agora se chama `{NOMES_ANTIGOS[tipo]}` — os recursos usam as "
+                f"chaves do pacote (`notebooklm_link_*`). Válidos: {validos}")
         if tipo not in GERAVEIS:
-            validos = ", ".join(sorted(GERAVEIS)) + ", " + ", ".join(TOKENS_ESPECIAIS)
-            raise MidiaInvalida(f"gerável desconhecido: {pedaco!r}. Válidos: {validos}")
+            raise RecursoInvalido(f"recurso desconhecido: {pedaco!r}. Válidos: {validos}")
 
         aceitas, padrao = GERAVEIS[tipo]
+        if variante and not aceitas:
+            raise RecursoInvalido(
+                f"{tipo} não tem variante (quantidade e dificuldade saem do nível do "
+                f"aprofundamento): peça só `{tipo}`")
         if variante and variante not in aceitas:
-            raise MidiaInvalida(
+            raise RecursoInvalido(
                 f"variante desconhecida para {tipo}: {variante!r}. "
                 f"Válidas: {', '.join(aceitas)}")
         if tipo in vistos:
-            raise MidiaInvalida(f"{tipo} pedido mais de uma vez")
+            raise RecursoInvalido(f"{tipo} pedido mais de uma vez")
         vistos.add(tipo)
-        escolhidas.append((tipo, variante or padrao))
-    return escolhidas
+        escolhidos.append((tipo, variante or padrao))
+    return escolhidos
 
 
-def ja_existe(pac: Pacote, tipo: str) -> bool:
-    """Presença de arquivo é o sinal de 'feito'.
+def midia_antiga(pac: Pacote, chave: str) -> str:
+    """O nome da mídia baixada deste recurso que ainda está na pasta — ou `""`.
 
-    Mesma regra que o site usa para detectar mídia — um segundo lugar guardando
-    'isto já foi gerado' envelheceria em desacordo com o disco. (O que foi PEDIDO e
-    ainda não chegou é outra coisa, e mora no sidecar: ver `planejar`.)
+    O vault pode não ter sido migrado: a mídia que a automação baixava até a 0.6.0
+    (ou que o usuário salvou à mão) segue na pasta, sem link no pacote. Ela prova
+    que o recurso existe no notebook, e regerar queimaria cota por um recurso feito.
 
-    Conta o nome declarado e o mesmo nome em outra extensão que o site aceita para o
-    tipo: o container real do download pode não ser o declarado, e regerar por causa
-    disso queimaria quota à toa.
+    Acha pelo nome que o pacote declara em `arquivo_*`, quando declara, e pelo nome
+    da convenção (`{prefixo}-{nota do assunto}`) — o template deixa de trazer os
+    `arquivo_*`, e o arquivo no disco não some por isso. A nota do assunto é a fonte
+    `.md` da seção 1 do pacote: casar só o prefixo pegaria a própria nota de um
+    assunto chamado `mapa-de-riscos` ou `relatorio-de-gestao`.
 
-    É lista de ACEITE, e deixou de ser de exclusão no terceiro sufixo que o glob
-    `prefixo.*` deixou passar. Na 0.4.0 foram `.parcial` (processo morto no meio do
-    download) e `.desconhecido` (container que o site não lê); depois, o
-    `podcast-x.m4a.bak` de quem renomeou a mídia justamente para gerar de novo. Nos
-    três a resposta era "já existe", a mídia nunca era gerada e nada avisava. Excluir
-    sufixo por sufixo só cobre os que já doeram; `.bak.md`, `.crdownload` e `.tmp`
-    seriam os próximos.
+    É lista de ACEITE: o nome exato numa extensão do tipo. `.parcial`,
+    `.desconhecido`, `.bak` e `.crdownload` já contaram como feito, um por vez,
+    enquanto a regra foi "qualquer coisa com este prefixo".
     """
-    nome = pac.arquivo_de(tipo)
-    if not nome:
-        return False
-    if (pac.pasta / nome).is_file():
-        return True
-    base = Path(nome).stem
-    aceitas = EXTENSOES_ACEITAS.get(tipo, ())
-    return any(p.is_file() and p.stem == base and p.suffix.lower() in aceitas
-               for p in pac.pasta.glob(f"{glob.escape(base)}.*"))
+    if chave not in MIDIA_ANTIGA:
+        return ""
+    campo, prefixos, extensoes = MIDIA_ANTIGA[chave]
+    bases = set()
+    declarado = pac.campos.get(campo, "") if campo else ""
+    if declarado:
+        bases.add(Path(declarado).stem)
+    for fonte in pac.fontes:
+        if fonte.lower().endswith(".md"):
+            bases.update(f"{p}-{fonte[:-3]}" for p in prefixos)
+    if not bases or not pac.pasta.is_dir():
+        return ""
+    for arq in sorted(pac.pasta.iterdir()):
+        if arq.is_file() and arq.suffix.lower() in extensoes and arq.stem in bases:
+            return arq.name
+    return ""
 
 
-def planejar(pac: Pacote, midias: list, forcar: bool = False,
+def ja_feito(pac: Pacote, chave: str) -> str:
+    """Por que este recurso conta como já feito — ou `""` quando não conta.
+
+    Três sinais, e basta um. Antes só o arquivo contava, e o recurso gerado à mão no
+    Estúdio — com o link registrado pelo `registrar_recurso.py`, sem arquivo nenhum —
+    era gerado de novo: cota queimada por um recurso que o site já exibia.
+
+    1. link registrado no pacote (é como se guarda recurso desde a 0.7.0);
+    2. mídia antiga baixada na pasta (vault ainda não migrado);
+    3. a chave em `notebooklm_midias_migradas` (a migração tirou o arquivo e deixou
+       o recurso para conferir).
+
+    O que foi PEDIDO e ainda não chegou é outra coisa, e mora no sidecar: ver
+    `planejar`.
+    """
+    if pac.link_de(chave):
+        return "link já registrado no pacote"
+    antiga = midia_antiga(pac, chave)
+    if antiga:
+        return (f"há mídia baixada na pasta ({antiga}): o recurso existe no notebook — "
+                f"rode nlm_conferir.py para registrar o link")
+    if chave in pac.midias_migradas:
+        return ("consta em `notebooklm_midias_migradas`: havia mídia baixada — rode "
+                "nlm_conferir.py para registrar o link")
+    return ""
+
+
+def planejar(pac: Pacote, recursos: list, forcar: bool = False,
              em_voo: dict | None = None) -> tuple[list, list]:
     """Devolve `(tarefas, pulados)` para um pacote.
 
@@ -157,54 +227,77 @@ def planejar(pac: Pacote, midias: list, forcar: bool = False,
 
     `em_voo` é `{tipo: pedido_em}` do que já foi pedido e ainda não foi coletado —
     quem lê o sidecar é o chamador (`executor.em_voo`), para este módulo seguir sem
-    disco além da presença de arquivo. Sem ele o plano só via o disco, e mídia pedida
-    não tem arquivo: retomar depois da quota com o mesmo comando — que é o que a
-    saída 4 manda fazer — pedia tudo de novo. Medido com 3 pacotes e a quota
-    estourando no terceiro: a retomada pedia 3 gerações quando só 1 faltava.
+    disco além da presença de arquivo. Sem ele o plano só via o que chegou: retomar
+    depois da quota com o mesmo comando — que é o que a saída 4 manda fazer — pedia
+    tudo de novo. Medido com 3 pacotes e a quota estourando no terceiro: a retomada
+    pedia 3 gerações quando só 1 faltava.
 
     Vale mesmo com `forcar`: forçar é regerar o que JÁ EXISTE, e o que está em voo
     já está sendo gerado — pedir outra vez não força nada, só duplica.
     """
     tarefas, pulados = [], []
-    for tipo, variante in midias:
+    for tipo, variante in recursos:
         if tipo in (em_voo or {}):
             pulados.append((tipo, MOTIVO_EM_VOO.format(quando=em_voo[tipo] or "data ignorada")))
             continue
-        if not forcar and ja_existe(pac, tipo):
-            pulados.append((tipo, "já existe arquivo na pasta"))
-            continue
-        arquivo = pac.arquivo_de(tipo)
-        if not arquivo:
-            pulados.append((tipo, f"o pacote não declara `arquivo_{tipo}`"))
+        feito = ja_feito(pac, tipo)
+        if feito and not forcar:
+            pulados.append((tipo, feito))
             continue
         prompt = pac.prompts.get(tipo, "")
         if not prompt:
-            pulados.append((tipo, "o pacote não traz prompt para este gerável"))
+            pulados.append((tipo, "o pacote não traz prompt para este recurso — "
+                                  "regere-o com o notebooklm_pack.py da concurso-aprofunda"))
             continue
-        tarefas.append(Tarefa(tipo=tipo, variante=variante,
-                              arquivo=arquivo, prompt=prompt))
+        tarefas.append(Tarefa(tipo=tipo, variante=variante, prompt=prompt,
+                              forcado=bool(feito)))
     return tarefas, pulados
 
 
-def situacao(pac: Pacote, tarefas: list, midias: list) -> str:
+def retrato(pac: Pacote, em_voo: dict | None = None) -> dict:
+    """Como está cada um dos seis recursos do pacote, sem tocar em nada.
+
+    É o que o `nlm_run.py` mostra quando nenhum recurso foi pedido. `estado`:
+    `link` · `midia-antiga` · `migrado` · `em-voo` · `falta`.
+    """
+    quadro = {}
+    for chave in CHAVES:
+        item = {"automatizado": chave in GERAVEIS}
+        if pac.link_de(chave):
+            item.update(estado="link", link=pac.link_de(chave))
+        elif chave in (em_voo or {}):
+            item.update(estado="em-voo", pedido_em=em_voo[chave])
+        elif midia_antiga(pac, chave):
+            item.update(estado="midia-antiga", arquivo=midia_antiga(pac, chave))
+        elif chave in pac.midias_migradas:
+            item.update(estado="migrado")
+        else:
+            item.update(estado="falta")
+            if chave in GERAVEIS and not pac.prompts.get(chave):
+                item["sem_prompt"] = True
+        quadro[chave] = item
+    return quadro
+
+
+def situacao(pac: Pacote, tarefas: list, recursos: list) -> str:
     """O que há a fazer neste pacote: `TRABALHO`, `MANUTENCAO` ou `OCIOSO`.
 
-    - `TRABALHO`: há mídia a pedir — ou, com `--midias nada`, falta o notebook, que é
-      exatamente o que `nada` pede.
+    - `TRABALHO`: há recurso a pedir — ou, com `--recursos nada`, falta o notebook,
+      que é exatamente o que `nada` pede.
     - `MANUTENCAO`: nada novo, mas o notebook existe. O pacote segue sendo executado
-      para conferir as fontes (a lei que faltava e agora está no disco sobe) e para o
-      `--publicar`; não cria nada e não gasta quota.
+      para conferir as fontes (a lei que faltava e agora está no disco sobe); não
+      cria nada e não gasta quota.
     - `OCIOSO`: nada a pedir e nenhum notebook. Não se toca: criar o notebook aqui
-      deixava um vazio para trás a cada pacote cuja mídia já estava no disco.
+      deixava um vazio para trás a cada pacote cujo recurso já existia.
     """
     if tarefas:
         return TRABALHO
-    if not midias:                    # `--midias nada`: o pedido É o notebook
+    if not recursos:                  # `--recursos nada`: o pedido É o notebook
         return MANUTENCAO if pac.notebook_id else TRABALHO
     return MANUTENCAO if pac.notebook_id else OCIOSO
 
 
-def aplicar_limite(planos: list, limite: int, midias: list) -> list:
+def aplicar_limite(planos: list, limite: int, recursos: list) -> list:
     """Corta a lista depois do `limite`-ésimo pacote com TRABALHO.
 
     `planos` é lista de `(pacote, tarefas, pulados)`. O teto conta trabalho, não
@@ -218,67 +311,73 @@ def aplicar_limite(planos: list, limite: int, midias: list) -> list:
     for plano in planos:
         pac, tarefas, _ = plano
         dentro.append(plano)
-        if situacao(pac, tarefas, midias) == TRABALHO:
+        if situacao(pac, tarefas, recursos) == TRABALHO:
             feitos += 1
             if feitos >= limite:
                 break
     return dentro
 
 
+# --------------------------------------------------------------------------- #
+# endereços
+# --------------------------------------------------------------------------- #
 def url_do_notebook(notebook_id: str) -> str:
     """O endereço do notebook é derivável do id — não custa uma chamada de rede.
 
-    Compartilhar publicamente é OUTRA coisa (`sharing.set_public`), tem efeito de
-    acesso e fica atrás de flag própria.
+    O id vai percent-encodado com `safe=""`, como a biblioteca faz
+    (`_sharing_manager.build_share_url`): `/`, `?`, `#` e espaço não podem sair da
+    posição de caminho e reescrever o endereço.
     """
     if not notebook_id:
         return ""
-    return f"https://notebooklm.google.com/notebook/{notebook_id}"
+    return f"https://{HOST}/notebook/{quote(notebook_id, safe='')}"
 
 
-def extensao_de(nome: str) -> str:
-    return Path(nome).suffix.lower()
+def url_do_recurso(notebook_id: str, artefato_id: str) -> tuple[str, bool]:
+    """`(endereço, especifico)` de um recurso do notebook.
 
-
-# Brands do `ftyp` que identificam ÁUDIO puro dentro da família MP4. O resto da
-# família (`isom`, `mp42`, `avc1`, `dash`…) é genérico e serve para os dois, então
-# não decide sozinho — quem decide é o tipo da tarefa.
-BRANDS_AUDIO = (b"M4A ", b"M4B ", b"F4A ", b"M4P ")
-BRANDS_QUICKTIME = (b"qt  ",)
-
-
-def container_dos_bytes(cabecalho: bytes, tipo: str = "") -> str:
-    """Adivinha o container por assinatura, para não confiar na extensão declarada.
-
-    A biblioteca grava no caminho que recebe: se pedirmos `.m4a` e vier MP3, o
-    arquivo fica com nome errado e o site — que casa prefixo E extensão — não o vê.
-    Silêncio é o pior desfecho, então a extensão sai dos bytes.
-
-    `tipo` é a tarefa que originou o download (`podcast`/`video`/`report`), e existe
-    porque a caixa `ftyp` sozinha NÃO separa áudio de vídeo: até aqui qualquer `ftyp`
-    devolvia `.m4a`, inclusive o `ftypisom`/`ftypmp42` de um MP4. Como `.m4a` não está
-    em `EXTENSOES_ACEITAS["video"]`, **todo vídeo baixado** virava
-    `video-x.mp4.m4a.desconhecido`: sumia do site, e pior, o glob de `ja_existe`
-    passava a casar o arquivo morto e a mídia nunca mais era regerada — quota
-    queimada por um resultado invisível. Brand de áudio decide; brand genérico
-    devolve o container coerente com a tarefa.
+    Montado como a biblioteca monta o endereço de um recurso
+    (`build_share_url`: `…/notebook/<id>?artifactId=<id>`). `especifico` é False
+    quando não há identificador do recurso: aí o endereço é o DO NOTEBOOK, e quem
+    chama tem de dizer isso no JSON — não se inventa identificador.
     """
-    if len(cabecalho) >= 12 and cabecalho[4:8] == b"ftyp":
-        brand = cabecalho[8:12]
-        if brand in BRANDS_AUDIO:
-            return ".m4a"
-        if brand in BRANDS_QUICKTIME:
-            return ".mov"
-        # família MP4 genérica: o tipo da tarefa desempata
-        if tipo == "video":
-            return ".mp4"
-        return ".m4a"
-    if cabecalho[:3] == b"ID3" or cabecalho[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"):
-        return ".mp3"
-    if cabecalho[:4] == b"RIFF" and cabecalho[8:12] == b"WAVE":
-        return ".wav"
-    if cabecalho[:4] == b"OggS":
-        return ".ogg"
-    if re.match(rb"\s*(<!DOCTYPE|<html)", cabecalho, re.I):
-        return ".html"
-    return ""
+    base = url_do_notebook(notebook_id)
+    if not base or not artefato_id:
+        return base, False
+    return f"{base}?artifactId={quote(artefato_id, safe='')}", True
+
+
+# --------------------------------------------------------------------------- #
+# estado do notebook (`notebooklm_status`)
+# --------------------------------------------------------------------------- #
+def conferencia_completa(pac: Pacote) -> bool:
+    """Todo recurso de `notebooklm_midias_migradas` já tem link?
+
+    Mesma regra do `registrar_recurso.py`: sem a lista, ou com nome que não é
+    recurso, não há como saber o que falta conferir — e então não está completa.
+    """
+    migradas = pac.midias_migradas
+    return (bool(migradas) and all(m in POR_CHAVE for m in migradas)
+            and all(pac.link_de(m) for m in migradas))
+
+
+def proximo_estado(pac: Pacote, em_voo: bool) -> str:
+    """O `notebooklm_status` a gravar agora — igual ao atual quando não é para mexer.
+
+    Grava-se só `nao-criado`, `criado`, `gerando` e `conferir`. Os antigos
+    `completo` e `parcial` são lidos sem quebrar e NÃO são traduzidos: o que eles
+    viram é decisão da migração, não desta skill.
+
+    `conferir` só sai por um caminho, o mesmo do `registrar_recurso.py`: vira
+    `criado` quando todos os recursos migrados têm link. Uma geração em voo não o
+    cobre com `gerando` — o pedido em voo está no sidecar; a conferência pendente só
+    está aqui.
+    """
+    atual = pac.status
+    if atual == "conferir":
+        return "criado" if conferencia_completa(pac) else "conferir"
+    if em_voo:
+        return "gerando"
+    if atual in ("gerando", "nao-criado") and pac.notebook_id:
+        return "criado"
+    return atual

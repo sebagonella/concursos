@@ -1,70 +1,118 @@
 # concurso-notebooklm
 
 Executa automaticamente os pacotes NotebookLM que a `concurso-aprofunda` deixou
-prontos no vault: cria o notebook, sobe as fontes, gera as mídias e salva os arquivos
-com o nome que a `concurso-publica` reconhece — de modo que o site publique sem
-nenhum passo manual.
+prontos no vault: cria o notebook, sobe as fontes, gera os recursos **pedidos** e
+registra no pacote o **link** de cada um — que é o que a `concurso-publica` mostra no
+site. Nada é baixado para o vault.
 
-Versão atual: **0.6.0** — retomar depois da quota deixa de pedir de novo o que já estava em voo; falha do `generate` deixa de ser lida como quota; o teto de 6 h passa a ser de horas, não a virada do dia; `--nivel` e `--limite` que conta trabalho. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
+Versão atual: **0.7.0** — nada é baixado: a coleta registra no pacote o link de cada recurso; nada é gerado sem `--recursos`; áudio, vídeo, relatório, cartões e teste automatizados; `nlm_conferir.py` preenche links de notebook que já existe; compartilhamento com as contas do concurso. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
 
-O ciclo foi verificado ponta a ponta contra o NotebookLM com a `notebooklm-py`
-**0.7.3**, que é a faixa que o `requirements.txt` pina. Fora dela os comandos avisam.
+O ciclo criar → subir fontes → gerar áudio → acompanhar foi verificado ponta a ponta
+contra o NotebookLM com a `notebooklm-py` **0.7.3**, que é a faixa que o
+`requirements.txt` pina, em 2026-07-31. **O que entrou na 0.7.0 não foi executado
+contra a conta**: o endereço do recurso (`?artifactId=`), a geração de cartões e de
+teste, o `--append` do relatório, a listagem por `type_id` e o compartilhamento
+(`share status`, `share add`) foram conferidos no `--help` e no código-fonte da
+biblioteca, e exercitados contra um executável falso que recusa o que a CLI real
+recusa. Confira no primeiro uso real — a começar por abrir um link registrado.
 
 ## O problema que ela resolve
 
-O vault tem **158 pacotes prontos** e um punhado de mídias geradas. O gargalo nunca
+O vault tem **158 pacotes prontos** e um punhado de recursos gerados. O gargalo nunca
 foi ter o roteiro: é executá-lo 158 vezes, à mão, no Estúdio.
 
 ## Como usar
 
 ```bash
-# dispara (não espera: a geração leva minutos)
-python3 scripts/nlm_run.py --assuntos-dir <.../materia/assuntos> \
-    --leis-dir <.../04-MATERIAIS/leis-baixadas> --publicar
+# ver como está cada recurso — não gera nada, não toca a rede
+python3 scripts/nlm_run.py --assuntos-dir <.../materia/assuntos>
 
-# minutos depois, coleta o que ficou pronto
+# pedir recursos (não espera: a geração leva minutos)
+python3 scripts/nlm_run.py --assuntos-dir <.../materia/assuntos> \
+    --leis-dir <.../04-MATERIAIS/leis-baixadas> --recursos audio,relatorio
+
+# minutos depois, registra no pacote o link do que ficou pronto
 python3 scripts/nlm_coleta.py --assuntos-dir <...>
+
+# notebook que já existe: preenche os links que faltam, sem gerar nada
+python3 scripts/nlm_conferir.py --assuntos-dir <...> --dry-run
 ```
 
-`--dry-run` mostra o plano sem tocar em nada — e funciona **sem** a biblioteca
-instalada, porque é o relatório honesto do backlog.
+**Nada é gerado sem `--recursos`.** `--dry-run` mostra o plano sem tocar em nada — e
+funciona **sem** a biblioteca instalada, porque é o relatório honesto do backlog.
 
 Parou na quota (saída **4**)? Repita o **mesmo comando** no dia seguinte: o que já
-está no disco é pulado, e o que já foi pedido e ainda não foi coletado também. Para
+está feito é pulado, e o que já foi pedido e ainda não foi coletado também. Para
 recortar a matéria: `--assunto <slug>`, `--nivel padrao` e `--limite <n>`, que conta
 pacotes com trabalho. A lista completa de flags está no [SKILL.md](SKILL.md#todas-as-flags).
 
+### Vindo da 0.6.0
+
+| Antes | Agora |
+|---|---|
+| sem flag, gerava `podcast:deep-dive` | sem flag, só mostra a situação — peça com `--recursos` |
+| `--midias podcast,report` | `--recursos audio,relatorio` (as chaves do `notebooklm_link_*`) |
+| `report:briefing` · `report:blog` | `relatorio:briefing-doc` · `relatorio:blog-post` (os nomes que a CLI aceita) |
+| `--publicar` (link público) | não existe: compartilha-se com pessoas, pelo `.notebooklm.json` do concurso |
+| a coleta baixava o arquivo | a coleta grava o link; a mídia já baixada conta como "feito" e o `nlm_conferir.py` registra o link dela |
+| estado `completo` / `parcial` | `criado` / `gerando` / `conferir`; os antigos são lidos e não traduzidos |
+
 ## O que funciona
 
-- Ler o pacote e extrair o nome do notebook, o nome de cada arquivo de saída, um
-  prompt por gerável e as fontes a subir.
+- Ler o pacote e extrair o nome do notebook, o link de cada recurso, um prompt por
+  recurso e as fontes a subir — com ou sem os `arquivo_*` no frontmatter.
 - Resolver cada fonte num arquivo real do disco, reportando **por nome** o que faltar.
-- Criar o notebook só se ainda não houver um, e subir só a fonte que ainda não está
-  lá — reexecutar sobre 66 assuntos não duplica nem queima quota.
-- Disparar as gerações, guardando os `task_id` num sidecar, e coletar depois.
-- Retomar sem duplicar: mídia em voo não é pedida de novo, e pacote sem nada a fazer
-  não ganha notebook.
-- Nomear o arquivo baixado pelo container **real**, corrigindo o pacote se divergir.
-- Gravar no vault o id, o endereço, o estado e a data — de forma atômica.
-- Parar na quota **por tipo** (áudio esgotado não impede report) e sair com **4**,
+- Criar o notebook só se ainda não houver um (o criado à mão, de que o pacote só tem
+  o endereço, conta), e subir só a fonte que ainda não está lá.
+- Disparar as gerações pedidas, guardando os `task_id` num sidecar, e coletar depois:
+  o que ficou pronto vira `notebooklm_link_<recurso>` no pacote.
+- Não regerar o que já está feito: link registrado, mídia antiga na pasta ou recurso
+  listado em `notebooklm_midias_migradas`. Nem o que está em voo.
+- Conferir um notebook que já existe e preencher os links que faltam — sem escolher
+  entre dois recursos do mesmo tipo e sem trocar um link por outro: os dois casos
+  viram pendência nomeada no JSON.
+- Compartilhar o notebook, como leitor, com as contas do `.notebooklm.json` do
+  concurso — sem que nenhuma conta apareça em saída, log ou arquivo.
+- Gravar no vault o id, o endereço, o estado, a data e os links — de forma atômica,
+  mudando só as linhas tocadas.
+- Parar na quota **por tipo** (áudio esgotado não impede relatório) e sair com **4**,
   que é o código de "rode de novo amanhã" — só para quota: falha de rede, de
   autenticação ou de flag no `generate` sai **2** e não interrompe a matéria.
 - Avisar quando o `notebooklm` encontrado está fora da faixa verificada, antes de
   tocar a rede.
 
-## Geráveis
+## Recursos
 
-| Gerável | Variantes | Padrão |
+| `--recursos` | Variantes | Padrão |
 |---|---|---|
-| `podcast` | `deep-dive` · `brief` · `critique` · `debate` | `deep-dive` |
+| `audio` | `deep-dive` · `brief` · `critique` · `debate` | `deep-dive` |
 | `video` | `explainer` · `brief` | `explainer` |
-| `report` | `custom` · `study-guide` · `briefing` · `blog` | `custom` |
+| `relatorio` | `custom` · `study-guide` · `briefing-doc` · `blog-post` | `custom` |
+| `cartoes` | — (quantidade e dificuldade seguem o nível) | — |
+| `teste` | — (quantidade e dificuldade seguem o nível) | — |
 
-Default: `podcast:deep-dive`. Tokens especiais: `nada` e `tudo`.
+Não há recurso padrão. Tokens especiais: `tudo` (os cinco) e `nada` (só o notebook e
+as fontes).
 
-**Mapa mental está fora da automação**: a biblioteca não aceita prompt customizado
-para ele, e o download vem em JSON — formato que o site não reconhece como mídia.
-Pedi-lo é recusado com a razão. Gere-o à mão pelo roteiro do pacote.
+**Mapa mental continua manual**: o `generate mind-map` não recebe o prompt do pacote
+como os outros (não tem argumento, só `--instructions`), é síncrono e muda de tipo
+padrão na 0.8.0. Pedi-lo é recusado com a razão. Gere-o à mão com o prompt do pacote
+e registre o link com o `registrar_recurso.py` da `concurso-aprofunda` — ou rode o
+`nlm_conferir.py`, que o acha no notebook.
+
+## Compartilhar com pessoas
+
+Crie `<CONCURSO>/.notebooklm.json` na raiz da pasta do concurso, **no vault** (nunca
+neste repositório):
+
+```json
+{"compartilhar_com": ["pessoa@example.com"]}
+```
+
+O `nlm_run.py` compartilha o notebook que cria e o `nlm_conferir.py` o que confere —
+como leitor, sem link público e sem e-mail de aviso; `--sem-compartilhar` pula. As
+contas não aparecem em saída nenhuma: só a contagem. Sem o arquivo, nada é
+compartilhado, e o comando diz isso.
 
 ## Dependência
 
@@ -121,7 +169,11 @@ Passam **sem** a biblioteca instalada, e os pacotes usados como fixture são ger
 pelo `notebooklm_pack.py` de verdade — fixture que inventa o que o gerador não produz
 é teste que se autoconfirma.
 
-Os dois comandos e a `PortaCLI` são exercitados contra `scripts/tests/cli_falsa.py`,
+Os três comandos e a `PortaCLI` são exercitados contra `scripts/tests/cli_falsa.py`,
 um `notebooklm` de mentira que os testes passam em `--executavel`: sem rede e sem a
-biblioteca. As formas de JSON dele foram lidas no código-fonte da `notebooklm-py`
-0.7.3; ao subir a faixa, confira-as de novo.
+biblioteca. Ele **recusa o que a CLI real recusa** — opção, valor de escolha fechada
+e argumento a mais, por subcomando, como o Click (exit 2). A lista de cada subcomando
+foi transcrita do `--help` da `notebooklm-py` 0.7.3 e as formas de JSON, lidas no
+código-fonte dela; onde a biblioteca está instalada na faixa verificada, um teste
+compara a lista com o `--help` do executável real (só `--help`, sem rede). Ao subir a
+faixa, é esse teste que diz o que mudou.
