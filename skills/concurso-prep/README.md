@@ -208,10 +208,11 @@ concurso-prep --modo previsto --edital "99_INBOX/OUTROS/edital-2022.pdf" --cargo
 concurso-prep --reconciliar --edital "99_INBOX/OUTROS/edital-oficial.pdf" --cargo "Analista Administrativo" --modo oficial
 ```
 
-- Preserva a versão prevista intacta, renomeando para `_V1-PREVISTO` (seu progresso fica salvo)
-- Gera `_V2-OFICIAL` nova, com datas reais
-- Produz `00-DIFF-PREVISTO-VS-OFICIAL.md` mostrando 🟢 mantidos / 🔴 removidos / 🆕 novos / 🔀 alterados
-- Migra automaticamente o progresso dos tópicos que continuam valendo
+- Não toca na versão prevista: a pasta fica onde está, com o mesmo nome (seu progresso fica salvo)
+- Gera a versão oficial em pasta nova, ao lado (`{ORGAO}_{ANO}`), com datas reais
+- `scripts/reconciliar.py` amarra as duas (`versao` e `reconciliado_de` no `.meta.json`), copia o que é do concurso (documentos oficiais, normas e provas já baixadas) e prova por hash que a prevista não mudou
+- Produz `00-DIFF-PREVISTO-VS-OFICIAL.md`: o que da previsão se confirmou, matéria a matéria (🟢 mantido / 🔀 alterado / ↪ em outra matéria / ❔ não confirmado / 🆕 novo)
+- O estudo já feito (aprofundamentos, baralhos, radar) continua válido na pasta anterior; o relatório lista o que cada skill dona ainda tem de levar. A migração de progresso dos mapas é assistida, e só entra se houver caixa marcada
 
 ---
 
@@ -384,6 +385,8 @@ concurso-prep/
 │   ├── edital_hash.py          # FONTE DE VERDADE do edital_hash (texto + PDF)
 │   ├── diff_editais.py         # diff do programa e da estrutura, POR CARGO; previsto matéria a matéria
 │   ├── validate_parsed.py      # valida a saída da Etapa 2 contra o schema
+│   ├── versoes.py              # cadeia de versões: quem substitui quem, qual é a viva
+│   ├── reconciliar.py          # amarra a oficial à prevista (simulação por padrão)
 │   ├── validate_output.py      # validação final (--sem-log, --base)
 │   ├── log_helper.py           # logging
 │   └── tests/test_smoke.py     # suíte standalone (sem pytest)
@@ -396,7 +399,7 @@ concurso-prep/
 
 ## 📜 Changelog
 
-Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.18.0** — o validador entende a versão leve do concurso inaugural, confere a identidade do concurso nos arquivos e o link por caminho morto, e ganha `--sem-log` e `--base`. Na 1.17.0: o diff não descarta mais o previsto quando o cargo muda de nome.
+Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.19.0** — a reconciliação não renomeia mais pasta: a oficial nasce ao lado, a versão vira metadado (`versoes.py`) e `reconciliar.py` amarra as duas e rende o `00-DIFF`, sem escrever na anterior. Na 1.18.0: o validador entende a versão leve e confere a identidade do concurso.
 
 ---
 

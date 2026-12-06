@@ -2027,6 +2027,7 @@ def test_diff_carregar_materias_le_os_tres_formatos():
 # validate_output — versão leve, identidade, caminho morto, --sem-log, --base
 # --------------------------------------------------------------------------- #
 import hashlib  # noqa: E402
+import shutil  # noqa: E402
 
 # Os quatro rótulos do `.meta.json` real da ANPD_2027_PREVISTO, texto por texto.
 _GERADO_SEM_REAL = ["mapas de matéria", "cronograma", "análise de banca", "pasta do cargo"]
@@ -2246,6 +2247,265 @@ def test_validador_base_separa_o_problema_novo():
         ruim.write_text("[]", encoding="utf-8")
         r, _ = _validar(b, "--base", ruim)
         assert r.returncode == 2 and "ERRO" in r.stderr
+
+
+# --------------------------------------------------------------------------- #
+# versoes.py + reconciliar.py — a pasta nunca é renomeada; versão é metadado
+# --------------------------------------------------------------------------- #
+def _hash_da_arvore(raiz: Path) -> str:
+    h = hashlib.sha256()
+    for p in sorted(raiz.rglob("*")):
+        if p.is_file():
+            h.update(f"{p.relative_to(raiz)}\0{hashlib.sha256(p.read_bytes()).hexdigest()}"
+                     f"\0{p.stat().st_mode & 0o777:o}\n".encode())
+        else:
+            h.update(f"D\0{p.relative_to(raiz)}\n".encode())
+    return h.hexdigest()
+
+
+def _par_para_reconciliar(base: Path):
+    """A prevista LEVE (espelho da ANPD real: documentos oficiais, normas baixadas,
+    lista de contas com modo 600, radar, dossiê) e, ao lado, a oficial como a skill a
+    deixa depois das 10 etapas: `.meta.json` no modo oficial, índice e pastas."""
+    ant = _montar_versao_leve(base)
+    (ant / "_COMUM/01-EDITAL/dossie-evidencias.md").write_text("# Dossiê\n", encoding="utf-8")
+    docs = ant / "_COMUM/01-EDITAL/documentos-oficiais"
+    docs.mkdir()
+    (docs / "portaria-autorizacao.pdf").write_bytes(b"%PDF-1.4 portaria\n")
+    leis = ant / "_COMUM/04-MATERIAIS/leis-baixadas"
+    leis.mkdir()
+    (leis / "00-INDICE.md").write_text("# Leis da prevista\n", encoding="utf-8")
+    (leis / "lei-13709-2018-lgpd.md").write_text("# LGPD\n\nArt. 1º\n", encoding="utf-8")
+    (leis / "lei-13709-2018-lgpd.pdf").write_bytes(b"%PDF-1.4 lgpd\n")
+    contas = ant / ".notebooklm.json"
+    contas.write_text(json.dumps({"compartilhar_com": ["fulana@example.com"]}), encoding="utf-8")
+    contas.chmod(0o600)
+    radar = ant / "_COMUM/09-RADAR"
+    radar.mkdir()
+    (radar / "radar.json").write_text(json.dumps({"concurso": ant.name, "fontes": []}), encoding="utf-8")
+
+    nova = base / "ANPD_2027"
+    for sub in ("_COMUM/01-EDITAL", "_COMUM/04-MATERIAIS", "_COMUM/05-HISTORICO-CONCURSO",
+                "_COMUM/06-SINERGIA"):
+        (nova / sub).mkdir(parents=True)
+    oficial = dict(_OFICIAL, modo="oficial", edital_hash="a" * 64)
+    (nova / ".meta.json").write_text(json.dumps(oficial, ensure_ascii=False), encoding="utf-8")
+    (nova / "00-INDICE.md").write_text("# ANPD 2027\n", encoding="utf-8")
+    (nova / "_COMUM/04-MATERIAIS/00-INDICE.md").write_text("# Materiais\n", encoding="utf-8")
+    return ant, nova
+
+
+def _reconciliar(*args):
+    r = subprocess.run([sys.executable, str(ROOT / "reconciliar.py"), *map(str, args)],
+                       capture_output=True, text=True)
+    return r, (json.loads(r.stdout) if r.stdout.strip().startswith("{") else None)
+
+
+def _versoes_mod():
+    import importlib
+    return importlib.import_module("versoes")
+
+
+def test_versoes_a_cadeia_se_le_no_meta_e_nao_no_nome():
+    v = _versoes_mod()
+    with tempfile.TemporaryDirectory() as d:
+        ant, nova = _par_para_reconciliar(Path(d))
+        assert v.rotulo(ant) == "V1-PREVISTO" and v.rotulo(nova) == "OFICIAL"
+        assert v.viva(ant) == ant and v.viva(nova) == nova           # ainda não amarradas
+        assert v.proximo_rotulo(ant) == "V2-OFICIAL"
+        p = v.propor_nome(ant, {"orgao_sigla": "ANPD", "ano": 2026})
+        assert p["nome"] == "ANPD_2027" and "ANPD_2026" in p["aviso"], p
+        assert v.propor_nome(nova)["nome"] is None                    # oficial não deduz nome
+
+        _mexer_no_meta(nova, lambda m: m.update(reconciliado_de=ant.name, versao="V2-OFICIAL"))
+        assert v.viva(ant) == nova and v.antecessora(nova) == ant
+        assert [p.name for p in v.cadeia(nova)] == [ant.name, nova.name]
+        assert v.descrever(ant)["e_a_viva"] is False
+        assert v.proximo_rotulo(nova) == "V3-RETIFICADO"
+
+        outra = Path(d) / "ANPD_2027_B"                               # bifurcação
+        outra.mkdir()
+        (outra / ".meta.json").write_text(json.dumps({"modo": "oficial", "reconciliado_de": ant.name}),
+                                          encoding="utf-8")
+        try:
+            v.viva(ant)
+            raise AssertionError("bifurcação não foi acusada")
+        except v.ErroDeCadeia as e:
+            assert "bifurca" in str(e)
+
+
+def test_reconciliar_diagnostico_com_edital_parseado_nao_grava_nada():
+    with tempfile.TemporaryDirectory() as d:
+        ant = _montar_versao_leve(Path(d) / "c")
+        parsed = Path(d) / "edital.parsed.json"
+        parsed.write_text(json.dumps(_OFICIAL, ensure_ascii=False), encoding="utf-8")
+        antes = _hash_da_arvore(Path(d) / "c")
+        r, j = _reconciliar("--anterior", ant, "--edital-parsed", parsed)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert j["aplicado"] is False and j["operacoes"] == []
+        assert j["nova"] == dict(j["nova"], pasta="ANPD_2027", existe=False, versao="V2-OFICIAL")
+        assert j["edital"]["veredito"] == "NAO-VERIFICADO"            # nunca fingir precisão
+        pc = j["diff"]["previsto"]["resumo"]["por_confianca"]
+        assert pc["certo"]["confirmadas"] == 1 and pc["certo"]["materias"] == 1, pc
+        assert j["diff"]["mapa_cargos"]["origem"] == "automatico"
+        assert "lingua-portuguesa" in j["materia_ids"]["reusados"]
+        assert _hash_da_arvore(Path(d) / "c") == antes
+
+        r, j = _reconciliar("--anterior", ant, "--edital-parsed", parsed, "--aplicar")
+        assert r.returncode == 2 and "--aplicar exige --nova" in j["recusado"][0]
+
+
+def test_reconciliar_simula_aplica_e_a_anterior_fica_intacta():
+    """O desenho inteiro num teste: simulação não grava; aplicar copia o que é do
+    concurso, amarra o meta e rende o 00-DIFF; a pasta anterior não muda um byte; a
+    segunda passada não acha o que fazer; e o validador aceita a pasta nova."""
+    with tempfile.TemporaryDirectory() as d:
+        c = Path(d) / "c"
+        ant, nova = _par_para_reconciliar(c)
+        bk = Path(d) / "backup"
+        tudo, so_ant = _hash_da_arvore(c), _hash_da_arvore(ant)
+
+        r, j = _reconciliar("--anterior", ant, "--nova", nova, "--backup-dir", bk)
+        assert r.returncode == 0 and j["aplicado"] is False, r.stdout + r.stderr
+        assert j["contagem"]["antes"] == {"A-FAZER": 6}, j["contagem"]
+        assert _hash_da_arvore(c) == tudo and not bk.exists()
+        assert "example.com" not in r.stdout                          # contas: nem na saída
+
+        r, j = _reconciliar("--anterior", ant, "--nova", nova, "--backup-dir", bk, "--aplicar")
+        assert r.returncode == 0 and j["aplicado"] is True, r.stdout + r.stderr
+        assert j["contagem"]["depois"] == {"JA-OK": 6} and j["anterior"]["intacta"] is True
+        assert _hash_da_arvore(ant) == so_ant
+        assert "example.com" not in r.stdout
+
+        meta = json.loads((nova / ".meta.json").read_text(encoding="utf-8"))
+        assert (meta["versao"], meta["reconciliado_de"], meta["pasta"]) == \
+               ("V2-OFICIAL", ant.name, "ANPD_2027")
+        assert meta["data_reconciliacao"] and meta["reconciliacao"]["materias"] == 4
+        assert (nova / ".notebooklm.json").read_bytes() == (ant / ".notebooklm.json").read_bytes()
+        assert (nova / ".notebooklm.json").stat().st_mode & 0o777 == 0o600
+        assert (nova / "_COMUM/01-EDITAL/documentos-oficiais/portaria-autorizacao.pdf").is_file()
+        assert (nova / "_COMUM/04-MATERIAIS/leis-baixadas/lei-13709-2018-lgpd.md").is_file()
+        # índice é da skill (ela regera); a base da previsão fica só na anterior
+        assert not (nova / "_COMUM/04-MATERIAIS/leis-baixadas/00-INDICE.md").exists()
+        assert not (nova / "_COMUM/01-EDITAL/base-composta.json").exists()
+        assert not (nova / "_COMUM/09-RADAR").exists()
+        rel = (nova / "00-DIFF-PREVISTO-VS-OFICIAL.md").read_text(encoding="utf-8")
+        assert "[[ANPD_2027_PREVISTO/_COMUM/01-EDITAL/dossie-evidencias|" in rel
+        assert "concurso-radar" in rel and "{" not in rel
+        # o backup guarda só o que foi ALTERADO na pasta nova: o meta
+        assert sorted(p.name for p in bk.iterdir()) == [".meta.json", "manifesto.json"]
+
+        guardado = _hash_da_arvore(c), _hash_da_arvore(bk)
+        r, j = _reconciliar("--anterior", ant, "--nova", nova, "--backup-dir", bk, "--aplicar")
+        assert r.returncode == 0 and j["contagem"]["antes"] == {"JA-OK": 6}, j["contagem"]
+        assert (_hash_da_arvore(c), _hash_da_arvore(bk)) == guardado
+
+        _, v = _validar(nova)
+        for check in ("versoes", "identidade", "wikilinks", "placeholders"):
+            assert _reais(v, check) == [], (check, v["resultados"][check])
+        _, v = _validar(ant)
+        assert any("substituída por ANPD_2027" in i for i in v["resultados"]["versoes"])
+        assert _reais(v, "versoes") == []
+
+
+def test_reconciliar_conflito_fica_o_da_nova_e_forcar_guarda_no_backup():
+    with tempfile.TemporaryDirectory() as d:
+        ant, nova = _par_para_reconciliar(Path(d) / "c")
+        bk = Path(d) / "backup"
+        lei = "_COMUM/04-MATERIAIS/leis-baixadas/lei-13709-2018-lgpd.md"
+        (nova / lei).parent.mkdir(parents=True)
+        (nova / lei).write_text("# a que a pasta nova baixou\n", encoding="utf-8")
+
+        r, j = _reconciliar("--anterior", ant, "--nova", nova, "--backup-dir", bk, "--aplicar")
+        assert r.returncode == 0, r.stdout
+        op = next(o for o in j["operacoes"] if o["arquivo"] == lei)
+        assert op["status"] == "CONFLITO" and "fica o da nova" in op["motivo"]
+        assert (nova / lei).read_text(encoding="utf-8") == "# a que a pasta nova baixou\n"
+
+        r, j = _reconciliar("--anterior", ant, "--nova", nova, "--backup-dir", bk,
+                            "--aplicar", "--forcar")
+        assert r.returncode == 0, r.stdout
+        assert (nova / lei).read_bytes() == (ant / lei).read_bytes()
+        assert (bk / lei).read_text(encoding="utf-8") == "# a que a pasta nova baixou\n"
+
+
+def test_reconciliar_refaz_o_miolo_do_diff_e_preserva_o_que_foi_escrito_fora():
+    with tempfile.TemporaryDirectory() as d:
+        ant, nova = _par_para_reconciliar(Path(d) / "c")
+        bk = Path(d) / "backup"
+        _reconciliar("--anterior", ant, "--nova", nova, "--backup-dir", bk, "--aplicar")
+        arq = nova / "00-DIFF-PREVISTO-VS-OFICIAL.md"
+        texto = arq.read_text(encoding="utf-8")
+        meu = "Minha leitura: parar Direito Administrativo, começar Controle Externo."
+        arq.write_text(texto.replace("O script não a refaz.", "O script não a refaz.\n\n" + meu),
+                       encoding="utf-8")
+        # a equivalência declarada muda o miolo (Tecnologia da Informação = Informática)
+        eq = Path(d) / "equivalencias.json"
+        eq.write_text(json.dumps(_EQUIV), encoding="utf-8")
+        r, j = _reconciliar("--anterior", ant, "--nova", nova, "--backup-dir", bk,
+                            "--equivalencias", eq, "--aplicar")
+        assert r.returncode == 0, r.stdout
+        op = next(o for o in j["operacoes"] if o["tipo"] == "diff")
+        assert op["status"] == "A-FAZER" and "fora delas fica" in op["motivo"], op
+        depois = arq.read_text(encoding="utf-8")
+        assert meu in depois and depois != texto
+        assert "| Tecnologia da Informação | Prováveis | ✅ | Informática |" in depois
+        assert (bk / arq.name).is_file()                              # a versão trocada
+
+        arq.write_text("# relatório escrito à mão, sem marcas\n", encoding="utf-8")
+        r, j = _reconciliar("--anterior", ant, "--nova", nova, "--backup-dir", bk,
+                            "--equivalencias", eq, "--aplicar")
+        op = next(o for o in j["operacoes"] if o["tipo"] == "diff")
+        assert op["status"] == "CONFLITO"
+        assert arq.read_text(encoding="utf-8") == "# relatório escrito à mão, sem marcas\n"
+
+
+def test_reconciliar_recusa_sem_gravar():
+    with tempfile.TemporaryDirectory() as d:
+        c = Path(d) / "c"
+        ant, nova = _par_para_reconciliar(c)
+        antes = _hash_da_arvore(c)
+
+        def recusa(*args):
+            r, j = _reconciliar(*args, "--aplicar")
+            assert r.returncode == 2 and j["aplicado"] is False, (args, r.stdout)
+            assert _hash_da_arvore(c) == antes, args
+            return " | ".join(j["recusado"])
+
+        assert "própria pasta anterior" in recusa("--anterior", ant, "--nova", ant)
+        assert "dentro da pasta do concurso" in recusa(
+            "--anterior", ant, "--nova", nova, "--backup-dir", nova / "backup")
+        assert "não é uma versão prevista" in recusa("--anterior", nova, "--nova", ant)
+        assert "--relatorio fica fora" in recusa(
+            "--anterior", ant, "--nova", nova, "--relatorio", ant / "relatorio.json")
+        assert "mapa de cargos" in recusa(
+            "--anterior", ant, "--nova", nova, "--mapa-cargos", "ESPECIALISTA=NAO-EXISTE")
+        longe = Path(d) / "outro" / "ANPD_2027"
+        shutil.copytree(nova, longe)
+        assert "AO LADO" in recusa("--anterior", ant, "--nova", longe)
+        sem_meta = c / "ANPD_2027_VAZIA"
+        sem_meta.mkdir()
+        antes = _hash_da_arvore(c)
+        assert "não tem .meta.json" in recusa("--anterior", ant, "--nova", sem_meta)
+        # a anterior já substituída por OUTRA pasta: reconcilia-se a partir da viva
+        _mexer_no_meta(nova, lambda m: m.update(reconciliado_de=ant.name, versao="V2-OFICIAL"))
+        terceira = c / "ANPD_2027_B"
+        shutil.copytree(nova, terceira)
+        _mexer_no_meta(terceira, lambda m: m.pop("reconciliado_de"))
+        antes = _hash_da_arvore(c)
+        assert "já foi substituída por ANPD_2027" in recusa("--anterior", ant, "--nova", terceira)
+
+
+def test_validador_acusa_cadeia_de_versoes_quebrada():
+    with tempfile.TemporaryDirectory() as d:
+        b = _montar_vault(Path(d))                                    # SEDES_2026, oficial
+        _, j = _validar(b)
+        assert j["resultados"]["versoes"] == []
+        _mexer_no_meta(b, lambda m: m.update(reconciliado_de="SEDES_2026_PREVISTO"))
+        _, j = _validar(b)
+        v = "\n".join(j["resultados"]["versoes"])
+        assert "aponta para uma pasta que não existe" in v, v
+        assert "sem `versao`" in v and "nenhum `00-DIFF-*.md`" in v, v
 
 
 def _run_standalone():

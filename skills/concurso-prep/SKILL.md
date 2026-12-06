@@ -1,6 +1,6 @@
 ---
 name: concurso-prep
-version: 1.18.0
+version: 1.19.0
 description: Use quando o usuário fornecer um edital de concurso público (PDF/DOCX/MD) e pedir para montar a estrutura de estudos completa, OU quando pedir para começar a estudar para um concurso ainda SEM edital/data (concurso previsto/esperado — usa o edital anterior como proxy), OU quando o edital oficial sair/for retificado e for preciso reconciliar/atualizar o que já foi gerado. Triggers comuns - "preparar concurso", "analisar edital", "montar cronograma de concurso", "estudar para concurso da {órgão}", "concurso previsto sem edital", "começar antes do edital", "edital saiu, atualizar", "edital foi retificado", "reconciliar edital". Gera no vault Obsidian estrutura completa - cronograma adaptativo (ou relativo sem datas no modo previsto), mapas por matéria, materiais de referência (leis baixadas em Markdown E PDF), histórico do órgão, provas anteriores e concursos com sinergia. Suporta multi-cargo (pasta única com subpastas por cargo), modo previsto (--modo previsto) e reconciliação/retificação (--reconciliar).
 ---
 
@@ -16,12 +16,12 @@ Esta skill orquestra a geração de uma estrutura de estudos completa para um co
 | `--cargo` | sim | — | Cargo pretendido. Multi-cargo: separar por vírgula. Ex: `"EDAS:Administração,TDAS:Administrativo"` |
 | `--modo` | não | `oficial` | `oficial` (edital vigente, com datas) ou `previsto` (concurso esperado, edital ainda não publicado — usa edital anterior como proxy, sem datas) |
 | `--base` | não | `edital-anterior` | (modo previsto) De onde vem o conteúdo previsto: `edital-anterior` (o `--edital` é o edital passado do mesmo concurso) ou `composta` (**concurso inaugural**, sem edital anterior do órgão: o conteúdo é composto de documentos oficiais + editais de referência — ver "Modo previsto com base composta"). Com `composta`, `--edital` não é exigido |
-| `--reconciliar` | não | false | Aciona o fluxo de reconciliação/atualização. Cobre DOIS casos: (a) **previsto → oficial** (o edital saiu): gera `V2-OFICIAL` lado a lado com `V1-PREVISTO`; (b) **oficial → oficial retificado** (o edital mudou): gera `V3-RETIFICADO` a partir da versão oficial vigente. A skill detecta o caso automaticamente pelo estado da pasta existente. Exige `--edital` apontando para o edital novo/retificado |
+| `--reconciliar` | não | false | Aciona o fluxo de reconciliação/atualização. Cobre DOIS casos: (a) **previsto → oficial** (o edital saiu): gera a versão oficial em pasta NOVA `{ORGAO}_{ANO}`, ao lado da prevista — que não é renomeada nem alterada —, e amarra as duas com `scripts/reconciliar.py`; (b) **oficial → oficial retificado** (o edital mudou): CASO B, ainda em prosa. A skill detecta o caso pela versão VIVA da cadeia (`scripts/versoes.py`). Exige `--edital` apontando para o edital novo/retificado |
 | `--ano-esperado` | não | ano corrente + 1 | (modo previsto) Ano estimado do concurso previsto, usado no nome da pasta `{ORGAO}_{ANO}_PREVISTO`. Ex: `--ano-esperado 2027` |
 | `--formatos-lei` | não | `md,pdf` | Formatos em que as leis baixadas são salvas: `md`, `pdf` ou ambos. Padrão gera os dois (Markdown para o vault + PDF fiel) |
 | `--vault-root` | não | auto-detect | Raiz do vault Obsidian |
 | `--horas-dia` | não | 4 | Horas disponíveis de estudo por dia |
-| `--force-overwrite` | não | false | Substituir pasta destino se já existir |
+| `--force-overwrite` | não | false | Substituir pasta destino se já existir. **Não vale na reconciliação**: versão anterior nunca é substituída nem renomeada |
 | `--no-download` | não | false | Pular downloads (modo offline) |
 
 ## Pré-condições
@@ -134,22 +134,14 @@ normal (CASO A).
 
 ### Reconciliação (`--reconciliar`): quando o edital oficial sai
 
-Quando o edital oficial é publicado, o usuário roda novamente com `--reconciliar --edital "caminho/edital-oficial.pdf" --modo oficial`. Decisão de design: **versão lado a lado**.
+Quando o edital oficial é publicado, o usuário roda novamente com `--reconciliar --edital "caminho/edital-oficial.pdf" --modo oficial`. Decisão de design: **versão lado a lado, e a pasta nunca é renomeada**.
 
-Comportamento:
-
-1. **Preserva a versão prevista intacta**: a pasta `{ORGAO}_{ANO}_PREVISTO` é renomeada para `{ORGAO}_{ANO}_V1-PREVISTO` (nada dentro dela é alterado — progresso, anotações e flashcards do aluno ficam preservados).
-2. **Gera a versão oficial nova**: cria `{ORGAO}_{ANO}_V2-OFICIAL` executando o fluxo completo no modo oficial (com datas reais).
-3. **Produz relatório de diff**: gera `{ORGAO}_{ANO}_V2-OFICIAL/00-DIFF-PREVISTO-VS-OFICIAL.md` comparando o conteúdo programático das duas versões:
-   - 🟢 **Matérias/tópicos mantidos** (estudar continua valendo — com link para o mapa V1 correspondente, para reaproveitar progresso)
-   - 🔴 **Matérias/tópicos removidos** (parar de estudar)
-   - 🆕 **Matérias/tópicos novos** (começar a estudar)
-   - 🔀 **Matérias/tópicos alterados** (revisar — ex: lei trocada, peso mudado)
-   - 📅 **Datas reais agora disponíveis** (cronograma convertido de relativo para ancorado na prova)
-4. **Migração de progresso assistida**: no diff, para cada tópico mantido, inclui instrução de como copiar a seção "Meu resumo" do mapa V1 para o V2 (a skill faz isso automaticamente quando o tópico é idêntico; sinaliza para revisão manual quando o tópico mudou).
-5. **Atualiza índice raiz**: o `00-INDICE.md` no nível `CONCURSOS/` passa a listar as duas versões, marcando V1 como "arquivada (prevista)" e V2 como "ativa (oficial)".
-
-O diff é calculado comparando os hashes e o texto do conteúdo programático armazenados em `.meta.json` de cada versão. O script `scripts/diff_editais.py` faz essa comparação e alimenta o template `diff-reconciliacao.md.tpl`.
+1. **A versão prevista não é tocada**: a pasta `{ORGAO}_{ANO}_PREVISTO` fica onde está, com o mesmo nome, byte a byte (`scripts/reconciliar.py` prova por hash). Renomeá-la quebrava de uma vez tudo o que carrega o nome da pasta: links por caminho, `concurso:` das notas, nome dos arquivos do aprofundamento, tag dos baralhos, `nome_notebook`, radar.
+2. **A versão oficial nasce ao lado**, em pasta nova `{ORGAO}_{ANO}` (o mesmo nome de um concurso que já nasce oficial), pelo fluxo completo no modo oficial, com datas reais.
+3. **A versão é metadado**: o `.meta.json` da nova recebe `versao: "V2-OFICIAL"` e `reconciliado_de: "<pasta prevista>"`. A versão viva é a que nenhuma irmã declara em `reconciliado_de` — pergunte a `scripts/versoes.py`, nunca ao sufixo do nome.
+4. **Relatório** em `{ORGAO}_{ANO}/00-DIFF-PREVISTO-VS-OFICIAL.md`, rendido por `reconciliar.py` a partir do `diff_editais.py`: o que da previsão se confirmou, matéria a matéria e por nível de confiança (🟢 mantido · 🔀 alterado · ↪ está em outra matéria · ❔ não confirmado · 🆕 novo), as matérias que não estavam previstas, os cargos, as estimativas conferidas (questões, datas) e o que o edital trouxe de estrutura.
+5. **O que é do concurso é copiado** para a nova (documentos oficiais, normas e provas já baixadas, lista de contas dos notebooks); **o que é da previsão fica só na anterior** (dossiê, base composta, editais de referência), com apontamento no relatório.
+6. **O estudo já feito** (aprofundamentos, baralhos, radar) continua válido na pasta anterior. Levá-lo para a nova é de cada skill dona; o relatório lista o que ficou pendente, sem fingir que fez.
 
 ### Re-execução no modo previsto (edital proxy atualizado, mas ainda sem oficial)
 
@@ -501,7 +493,9 @@ R.0.1 Descobrir a pasta-alvo do concurso (item 5: buscar por PREFIXO, não por a
       - Derivar {ORGAO} do edital novo. Listar em CONCURSOS/ todas as pastas que
         casem com "{ORGAO}_*" (qualquer ano/sufixo).
       - Para cada candidata, ler .meta.json e casar por orgao (+ cargo, se multi-cargo).
-      - Preferir, nesta ordem: *_V2-OFICIAL > *_OFICIAL (sem sufixo) > *_PREVISTO.
+      - A pasta-alvo é a versão VIVA da cadeia: `python3 scripts/versoes.py <candidata> --json`
+        (campo `viva`). NUNCA escolher pelo sufixo do nome: a pasta não é renomeada, e
+        depois de uma reconciliação a prevista continua se chamando `…_PREVISTO`.
 R.0.2 Calcular o hash com `python3 scripts/edital_hash.py <edital> --comparar <pasta-alvo>`.
       NAO calcule o hash de outro jeito: o script e a fonte de verdade e define a
       canonicalizacao do texto (CRLF, espaco no fim de linha, linhas em branco no
@@ -509,23 +503,54 @@ R.0.2 Calcular o hash com `python3 scripts/edital_hash.py <edital> --comparar <p
       BYTES do PDF e o BB gravou o do TEXTO — duas convencoes, e no SEDES o
       "edital identico" nunca era reconhecido.
       - Se IGUAL: avisar "o edital fornecido é idêntico ao já processado; nada a reconciliar"
-        e encerrar (a menos que --force-overwrite).
+        e encerrar.
       - Se DIFERENTE: seguir.
+      (Previsão por base composta não tem edital próprio: `edital_hash` é null e não há
+      o que comparar — segue.)
 R.0.3 Determinar o caso:
-      - CASO A (previsto → oficial): pasta-alvo é *_PREVISTO.
-      - CASO B (oficial → retificado): pasta-alvo já é oficial (*_OFICIAL ou *_V2-OFICIAL).
+      - CASO A (previsto → oficial): a pasta-alvo é uma versão prevista (`modo: previsto`).
+      - CASO B (oficial → retificado): a pasta-alvo já é oficial.
 ```
 
 ### CASO A — previsto → oficial
 
+A pasta prevista **não é renomeada nem alterada em momento algum**. Tudo o que se grava,
+grava-se na pasta nova.
+
 ```
-A.1 Renomear {ORGAO}_{ANO}_PREVISTO -> {ORGAO}_{ANO}_V1-PREVISTO
-    (NÃO alterar o conteúdo interno — preserva progresso, resumos, flashcards do aluno)
-A.2 Ler o .meta.json da V1 (conteúdo programático antigo)
-A.3 Executar as 10 etapas no modo oficial -> {ORGAO}_{ANO}_V2-OFICIAL (com datas reais)
-A.4 diff (V1 vs V2) com `scripts/diff_editais.py --v1 <pasta V1> --v2 <pasta V2> --json`;
-    gerar 00-DIFF-PREVISTO-VS-OFICIAL.md (diff-reconciliacao.md.tpl)
-    - a seção `previsto` do JSON responde "o que foi previsto se confirmou?" MATÉRIA A
+A.1 DIAGNÓSTICO, antes de gerar qualquer pasta (não grava nada):
+      python3 scripts/reconciliar.py --anterior <pasta prevista> \
+              --edital-parsed <edital.parsed.json da Etapa 2>
+    Ler no JSON e apresentar ao usuário:
+    - `nova.pasta`: o nome PROPOSTO para a pasta oficial — o da prevista sem o sufixo
+      (`ANPD_2027_PREVISTO` -> `ANPD_2027`). Edital de dezembro com prova no ano seguinte
+      faz o parser dizer outro ano: aí sai um aviso, e quem decide é o usuário
+      (`--nome-novo`). Nome é proposta, não derivação.
+    - `diff.previsto`: o que foi previsto se confirmou? (ver A.4)
+    - `diff.mapa_cargos`: quem virou quem.
+    - `materia_ids`: os ids da prevista que a oficial reaproveita. Os de
+      `novos_a_confirmar` são PROPOSTA — confirmar antes de gravar (materia_id.py).
+    - `estudo_na_anterior` e `pendencias_de_outras_skills`: o que já existe de estudo e
+      quem leva.
+A.2 Executar as 10 etapas no modo oficial -> pasta NOVA {ORGAO}_{ANO} (o nome confirmado
+    em A.1), reaproveitando os `materia_id` da prevista.
+A.3 Amarrar. Primeiro a simulação (é o padrão), depois, com o usuário de acordo:
+      python3 scripts/reconciliar.py --anterior <prevista> --nova <oficial> [--aplicar]
+    O script:
+    - copia o que é DO CONCURSO e continua valendo: `01-EDITAL/documentos-oficiais/`,
+      `04-MATERIAIS/leis-baixadas/`, `05-HISTORICO-CONCURSO/provas-anteriores/` e o
+      `.notebooklm.json` (por bytes, sem ler; nem o hash vai para a saída). Copia se
+      ausente; igual = JA-OK; diferente = CONFLITO e fica o da pasta nova (`--forcar`
+      troca, guardando o da nova no backup, fora do vault);
+    - grava no .meta.json da nova: `versao`, `reconciliado_de`, `data_reconciliacao`,
+      `pasta` e a contagem do diff (`reconciliacao`);
+    - rende `00-DIFF-PREVISTO-VS-OFICIAL.md` na raiz da nova.
+    Saída 0 = feito; 1 = o resultado não é o que a simulação previu; 2 = recusado (nada
+    gravado). `anterior.intacta` no JSON é a prova, por hash, de que a prevista não mudou.
+    NÃO copie à mão o que o script não copia: dossiê, base composta e editais de
+    referência são a base da PREVISÃO e ficam só na anterior (o relatório aponta).
+A.4 Ler o diff — é o mesmo `scripts/diff_editais.py`, que o reconciliar chama:
+    - a seção `previsto` responde "o que foi previsto se confirmou?" MATÉRIA A
       MATÉRIA: por nível de confiança (certas/prováveis), em quais cargos, e cada tópico
       como mantido, alterado, `movido` (está em OUTRA matéria do edital — NÃO é para
       parar de estudar) ou não confirmado. Traz também as matérias do edital que não
@@ -533,21 +558,33 @@ A.4 diff (V1 vs V2) com `scripts/diff_editais.py --v1 <pasta V1> --v2 <pasta V2>
       que abre o relatório.
     - `candidatas_a_equivalencia`: pares que PODEM ser a mesma matéria com outro nome.
       Decidir é seu juízo — escreva o `equivalencias.json` e rode de novo com
-      `--equivalencias` (com a V1 dada como pasta, o `01-EDITAL/equivalencias.json` da
-      base composta já é usado, e o resultado diz qual arquivo leu).
+      `--equivalencias` (o `01-EDITAL/equivalencias.json` da base composta já é usado
+      sozinho, e o resultado diz qual arquivo leu).
     - cargo que mudou de nome: o diff só casa cargo de MESMO nome. UM cargo previsto sem
       par no edital (o cargo provisório do concurso inaugural) é comparado com todos, e
       `mapa_cargos.origem` sai `automatico` — aí os números POR CARGO são alternativos
       (um por escolha de cargo) e não se somam. Em qualquer outro caso, pergunte ao
-      usuário quem virou quem e passe `--mapa-cargos V1=V2[,V2b]`; sem isso o cargo
-      antigo sai como "removido" e o novo como "novo".
-A.5 Migração de progresso assistida (regra do item 17, ver abaixo)
-A.6 Índice: V1-PREVISTO = "📦 arquivada"; V2-OFICIAL = "✅ ativa"
-A.7 Gravar no .meta.json da V2: reconciliado_de: V1-PREVISTO, data_reconciliacao,
-    edital_hash (novo), contagem de mudanças
+      usuário quem virou quem e passe `--mapa-cargos V1=V2[,V2b]`; sem isso o script
+      recusa (saída 2).
+A.5 Escrever, no 00-DIFF, a seção "O que muda no meu estudo": a leitura em prosa do
+    relatório. Só o miolo entre as marcas `reconciliar:inicio/fim` é refeito pelo
+    script; o que estiver fora delas é preservado em toda re-execução.
+A.6 Migração de progresso assistida (regra do item 17, abaixo) — só se
+    `estudo_na_anterior.caixas_marcadas` for maior que zero.
+A.7 Apresentar as `pendencias_de_outras_skills`: aprofundamentos e baralhos
+    (concurso-aprofunda), notebooks (concurso-notebooklm), radar (concurso-radar), site
+    (concurso-publica). Nenhuma é feita por esta skill; `comando: null` quer dizer que
+    ainda não existe script para aquilo — não improvise um.
+A.8 Validar: `validate_output.py <oficial>` (os checks `versoes` e `identidade` têm de
+    sair limpos) e `validate_output.py <prevista> --base <validação anterior>` (nada novo).
+    Índice raiz de CONCURSOS/: a prevista como "📦 anterior (prevista)"; a oficial como "✅ viva".
 ```
 
 ### CASO B — oficial → oficial RETIFICADO (item 4)
+
+> **Ainda em prosa.** `reconciliar.py` recusa este caso (saída 2). A regra do desenho
+> vale aqui também: a pasta oficial vigente **não é renomeada nem alterada**, e o nome
+> da pasta retificada é decisão a confirmar com o usuário antes de gerar.
 
 ```
 B.1 Determinar o próximo selo de versão da pasta oficial vigente:
@@ -626,14 +663,14 @@ Ao final (ambos os casos), apresentar sumário: tópicos mantidos/removidos/novo
 |---|---|---|
 | Oficial direto | `SEDES_2026` | `--modo oficial` (default), edital já publicado |
 | Previsto | `SEDES_2027_PREVISTO` | `--modo previsto`, sem edital ainda |
-| Pós-reconciliação (arquivada) | `SEDES_2027_V1-PREVISTO` | a versão prevista após o oficial sair |
-| Pós-reconciliação (ativa) | `SEDES_2027_V2-OFICIAL` | nova versão com datas reais + diff |
+| Pós-reconciliação (anterior) | `SEDES_2027_PREVISTO` — o MESMO nome | a versão prevista depois que o oficial saiu: não é renomeada; a oficial a declara em `reconciliado_de` |
+| Pós-reconciliação (viva) | `SEDES_2027` | versão oficial, em pasta nova: `versao: V2-OFICIAL` no `.meta.json`, datas reais + diff |
 
 No modo previsto, dentro da pasta:
 - `_COMUM/01-EDITAL/` contém `edital-proxy.pdf` (o anterior) em vez de `edital-original.pdf`
 - `02-CRONOGRAMA/` contém `cronograma-relativo.md` (não `cronograma-oficial.md`)
 - Todos os `.md` têm banner `> ⚠️ CONTEÚDO PROVISÓRIO`
-- A V2-OFICIAL inclui adicionalmente `00-DIFF-PREVISTO-VS-OFICIAL.md`
+- A versão oficial reconciliada inclui adicionalmente `00-DIFF-PREVISTO-VS-OFICIAL.md`
 
 ## Idempotência (re-execução)
 
@@ -685,7 +722,7 @@ Todos em `assets/templates/`:
 - `concursos-similares.md.tpl`
 - `discursiva.md.tpl`
 - `titulos.md.tpl` — **(Etapa 9b)** avaliação de títulos, por cargo elegível
-- `diff-reconciliacao.md.tpl` — **(reconciliação)** relatório previsto vs oficial
+- `diff-reconciliacao.md.tpl` — **(reconciliação)** moldura do `00-DIFF`; quem preenche é o `reconciliar.py`, não o agente
 - `dossie-base-composta.md.tpl` — **(previsto, base composta)** dossiê de evidências do concurso inaugural
 - `indice-pasta.md.tpl`
 - `status.md.tpl`
@@ -720,6 +757,8 @@ Em `scripts/`:
 - `migrar_meta.py` — **(migração)** completa o `.meta.json` de um concurso gerado por
   versão anterior: `cargos_validados`, `estrutura_prova_por_cargo`, `cargos_ids` e as
   matérias que ficaram de fora. Dry-run por padrão; pendência impede a escrita
+- `versoes.py` — a cadeia de versões de um concurso: rótulo, antecessora, sucessora e a versão VIVA, lidos do `.meta.json` (a pasta nunca é renomeada)
+- `reconciliar.py` — amarra a versão oficial à prevista: diagnóstico com o edital parseado (antes de gerar), e depois cópia do que é do concurso, campos de versão no `.meta.json` e o `00-DIFF` rendido. Simulação por padrão; nunca escreve na pasta anterior; backup fora do vault
 - `validate_output.py` — validação pós-geração; `--sem-log` (não escreve no vault) e `--base` (só os problemas novos contra uma validação anterior)
 - `log_helper.py` — utilitário de logging (com subpasta por concurso)
 - `tests/test_smoke.py` — suíte de smoke tests (pytest ou standalone)
