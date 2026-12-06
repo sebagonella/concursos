@@ -2,6 +2,13 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.1.1] - 2026-12-06
+
+### Corrigido
+- **Documentação:** o `SKILL.md` dizia que a `concurso-publica` não lê `09-RADAR/`. Desde a
+  0.28.0 dela, a linha do tempo e os itens viram a seção Radar do site; configuração e
+  estado continuam fora. Nenhum script mudou.
+
 ## [0.1.0] - 2026-12-05
 
 ### Adicionado

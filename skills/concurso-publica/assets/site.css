@@ -339,6 +339,26 @@ mark, .marcado { background: var(--marcatexto); padding: 0 .15em; }
                    gap: .5rem; padding: .35rem 0; border-bottom: 1px solid var(--pauta); }
 .midias-extra li:last-child { border-bottom: 0; }
 .midias-extra .rot { font-size: .88rem; }
+/* um grupo por subpasta do vault: o nome dela separa homônimos */
+.grupo-anexos { font-size: .92rem; margin: 1.2rem 0 .2rem; color: var(--grafite); }
+.grupo-anexos .meta, h2 .meta {
+  margin-left: .5rem; font-family: var(--fonte-dado); font-size: .72rem;
+  font-weight: 400; color: var(--grafite-fraco);
+}
+
+/* callout do Obsidian (`> [!warning]`): os de alerta levam a cor da correção */
+blockquote.callout-warning, blockquote.callout-danger,
+blockquote.callout-caution, blockquote.callout-important { border-left-color: var(--correcao); }
+
+/* ---------- seção Radar: notícias e atos oficiais, do mais novo ao mais antigo ---------- */
+.radar-nota { font-size: .84rem; color: var(--grafite-fraco); margin: .4rem 0 0; }
+.radar-nota + p { margin: .9rem 0 0; }
+.lista-radar .radar-cabeca { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem;
+                             margin-bottom: .25rem; }
+.lista-radar .radar-data { font-family: var(--fonte-dado); font-size: .74rem;
+                           color: var(--grafite-fraco); }
+.lista-radar .item-radar.critico { border-left: 3px solid var(--correcao); padding-left: .7rem; }
+.lista-radar .radar-origem { font-family: var(--fonte-dado); font-size: .72rem; }
 
 /* ---------- índice de concursos (raiz) ---------- */
 .concurso-item { border-left-width: 4px; }

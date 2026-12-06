@@ -77,7 +77,9 @@
                 "total": 0,
                 "feitos": 0
               },
-              "n_secoes": 1
+              "n_secoes": 1,
+              "subpasta": "",
+              "grupo": ""
             },
             {
               "arquivo": "edital-resumo.md",
@@ -89,7 +91,9 @@
                 "total": 0,
                 "feitos": 0
               },
-              "n_secoes": 2
+              "n_secoes": 2,
+              "subpasta": "",
+              "grupo": ""
             }
           ],
           "anexos": [
@@ -98,7 +102,8 @@
               "caminho": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/_COMUM/01-EDITAL/edital-original.pdf",
               "extensao": "pdf",
               "bytes": 10,
-              "subpasta": ""
+              "subpasta": "",
+              "grupo": ""
             }
           ],
           "n_documentos": 2,
@@ -123,7 +128,9 @@
                 "total": 0,
                 "feitos": 0
               },
-              "n_secoes": 1
+              "n_secoes": 1,
+              "subpasta": "",
+              "grupo": ""
             }
           ],
           "anexos": [
@@ -132,7 +139,8 @@
               "caminho": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/_COMUM/04-MATERIAIS/leis-baixadas/lei-1234-1990.pdf",
               "extensao": "pdf",
               "bytes": 12,
-              "subpasta": "leis-baixadas"
+              "subpasta": "leis-baixadas",
+              "grupo": "Leis baixadas"
             }
           ],
           "n_documentos": 1,
@@ -160,7 +168,9 @@
                 "total": 0,
                 "feitos": 0
               },
-              "n_secoes": 1
+              "n_secoes": 1,
+              "subpasta": "",
+              "grupo": ""
             }
           ],
           "anexos": [
@@ -169,7 +179,8 @@
               "caminho": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/_COMUM/05-HISTORICO-CONCURSO/provas-anteriores/prova-2019.pdf",
               "extensao": "pdf",
               "bytes": 14,
-              "subpasta": "provas-anteriores"
+              "subpasta": "provas-anteriores",
+              "grupo": "Provas anteriores"
             }
           ],
           "n_documentos": 1,
@@ -194,7 +205,9 @@
                 "total": 0,
                 "feitos": 0
               },
-              "n_secoes": 1
+              "n_secoes": 1,
+              "subpasta": "",
+              "grupo": ""
             }
           ],
           "anexos": [],
@@ -254,7 +267,9 @@
                 "total": 1,
                 "feitos": 0
               },
-              "n_secoes": 1
+              "n_secoes": 1,
+              "subpasta": "",
+              "grupo": ""
             }
           ],
           "anexos": [],
@@ -301,7 +316,9 @@
                 "total": 0,
                 "feitos": 0
               },
-              "n_secoes": 1
+              "n_secoes": 1,
+              "subpasta": "",
+              "grupo": ""
             }
           ],
           "anexos": [],
@@ -327,7 +344,9 @@
                 "total": 1,
                 "feitos": 0
               },
-              "n_secoes": 0
+              "n_secoes": 0,
+              "subpasta": "",
+              "grupo": ""
             }
           ],
           "anexos": [],
@@ -996,6 +1015,10 @@
     "bytes": 0,
     "pastas": []
   },
+  "backups_no_conteudo": {
+    "arquivos": 0,
+    "bytes": 0
+  },
   "cargos": [
     {
       "tipo": "comum",
@@ -1020,7 +1043,9 @@
                 "total": 0,
                 "feitos": 0
               },
-              "n_secoes": 1
+              "n_secoes": 1,
+              "subpasta": "",
+              "grupo": ""
             },
             {
               "arquivo": "edital-resumo.md",
@@ -1032,7 +1057,9 @@
                 "total": 0,
                 "feitos": 0
               },
-              "n_secoes": 2
+              "n_secoes": 2,
+              "subpasta": "",
+              "grupo": ""
             }
           ],
           "anexos": [
@@ -1041,7 +1068,8 @@
               "caminho": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/_COMUM/01-EDITAL/edital-original.pdf",
               "extensao": "pdf",
               "bytes": 10,
-              "subpasta": ""
+              "subpasta": "",
+              "grupo": ""
             }
           ],
           "n_documentos": 2,
@@ -1066,7 +1094,9 @@
                 "total": 0,
                 "feitos": 0
               },
-              "n_secoes": 1
+              "n_secoes": 1,
+              "subpasta": "",
+              "grupo": ""
             }
           ],
           "anexos": [
@@ -1075,7 +1105,8 @@
               "caminho": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/_COMUM/04-MATERIAIS/leis-baixadas/lei-1234-1990.pdf",
               "extensao": "pdf",
               "bytes": 12,
-              "subpasta": "leis-baixadas"
+              "subpasta": "leis-baixadas",
+              "grupo": "Leis baixadas"
             }
           ],
           "n_documentos": 1,
@@ -1103,7 +1134,9 @@
                 "total": 0,
                 "feitos": 0
               },
-              "n_secoes": 1
+              "n_secoes": 1,
+              "subpasta": "",
+              "grupo": ""
             }
           ],
           "anexos": [
@@ -1112,7 +1145,8 @@
               "caminho": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/_COMUM/05-HISTORICO-CONCURSO/provas-anteriores/prova-2019.pdf",
               "extensao": "pdf",
               "bytes": 14,
-              "subpasta": "provas-anteriores"
+              "subpasta": "provas-anteriores",
+              "grupo": "Provas anteriores"
             }
           ],
           "n_documentos": 1,
@@ -1137,7 +1171,9 @@
                 "total": 0,
                 "feitos": 0
               },
-              "n_secoes": 1
+              "n_secoes": 1,
+              "subpasta": "",
+              "grupo": ""
             }
           ],
           "anexos": [],
@@ -1197,7 +1233,9 @@
                 "total": 1,
                 "feitos": 0
               },
-              "n_secoes": 1
+              "n_secoes": 1,
+              "subpasta": "",
+              "grupo": ""
             }
           ],
           "anexos": [],
@@ -1244,7 +1282,9 @@
                 "total": 0,
                 "feitos": 0
               },
-              "n_secoes": 1
+              "n_secoes": 1,
+              "subpasta": "",
+              "grupo": ""
             }
           ],
           "anexos": [],
@@ -1270,7 +1310,9 @@
                 "total": 1,
                 "feitos": 0
               },
-              "n_secoes": 0
+              "n_secoes": 0,
+              "subpasta": "",
+              "grupo": ""
             }
           ],
           "anexos": [],
