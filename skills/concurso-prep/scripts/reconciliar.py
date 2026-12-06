@@ -229,9 +229,11 @@ def camada_de_estudo(anterior: Path) -> dict:
             "caixas_marcadas": marcadas, "caixas": total}
 
 
-def pendencias_de_outras_skills(estudo: dict, nova_nome: str) -> list[dict]:
+def pendencias_de_outras_skills(estudo: dict, nova_nome: str, anterior: Path | None = None,
+                                alvo: Path | None = None) -> list[dict]:
     """O que esta' fora do alcance deste script, com quem resolve. Honesto sobre o
-    que ainda nao tem ferramenta: comando `null` = nao existe script para isso."""
+    que ainda nao tem ferramenta: comando `null` = nao existe script para isso.
+    `alvo` e' a pasta nova (pode ainda nao existir, no diagnostico)."""
     p = []
     if estudo["aprofundamentos"]:
         p.append({"skill": "concurso-aprofunda",
@@ -247,12 +249,19 @@ def pendencias_de_outras_skills(estudo: dict, nova_nome: str) -> list[dict]:
                            "já criado: o pacote levado para a pasta nova herda o notebook, mas o "
                            "nome da fonte dentro dele continua o antigo",
                   "comando": None, "motivo": "acerto manual no NotebookLM"})
-    if estudo["radar"]:
+    radar_ja_levado = alvo is not None and any(alvo.glob("*/09-RADAR/radar.json"))
+    if estudo["radar"] and not radar_ja_levado:
+        script = Path(__file__).resolve().parents[2] / "concurso-radar" / "scripts" / "radar_transportar.py"
         p.append({"skill": "concurso-radar",
                   "o_que": f"o radar continua rodando na pasta anterior ({', '.join(estudo['radar'])})"
-                           " e segue avisando; levar a linha do tempo para a pasta nova é da "
-                           "concurso-radar",
-                  "comando": None, "motivo": "ainda não há script de transporte do radar"})
+                           f" e segue avisando; levá-lo para {nova_nome} é da concurso-radar "
+                           "(`radar_transportar.py`: copia a linha do tempo, as notas e o estado "
+                           "trocando o identificador; daí em diante a anterior é pulada)",
+                  "comando": (f"python3 {script if script.is_file() else '<skill concurso-radar>/scripts/radar_transportar.py'}"
+                              f" --anterior {anterior if anterior is not None else '<pasta anterior>'}"
+                              f" --nova {alvo if alvo is not None else '<pasta nova>'}"),
+                  "motivo": "simula por padrão (--aplicar grava); rodar na máquina do job "
+                            "diário, que é onde mora o estado do radar"})
     if estudo["caixas_marcadas"]:
         p.append({"skill": "concurso-prep",
                   "o_que": f"{estudo['caixas_marcadas']} de {estudo['caixas']} caixa(s) marcadas "
@@ -761,7 +770,9 @@ def main(argv=None) -> int:
                                if not h1 and meta_ant.get("base_previsao") else "")}
 
     estudo = camada_de_estudo(anterior)
-    pendencias = pendencias_de_outras_skills(estudo, nome_novo or "a pasta nova")
+    pendencias = pendencias_de_outras_skills(
+        estudo, nome_novo or "a pasta nova", anterior,
+        nova if nova is not None else (anterior.parent / nome_novo if nome_novo else None))
     ids = ids_de_materia(meta_ant, v2)
     if ids["novos_a_confirmar"]:
         saida["avisos"].append(f"{len(ids['novos_a_confirmar'])} `materia_id` são PROPOSTA: "

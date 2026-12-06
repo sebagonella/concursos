@@ -1,6 +1,6 @@
 ---
 name: concurso-radar
-version: 0.1.1
+version: 0.2.0
 description: >
   Use quando o usuário quiser ACOMPANHAR as notícias e os atos oficiais de um concurso
   que já tem pasta no vault — saber se o edital saiu, se houve retificação, mudança de
@@ -41,7 +41,9 @@ Duas consequências práticas:
   quando não há novidade.
 - **Você nunca escreve `.md` no vault.** Toda escrita passa pelo `radar_gravar.py`, que
   não sobrescreve nota nem linha existente. Você entrega um JSON com o seu julgamento;
-  título, endereço, data e fonte o gravador pega do que o coletor guardou.
+  título, endereço, data e fonte o gravador pega do que o coletor guardou. (O único outro
+  script que escreve em `09-RADAR/` é o `radar_transportar.py`, e só quando o concurso muda
+  de pasta numa reconciliação.)
 
 ## Parâmetros
 
@@ -69,6 +71,10 @@ a pasta do concurso.
 
 Os três arquivos ocultos são contabilidade da skill. **Não edite nenhum à mão**, e não
 escreva em nada fora desta pasta.
+
+Quando o concurso é reconciliado (o edital saiu e a `concurso-prep` criou a versão oficial
+numa pasta ao lado), esta pasta **não se move sozinha**: ver
+[Concurso reconciliado](#concurso-reconciliado-o-radar-muda-de-pasta).
 
 ## Fluxo interativo — `/concurso-radar {CONCURSO}`
 
@@ -322,6 +328,52 @@ Cada fonte: `id` (minúsculas e hífen, único), `tipo`, `url`, `origem` (`ofici
 
 Exemplo completo em `examples/radar-ANPD_2027_PREVISTO.json`.
 
+## Concurso reconciliado: o radar muda de pasta
+
+Na reconciliação a pasta do concurso **não é renomeada**: a versão oficial nasce ao lado
+(`ANPD_2027`) e declara `reconciliado_de: ANPD_2027_PREVISTO` no `.meta.json`. O radar não
+vai junto por conta própria, e isso é de propósito:
+
+- **Enquanto a pasta nova não tem `radar.json`, o radar continua na anterior** — coleta,
+  classifica e grava lá, como sempre. Pará-lo no instante em que a oficial nasce seria
+  ficar cego bem na hora do edital.
+- **Levar é copiar trocando o identificador**, porque o nome do concurso está dentro do
+  radar: no `concurso:` de cada nota, nos links da linha do tempo, no `radar.json` e no
+  estado. Quem faz é o `radar_transportar.py`, nunca você à mão.
+- **Depois de levado, o radar roda só na pasta nova.** A anterior fica como registro,
+  byte a byte, e passa a ser pulada: o job diário escreve `substituído por … — pulado`, e
+  coletor e gravador devolvem `concurso_substituido` para quem insistir nela.
+
+```bash
+python3 $S/radar_transportar.py --anterior {PASTA ANTERIOR} --nova {PASTA NOVA}            # simula
+python3 $S/radar_transportar.py --anterior {PASTA ANTERIOR} --nova {PASTA NOVA} --aplicar  # grava
+```
+
+1. Rode a **simulação** e mostre ao usuário: quantas notas vão, as `tags` escolhidas e os
+   avisos. As tags do concurso nas notas levadas passam a ser as que as notas da pasta nova
+   já usam (`tags.origem` diz de onde vieram); se a pasta nova não tiver nenhuma, o script
+   mantém as da anterior e avisa — pergunte ao usuário e passe `--tags`.
+2. Com o sim dele, rode com `--aplicar`. É escrita no vault: vale a regra de confirmar antes.
+3. Confira no JSON: `anterior_intacta: true`, `contagem.depois` só com `JA-OK` e
+   `radar_ativo_em` igual à pasta nova.
+
+O que vai: as notas de `itens/`, a `00-LINHA-DO-TEMPO.md`, o `.radar-estado.json` (o que
+já foi visto, os pendentes, os erros por fonte) e, por último, o `radar.json`. O lote e o
+último resultado não vão: são de uma execução, não do concurso.
+
+Três coisas que o script decide e você respeita:
+
+- **Arquivo que já existe na pasta nova e difere é `CONFLITO` e fica como está.** `--forcar`
+  troca, guardando a versão da pasta nova no backup, fora do vault — só com pedido
+  explícito do usuário. Linha do tempo e estado que já têm tudo o que a anterior tinha
+  contam como feitos, mesmo tendo crescido depois.
+- **Rode na máquina onde o job diário roda.** O estado é arquivo oculto e mora lá; levado
+  de outra máquina, o que foi descartado por relevância baixa pode reaparecer (o script
+  avisa quando não acha o estado).
+- **Saída 2 é recusa, e nada foi gravado**: a pasta nova não declara `reconciliado_de`
+  (rode antes a reconciliação da `concurso-prep`), a anterior não tem radar, ou o
+  `--backup-dir` cai dentro do vault.
+
 ## Erros que os scripts devolvem
 
 Os dois scripts imprimem JSON no stdout também quando falham (`{"erro": …, "detalhe": …,
@@ -333,6 +385,7 @@ Os dois scripts imprimem JSON no stdout também quando falham (`{"erro": …, "d
 | `config_invalida` | Mostre `problemas` ao usuário. Não conserte o `radar.json` por conta própria no modo headless |
 | `estado_corrompido`, `estado_de_outro_concurso` | Pare e relate. Não apague o estado: sem ele, o que sobra de memória é a linha do tempo |
 | `lote_invalido` | O seu JSON está errado. Nada foi gravado; corrija e repita |
+| `concurso_substituido` | O concurso foi reconciliado e o radar já está na versão nova. Rode com a pasta que a mensagem indica; não grave na anterior |
 | `conteudo_inesperado`, `timeout`, `rede`, `http_NNN` (em `fontes_com_erro`) | A fonte falhou e as outras seguiram. Relate; não tente outra forma de consultar |
 
 ## O que esta skill não faz
@@ -341,6 +394,8 @@ Os dois scripts imprimem JSON no stdout também quando falham (`{"erro": …, "d
 - Não afirma que um edital saiu porque a imprensa disse que saiu.
 - Não altera o plano de estudo. O efeito de uma novidade sobre mapas e cronograma é
   trabalho da `concurso-prep` (`--reconciliar`), disparado por uma pessoa.
+- Não segue o concurso para a pasta nova sozinha: depois da reconciliação o radar continua
+  na anterior até alguém rodar o `radar_transportar.py`.
 - Não publica nada por conta própria: quem leva `09-RADAR/` ao site é a `concurso-publica`
   (seção Radar, desde a 0.28.0), no build seguinte. Configuração (`radar.json`) e estado
   (`.radar-estado.json`) nunca são publicados.

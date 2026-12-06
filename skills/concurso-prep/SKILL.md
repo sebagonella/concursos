@@ -1,6 +1,6 @@
 ---
 name: concurso-prep
-version: 1.19.0
+version: 1.19.1
 description: Use quando o usuário fornecer um edital de concurso público (PDF/DOCX/MD) e pedir para montar a estrutura de estudos completa, OU quando pedir para começar a estudar para um concurso ainda SEM edital/data (concurso previsto/esperado — usa o edital anterior como proxy), OU quando o edital oficial sair/for retificado e for preciso reconciliar/atualizar o que já foi gerado. Triggers comuns - "preparar concurso", "analisar edital", "montar cronograma de concurso", "estudar para concurso da {órgão}", "concurso previsto sem edital", "começar antes do edital", "edital saiu, atualizar", "edital foi retificado", "reconciliar edital". Gera no vault Obsidian estrutura completa - cronograma adaptativo (ou relativo sem datas no modo previsto), mapas por matéria, materiais de referência (leis baixadas em Markdown E PDF), histórico do órgão, provas anteriores e concursos com sinergia. Suporta multi-cargo (pasta única com subpastas por cargo), modo previsto (--modo previsto) e reconciliação/retificação (--reconciliar).
 ---
 
@@ -574,7 +574,10 @@ A.6 Migração de progresso assistida (regra do item 17, abaixo) — só se
 A.7 Apresentar as `pendencias_de_outras_skills`: aprofundamentos e baralhos
     (concurso-aprofunda), notebooks (concurso-notebooklm), radar (concurso-radar), site
     (concurso-publica). Nenhuma é feita por esta skill; `comando: null` quer dizer que
-    ainda não existe script para aquilo — não improvise um.
+    ainda não existe script para aquilo — não improvise um. O radar tem: a pendência
+    traz o comando do `radar_transportar.py` (simula por padrão; aplicar é escrita no
+    vault, com o sim do usuário, na máquina onde o job diário roda). Até lá o radar
+    segue rodando na pasta prevista, e isso é o certo.
 A.8 Validar: `validate_output.py <oficial>` (os checks `versoes` e `identidade` têm de
     sair limpos) e `validate_output.py <prevista> --base <validação anterior>` (nada novo).
     Índice raiz de CONCURSOS/: a prevista como "📦 anterior (prevista)"; a oficial como "✅ viva".

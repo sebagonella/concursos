@@ -45,7 +45,7 @@ from radar_comum import (                                   # noqa: E402
     ARQ_LINHA_DO_TEMPO, ARQ_RESULTADO, CLASSES, CLASSES_CRITICAS, PASTA_ITENS, PASTA_RADAR,
     RE_ID_ITEM, RE_MARCA_LINHA, RELEVANCIAS, ErroRadar, agora, carregar_config,
     carregar_estado, data_local_de, gravar_json, normalizar, ordem_do_lote, pasta_radar,
-    salvar_estado, slug_de, tags_da_nota, truncar,
+    recusar_se_substituido, salvar_estado, slug_de, tags_da_nota, truncar,
 )
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "assets" / "templates"
@@ -282,6 +282,7 @@ def gravar(concurso_dir, lote, *, quando: datetime | None = None, dry_run: bool 
         raise ErroRadar("concurso_inexistente", f"pasta do concurso não existe: {concurso_dir}")
     concurso_dir = concurso_dir.resolve()
     cfg = carregar_config(concurso_dir)
+    recusar_se_substituido(concurso_dir)
     estado = carregar_estado(concurso_dir, cfg["concurso"])
     quando = quando or agora()
     itens = sorted(validar_lote(lote, cfg, estado), key=ordem_do_lote)

@@ -450,6 +450,55 @@ def salvar_estado(concurso_dir: Path, estado: dict) -> None:
     gravar_json(pasta_radar(concurso_dir) / ARQ_ESTADO, estado)
 
 
+def substituido_por(concurso_dir: Path) -> str | None:
+    """Nome da versão irmã que SUBSTITUI este concurso e já tem radar próprio — ou None.
+
+    Na reconciliação a pasta prevista não é renomeada: a oficial nasce ao lado e declara
+    `reconciliado_de: <prevista>` no `.meta.json`. Enquanto a oficial não tem
+    `09-RADAR/radar.json`, o radar continua AQUI (é ele quem avisa do edital, e parar
+    seria ficar cego justamente quando o edital sai). Depois do transporte
+    (`radar_transportar.py`) há dois `radar.json` na cadeia, e o que vale é o da versão
+    mais nova: este concurso passa a ser pulado.
+
+    Anda a cadeia inteira (prevista -> oficial -> retificada): o radar pode ter sido
+    levado direto para a terceira versão, e a do meio não ter radar.
+    """
+    concurso_dir = Path(concurso_dir)
+    metas: dict[str, dict] = {}
+    try:
+        for irma in sorted(concurso_dir.parent.iterdir()):
+            if not irma.is_dir() or irma.name.startswith("."):
+                continue
+            try:
+                meta = json.loads((irma / ".meta.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(meta, dict):
+                metas[irma.name] = meta
+    except OSError:
+        return None
+    atual, vistos = concurso_dir.name, {concurso_dir.name}
+    while True:
+        seguintes = sorted(n for n, m in metas.items()
+                           if m.get("reconciliado_de") == atual and n not in vistos)
+        if not seguintes:
+            return None
+        for nome in seguintes:
+            if (pasta_radar(concurso_dir.parent / nome) / ARQ_CONFIG).is_file():
+                return nome
+        vistos.update(seguintes)
+        atual = seguintes[0]
+
+
+def recusar_se_substituido(concurso_dir: Path) -> None:
+    """Quem ESCREVE no radar de um concurso chama isto antes: coletor e gravador."""
+    viva = substituido_por(concurso_dir)
+    if viva:
+        raise ErroRadar("concurso_substituido",
+                        f"{Path(concurso_dir).name} foi substituído por {viva}, que já tem "
+                        f"radar próprio: o radar roda lá (use a pasta {viva})")
+
+
 def ids_na_linha_do_tempo(concurso_dir: Path) -> set[str]:
     """O estado é um arquivo oculto e pode não acompanhar o vault entre máquinas; a
     linha do tempo acompanha. O que já está escrito nela não é item novo."""
