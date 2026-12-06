@@ -1414,6 +1414,52 @@ def test_pasta_sem_pacote_ganha_um_e_midia_sem_pacote_fica():
         assert rel["backups"]["movidos"] == [], "pacote criado do zero não tem o que guardar"
 
 
+def test_manifesto_ilegivel_no_backup_para_antes_de_escrever():
+    """O manifesto é o que permite devolver a mídia: se o que já está no backup não
+    se lê, a migração não escreve por cima dele nem tira mais nada do vault."""
+    with tempfile.TemporaryDirectory() as d:
+        conc, bkp = _cenario(Path(d))
+        antes = _hash_da_arvore(conc)
+        for man in (bkp / "manifesto.json", bkp / "backups-do-conteudo" / "manifesto.json"):
+            for ruim in ("{não é json", "[]", '{"arquivos": "x"}', '{"arquivos": [1]}'):
+                man.parent.mkdir(parents=True, exist_ok=True)
+                man.write_text(ruim, encoding="utf-8")
+                for aplicar in (False, True):
+                    rel, rc = mig.migrar(conc, bkp, aplicar=aplicar)
+                    assert rc == 1 and "manifesto ilegível" in rel["erro"], (ruim, rel)
+                    assert rel["aplicado"] is False and "nada foi escrito" in rel["erro"]
+                assert man.read_text(encoding="utf-8") == ruim
+            man.unlink()
+        assert _hash_da_arvore(conc) == antes
+
+
+def test_destino_que_recusa_data_e_permissao_nao_impede_a_migracao():
+    """Disco externo em FAT/exFAT recusa `chmod`/`utime`. O que autoriza apagar o
+    original é o hash conferido, não a data do arquivo."""
+    with tempfile.TemporaryDirectory() as d:
+        conc, bkp = _cenario(Path(d))
+
+        recusados = []
+
+        def recusa(origem, destino, **k):
+            # só o que vai para o backup: o `shutil` é o mesmo módulo para todo mundo
+            if bkp.resolve() not in Path(destino).resolve().parents:
+                return original(origem, destino, **k)
+            recusados.append(Path(origem).name)
+            raise PermissionError(1, "Operation not permitted")
+
+        original, mig.shutil.copystat = mig.shutil.copystat, recusa
+        try:
+            rel, rc = mig.migrar(conc, bkp, aplicar=True)
+        finally:
+            mig.shutil.copystat = original
+        assert rc == 0, rel.get("erro")
+        assert len(recusados) == len(rel["midia"]["movidos"]) + rel["backups"]["arquivos"]
+        for m in rel["midia"]["movidos"]:
+            assert (bkp / m["arquivo"]).stat().st_size == m["bytes"]
+            assert not (conc / m["arquivo"]).exists()
+
+
 # --------------------------------------------------------------------------- #
 # Linha de comando
 # --------------------------------------------------------------------------- #
