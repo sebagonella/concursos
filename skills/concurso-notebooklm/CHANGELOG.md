@@ -66,6 +66,10 @@ da `notebooklm-py` 0.7.3, e as formas de JSON e do endereço, no código-fonte d
   e pedir um recurso não cria um segundo notebook nem troca o endereço colado.
 
 ### Corrigido
+- **A duração do áudio segue o nível.** O roteiro do pacote pede Default na revisão e
+  Longer no detalhado; a automação mandava `--length long` para os dois, e no `padrao`
+  saía um áudio mais longo (e mais caro em cota) do que o pacote manda gerar. `duracao`
+  pedida explicitamente continua valendo sobre o nível.
 - **Recurso com link registrado era gerado de novo.** Só arquivo no disco contava como
   feito. Medido: áudio feito à mão, link registrado, nenhum arquivo — pedir o áudio
   **criava 1 notebook e 1 geração**; com `notebooklm_midias_migradas: "audio,video"`,
