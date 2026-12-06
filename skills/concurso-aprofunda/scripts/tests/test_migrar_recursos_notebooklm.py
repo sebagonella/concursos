@@ -77,6 +77,7 @@ def _montar(d: Path, assuntos=("Crase", "Regência", "Concordância"), *,
     """
     conc = d / "CONCURSOS" / concurso
     out = conc / "_COMUM" / "03-APROFUNDAMENTO" / "portugues" / "assuntos"
+    d.mkdir(parents=True, exist_ok=True)
     mapa = d / "m.json"
     mapa.write_text(json.dumps({
         "livro": "L.pdf", "materia": "Português",
@@ -1096,6 +1097,358 @@ def test_backup_nunca_apaga_backup_nem_no_destino():
         assert rc == 0 and rel["backups"]["ja_no_backup"] == 1
         assert rel["espaco_necessario_bytes"] == 0
         assert _hash_da_arvore(bkp) == antes and not (conc / "nota.md.bak").exists()
+
+
+# --------------------------------------------------------------------------- #
+# Garantias: o que a migração NÃO faz
+# --------------------------------------------------------------------------- #
+@contextlib.contextmanager
+def _trocando(nome: str, falso):
+    """Troca uma função do módulo pelo tempo do bloco. Cede a original."""
+    original = getattr(mig, nome)
+    setattr(mig, nome, falso)
+    try:
+        yield original
+    finally:
+        setattr(mig, nome, original)
+
+
+def test_so_muda_o_que_o_relatorio_diz_que_muda():
+    """Fora das pastas de aprofundamento e das notas de assunto, só os backups
+    saem. Dentro delas: o pacote, a tarefa antiga da nota e a mídia. Sidecar da
+    automação, baralho, `cards.json`, índice, mapa de localização: intactos."""
+    with tempfile.TemporaryDirectory() as d:
+        conc, bkp = _cenario(Path(d))
+        antes = _hash_da_arvore(conc)
+        rel, rc = mig.migrar(conc, bkp, aplicar=True)
+        assert rc == 0, rel.get("erro")
+        depois = _hash_da_arvore(conc)
+
+        pacotes = set(rel["pacotes"]["regenerados"])
+        notas = {t["arquivo"] for t in rel["tarefas"]["removidas"]}
+        midia = {m["arquivo"] for m in rel["midia"]["movidos"]}
+        assert len(pacotes) == 5 and len(notas) == 2 and len(midia) == 5
+        assert {k for k in antes if k in depois and antes[k] != depois[k]} == pacotes | notas
+        sumiram = set(antes) - set(depois)
+        assert sumiram - midia == {k for k in antes if k.endswith((".bak", ".bak.md"))} - midia
+        assert midia <= sumiram
+        assert set(depois) - set(antes) == set(), "a migração deixou arquivo novo no vault"
+
+        materia = "_COMUM/03-APROFUNDAMENTO/portugues"
+        sidecar = f"{materia}/assuntos/crase/padrao--alfa/_notebooklm-estado.json"
+        for intacto in (sidecar, ".meta.json", f"{materia}/00-INDICE-portugues.md",
+                        f"{materia}/mapa-localizacao.json",
+                        f"{materia}/mapa-localizacao-alfa.json",
+                        f"{materia}/podcast-solto-fora-de-aprofundamento.m4a"):
+            assert antes[intacto] == depois[intacto], intacto
+        # o sidecar é contado e dito, nunca tocado
+        assert rel["sidecars"] == {"arquivos": 1, "lista": [sidecar]}
+        # e nada de baralho ou cards foi para o backup
+        assert not [p for p in bkp.rglob("*") if p.is_file() and not p.name.endswith(".bak")
+                    and p.name.startswith(("flashcards-", "cards", "_notebooklm"))]
+
+
+def test_backup_dir_dentro_igual_ou_ancestral_do_concurso_e_recusado():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d).resolve()
+        conc, _ = _cenario(d)
+        atalho = d / "atalho"                     # link que leva para DENTRO do concurso
+        atalho.symlink_to(conc / "_COMUM", target_is_directory=True)
+        antes = _hash_da_arvore(d)
+        recusados = [conc, conc / "_backup", conc / "_COMUM" / "a" / "b",
+                     conc.parent, d, atalho / "bkp"]
+        for bkp in recusados:
+            for aplicar in (False, True):
+                rel, rc = mig.migrar(conc, bkp, aplicar=aplicar)
+                assert rc == 2 and "--backup-dir recusado" in rel["erro"], (bkp, rel)
+        arq = d / "arquivo-comum"
+        arq.write_text("x", encoding="utf-8")
+        rel, rc = mig.migrar(conc, arq, aplicar=True)
+        assert rc == 2 and "não é uma pasta" in rel["erro"]
+        arq.unlink()
+        assert _hash_da_arvore(d) == antes, "uma recusa escreveu alguma coisa"
+
+        # dentro do VAULT (qualquer canto dele) também não: a mídia seguiria sincronizada
+        (d / ".obsidian").mkdir()
+        rel, rc = mig.migrar(conc, d / "40_RECURSOS" / "bkp", aplicar=True)
+        assert rc == 2 and "dentro do vault" in rel["erro"], rel
+        with tempfile.TemporaryDirectory() as fora:
+            rel, rc = mig.migrar(conc, Path(fora) / "bkp")
+            assert rc == 0, rel.get("erro")
+
+
+def test_backup_padrao_fica_fora_do_vault_com_data_e_concurso():
+    from datetime import date
+    p = mig.backup_dir_padrao(Path("/vault/30_AREAS/CARREIRA/CONCURSOS/SEDES_2026"))
+    assert p == (Path.home() / ".local/share/concursos/backup"
+                 / f"{date.today().isoformat()}-recursos-notebooklm" / "SEDES_2026")
+
+
+def test_espaco_insuficiente_e_detectado_antes_de_copiar_qualquer_coisa():
+    with tempfile.TemporaryDirectory() as d:
+        conc, bkp = _cenario(Path(d))
+        antes = _hash_da_arvore(conc)
+        simulado, _ = mig.migrar(conc, bkp)
+        precisa = simulado["espaco_necessario_bytes"]
+        # mídia que sai + todo backup recolhido, inclusive os que a migração cria
+        assert precisa == (sum(m["bytes"] for m in simulado["midia"]["movidos"])
+                           + simulado["backups"]["bytes"]) > 0
+        consultados, copiados = [], []
+
+        def quase(caminho):
+            consultados.append(caminho)
+            return precisa + mig.MARGEM_DE_ESPACO - 1
+
+        with _trocando("espaco_livre", quase), \
+                _trocando("copiar", lambda o, dst: copiados.append(o)):
+            for aplicar in (False, True):
+                rel, rc = mig.migrar(conc, bkp, aplicar=aplicar)
+                assert rc == 1 and "espaço insuficiente" in rel["erro"], rel.get("erro")
+                assert rel["aplicado"] is False and "nada foi escrito" in rel["erro"]
+        assert copiados == [], "copiou antes de conferir o espaço"
+        assert _hash_da_arvore(conc) == antes, "regenerou pacote sem ter onde pôr o backup"
+        assert not bkp.exists()
+        assert consultados == [bkp.resolve()] * 2
+
+        with _trocando("espaco_livre", lambda c: precisa + mig.MARGEM_DE_ESPACO):
+            rel, rc = mig.migrar(conc, bkp, aplicar=True)
+        assert rc == 0, rel.get("erro")
+        # a medida de verdade olha o primeiro ancestral que existe
+        assert mig.espaco_livre(Path(d) / "ainda" / "nao" / "existe") > 0
+
+
+def _gemeos(d: Path) -> tuple:
+    """Duas árvores idênticas: numa a migração corre sem tropeço, na outra para
+    no meio e é retomada — e as duas têm de terminar iguais."""
+    conc, bkp = _cenario(d)
+    shutil.copytree(d / "CONCURSOS", d / "gemea" / "CONCURSOS", symlinks=True)
+    return conc, bkp, d / "gemea" / "CONCURSOS" / CONCURSO, d / "fora-do-vault" / "backup-gemeo"
+
+
+def _manifesto_sem_data(arq: Path) -> list:
+    itens = json.loads(arq.read_text(encoding="utf-8"))["arquivos"]
+    return sorted(({k: v for k, v in i.items() if k != "data"} for i in itens),
+                  key=lambda i: i["caminho"])
+
+
+def test_falha_de_copia_para_sem_apagar_e_a_retomada_nao_duplica():
+    with tempfile.TemporaryDirectory() as d:
+        conc, bkp, gemea, bkp_gemeo = _gemeos(Path(d))
+        limpo, rc = mig.migrar(gemea, bkp_gemeo, aplicar=True)
+        assert rc == 0, limpo.get("erro")
+        fila = [m["arquivo"] for m in limpo["midia"]["movidos"]]      # na ordem em que saem
+        conteudo = {a: (conc / a).read_bytes() for a in fila}
+        chamadas = []
+
+        def cai_na_segunda(origem, destino):
+            chamadas.append(origem)
+            if len(chamadas) == 2:
+                destino.write_bytes(b"pela metade")
+                raise OSError(5, "Input/output error")
+            return de_verdade(origem, destino)
+
+        with _trocando("copiar", cai_na_segunda) as de_verdade:
+            rel, rc = mig.migrar(conc, bkp, aplicar=True)
+        assert rc == 1 and rel["aplicado"] is True
+        assert rel["parou_em"] == {"passo": "midia", "arquivo": fila[1]}, rel["parou_em"]
+        assert "o original não foi apagado" in rel["erro"]
+        # o primeiro saiu inteiro; o segundo e os seguintes estão onde estavam
+        assert not (conc / fila[0]).exists() and (bkp / fila[0]).read_bytes() == conteudo[fila[0]]
+        for a in fila[1:]:
+            assert (conc / a).read_bytes() == conteudo[a], f"mexeu em {a}"
+            assert not (bkp / a).exists(), f"cópia de {a} ficou com nome final"
+        assert not [p for p in bkp.rglob(".copiando-*")], "ficou cópia pela metade no backup"
+        assert [i["caminho"] for i in _manifesto_sem_data(bkp / "manifesto.json")] == [fila[0]]
+        # o `depois` de uma parada é o que está no disco, não o que se previa
+        assert rel["depois"]["midia_arquivos"] == rel["antes"]["midia_arquivos"] - 1
+        assert rel["depois_previsto"]["midia_arquivos"] == limpo["depois"]["midia_arquivos"]
+        # a marca foi gravada ANTES de a mídia sair: a pasta cuja mídia ainda nem
+        # foi tocada já diz o que conferir — parada nenhuma deixa pasta sem marca
+        crase = _aprof(conc, "crase")
+        assert list(crase.glob("podcast-*")) and "notebooklm_status: conferir" in _fm(crase)
+        # e os passos seguintes não rodaram
+        assert rel["depois"]["linhas_etapa_notebooklm"] == rel["antes"]["linhas_etapa_notebooklm"]
+        assert _backups_na_arvore(conc), "recolheu backup depois de parar"
+
+        rel, rc = mig.migrar(conc, bkp, aplicar=True)
+        assert rc == 0, rel.get("erro")
+        assert _hash_da_arvore(conc) == _hash_da_arvore(gemea), \
+            "parar e retomar não deu no mesmo que rodar de uma vez"
+        for man in ("manifesto.json", "backups-do-conteudo/manifesto.json"):
+            assert _manifesto_sem_data(bkp / man) == _manifesto_sem_data(bkp_gemeo / man), man
+        sem_manifesto = lambda h: {k: v for k, v in h.items() if not k.endswith("manifesto.json")}
+        assert sem_manifesto(_hash_da_arvore(bkp)) == sem_manifesto(_hash_da_arvore(bkp_gemeo)), \
+            "a retomada duplicou arquivo no backup"
+
+
+def test_copia_que_nao_confere_com_o_original_nao_apaga_nada():
+    with tempfile.TemporaryDirectory() as d:
+        conc, bkp = _cenario(Path(d))
+        midias = {m["arquivo"]: (conc / m["arquivo"]).read_bytes()
+                  for m in mig.migrar(conc, bkp)[0]["midia"]["movidos"]}
+
+        def corrompe(origem, destino):
+            sha = de_verdade(origem, destino)
+            dados = destino.read_bytes()
+            destino.write_bytes(dados[:-1] + bytes([dados[-1] ^ 1]))    # mesmo tamanho
+            return sha
+
+        with _trocando("copiar", corrompe) as de_verdade:
+            rel, rc = mig.migrar(conc, bkp, aplicar=True)
+        assert rc == 1 and "não confere" in rel["erro"], rel.get("erro")
+        assert rel["parou_em"]["passo"] == "midia"
+        assert rel["parou_em"]["arquivo"] == next(iter(midias))
+        for arquivo, dados in midias.items():
+            assert (conc / arquivo).read_bytes() == dados, f"apagou ou mexeu em {arquivo}"
+        assert not bkp.exists() or not [p for p in bkp.rglob("*") if p.is_file()], \
+            "sobrou cópia que não confere no backup"
+
+
+def test_midia_ja_copiada_antes_de_uma_parada_so_tem_o_original_apagado():
+    with tempfile.TemporaryDirectory() as d:
+        conc, bkp = _cenario(Path(d))
+        crase = _aprof(conc, "crase")
+        pod = crase / _nome_midia(crase, "podcast")
+        ja = bkp / _rel(conc, pod)
+        ja.parent.mkdir(parents=True)
+        shutil.copy2(pod, ja)
+        inode = ja.stat().st_ino
+        # a pasta também tem o `podcast-….m4a.bak`: é OUTRO arquivo, que sai com a mídia
+        outro = pod.with_name(pod.name + ".bak").read_bytes()
+
+        simulado, _ = mig.migrar(conc, bkp)
+        assert simulado["midia"]["ja_no_backup"] == 1
+        assert _rel(conc, pod) in [m["arquivo"] for m in simulado["midia"]["movidos"]]
+        assert simulado["espaco_necessario_bytes"] == (
+            sum(m["bytes"] for m in simulado["midia"]["movidos"]) - pod.stat().st_size
+            + simulado["backups"]["bytes"])
+        copiados = []
+
+        def espia(origem, destino):
+            copiados.append(origem.name)
+            return de_verdade(origem, destino)
+
+        with _trocando("copiar", espia) as de_verdade:
+            rel, rc = mig.migrar(conc, bkp, aplicar=True)
+        assert rc == 0, rel.get("erro")
+        assert pod.name not in copiados, "copiou de novo o que já estava no backup"
+        assert not pod.exists() and ja.stat().st_ino == inode
+        podcasts = sorted(q.name for q in ja.parent.glob("podcast-*"))
+        assert podcasts == [pod.name, pod.name + ".bak"], f"duplicou no backup: {podcasts}"
+        assert ja.with_name(pod.name + ".bak").read_bytes() == outro
+        linhas = [i for i in _manifesto_sem_data(bkp / "manifesto.json")
+                  if i["caminho"] == _rel(conc, pod)]
+        assert len(linhas) == 1 and "guardado_como" not in linhas[0]
+
+
+def test_link_simbolico_nao_e_seguido_para_fora_da_arvore():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        conc, bkp = _cenario(d)
+        # FORA do concurso: outro concurso inteiro, com tudo o que a migração procura
+        fora = _montar(d / "outro-lugar", assuntos=("Crase",), concurso="Z_2026")
+        alheia = _envelhecer(_aprof(fora), status="completo", url=URL_NB)
+        _por_midia(alheia, "podcast")
+        (alheia / "resumo.md.bak").write_text("backup alheio", encoding="utf-8")
+        solto = d / "outro-lugar" / "audio-de-fora.m4a"
+        solto.write_bytes(b"audio de fora")
+        pacote_de_fora = d / "outro-lugar" / "pacote-de-fora.md"
+        pacote_de_fora.write_text(_pacote_antigo(_aprof(conc, "crase", "detalhado--alfa")),
+                                  encoding="utf-8")
+
+        materia = conc / "_COMUM" / "03-APROFUNDAMENTO"
+        crase = _aprof(conc, "crase")
+        links = {
+            # uma MATÉRIA inteira que é link para fora
+            materia / "externa": fora / "_COMUM" / "03-APROFUNDAMENTO" / "portugues",
+            # uma pasta de APROFUNDAMENTO que é link
+            crase.parent / "padrao--beta": alheia,
+            # mídia e backup que são links de arquivo
+            crase / "podcast-de-fora.m4a": solto,
+            crase / "resumo-de-fora.md.bak": alheia / "resumo.md.bak",
+        }
+        for link, alvo in links.items():
+            link.symlink_to(alvo, target_is_directory=alvo.is_dir())
+        # o PACOTE de uma pasta de verdade é link: regenerá-lo escreveria lá fora
+        com_link = _aprof(conc, "crase", "detalhado--alfa")
+        (com_link / "_fonte-notebooklm.md").unlink()
+        (com_link / "_fonte-notebooklm.md").symlink_to(pacote_de_fora)
+        links[com_link / "_fonte-notebooklm.md"] = pacote_de_fora
+
+        la_fora = _hash_da_arvore(d / "outro-lugar")
+        simulado, rc = mig.migrar(conc, bkp)
+        assert rc == 0, simulado.get("erro")
+        rel, rc = mig.migrar(conc, bkp, aplicar=True)
+        assert rc == 0, rel.get("erro") or rel.get("divergencias")
+        assert _sem_aplicado(rel) == _sem_aplicado(simulado)
+
+        assert _hash_da_arvore(d / "outro-lugar") == la_fora, "escreveu ou apagou fora da árvore"
+        for link, alvo in links.items():
+            assert link.is_symlink() and os.readlink(link) == str(alvo), f"mexeu no link {link}"
+        assert sorted(rel["links_simbolicos"]) == sorted(_rel(conc, l) for l in links)
+        assert rel["antes"]["pastas_de_aprofundamento"] == 6, "contou pasta que é link"
+        assert rel["antes"]["pacotes"] == 5, "contou pacote que é link"
+        assert [p["pasta"] for p in rel["pacotes"]["pulados"]] == [_rel(conc, com_link)]
+        assert "link simbólico" in rel["pacotes"]["pulados"][0]["motivo"]
+        # nada de fora foi parar no backup
+        no_backup = [p.name for p in bkp.rglob("*") if p.is_file()]
+        assert "podcast-de-fora.m4a" not in no_backup and "resumo-de-fora.md.bak" not in no_backup
+        assert not [n for n in no_backup if "Z_2026" in n]
+
+
+def test_pasta_sem_pacote_ganha_um_e_midia_sem_pacote_fica():
+    with tempfile.TemporaryDirectory() as d:
+        conc = _montar(Path(d), assuntos=("Crase", "Regência"))
+        a, b = _aprof(conc, "crase"), _aprof(conc, "regencia")
+        (a / "_fonte-notebooklm.md").unlink()
+        (b / "_fonte-notebooklm.md").unlink()
+        _por_midia(b, "podcast")
+        rel, rc = mig.migrar(conc, Path(d) / "bkp", aplicar=True)
+        assert rc == 0, rel.get("erro")
+        assert rel["antes"]["pacotes"] == 0 and rel["depois"]["pacotes"] == 2
+        assert len(rel["pacotes"]["criados"]) == 2 and rel["pacotes"]["regenerados"] == []
+        assert all(f'{c}: ""' in _fm(a) for c in CHAVES_LINK)
+        # sem pacote não há notebook registrado: a mídia fica
+        assert (b / _nome_midia(b, "podcast")).exists()
+        assert [s["pasta"] for s in rel["sem_notebook"]] == [_rel(conc, b)]
+        assert rel["backups"]["movidos"] == [], "pacote criado do zero não tem o que guardar"
+
+
+# --------------------------------------------------------------------------- #
+# Linha de comando
+# --------------------------------------------------------------------------- #
+def _cli(*args) -> subprocess.CompletedProcess:
+    return _rodar("migrar_recursos_notebooklm.py", *args)
+
+
+def test_cli_um_json_em_stdout_relatorio_e_codigos_de_saida():
+    with tempfile.TemporaryDirectory() as d:
+        conc, bkp = _cenario(Path(d))
+        antes = _hash_da_arvore(conc)
+        arq = Path(d) / "relatorios" / "migracao.json"
+        r = _cli("--concurso-dir", conc, "--backup-dir", bkp, "--relatorio", arq)
+        assert r.returncode == 0, r.stderr
+        simulado = json.loads(r.stdout)                 # stdout é o JSON, e só ele
+        assert simulado["aplicado"] is False and "Simulação" in r.stderr
+        assert json.loads(arq.read_text(encoding="utf-8")) == simulado
+        assert _hash_da_arvore(conc) == antes and not bkp.exists()
+
+        # recusas: nada é escrito, saída 2
+        for extra in (["--backup-dir", conc / "bkp"],
+                      ["--backup-dir", bkp, "--relatorio", conc / "rel.json"],
+                      ["--backup-dir", bkp, "--so-backups", "--incluir-sem-notebook"]):
+            r = _cli("--concurso-dir", conc, "--aplicar", *extra)
+            assert r.returncode == 2, (extra, r.stdout, r.stderr)
+        r = _cli("--concurso-dir", Path(d) / "nao-existe", "--backup-dir", bkp)
+        assert r.returncode == 2 and "não é uma pasta" in json.loads(r.stdout)["erro"]
+        assert "ERRO" in r.stderr
+        assert _hash_da_arvore(conc) == antes and not bkp.exists()
+
+        r = _cli("--concurso-dir", conc, "--backup-dir", bkp, "--aplicar")
+        assert r.returncode == 0, r.stderr
+        aplicado = json.loads(r.stdout)
+        assert aplicado["aplicado"] is True and "Simulação" not in r.stderr
+        assert _sem_aplicado(aplicado) == _sem_aplicado(simulado)
 
 
 def _run_standalone():
