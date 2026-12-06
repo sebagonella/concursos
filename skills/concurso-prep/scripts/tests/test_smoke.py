@@ -1713,6 +1713,316 @@ def test_fetch_pdf_url_inexistente_sai_1_sem_gravar():
         assert not (d / "x.pdf").exists()
 
 
+# --------------------------------------------------------------------------- #
+# diff_editais — PREVISTO x OFICIAL: cargo provisório e visão por matéria
+# --------------------------------------------------------------------------- #
+_TI = ["1 Segurança da informação e criptografia de dados.",
+       "2 Bancos de dados relacionais e linguagem SQL."]
+_DA = ["1 Ato administrativo: conceito, requisitos e atributos.",
+       "2 Controle da administração pública pelos tribunais de contas."]
+_REFS_DIFF = [
+    _referencia(sigla, ano, [
+        ("Língua Portuguesa", "lingua-portuguesa", "gerais", _PT),
+        ("Tecnologia da Informação", "tecnologia-informacao", "gerais", _TI),
+        ("Direito Administrativo", "direito-administrativo", "gerais", _DA),
+    ]) for sigla, ano in (("ANVISA", 2024), ("ANA", 2024))
+]
+_CERTOS_DIFF = {"fonte": "Termo de Referência da contratação da banca", "materias": [
+    {"nome": "Proteção de Dados Pessoais", "fonte": "Lei nº 15.352/2026",
+     "topicos": ["Lei nº 13.709/2018 (Lei Geral de Proteção de Dados Pessoais) e alterações.",
+                 "Lei nº 15.352/2026 (Agência Nacional de Proteção de Dados)."]}]}
+_AREAS = ("ESPECIALISTA-AREA-1", "ESPECIALISTA-AREA-2")
+# O edital "oficial": o cargo provisório ESPECIALISTA virou duas áreas; TI chama-se
+# Informática; um tópico de Direito Administrativo foi parar em Controle Externo; a
+# LGPD só cai na área 1; a prova tem 150 questões e mudou de data.
+_OFICIAL = _referencia("ANPD", 2027, [
+    ("Língua Portuguesa", "lingua-portuguesa", "gerais",
+     ["1 Compreensão e interpretação de textos de gêneros variados.",
+      "2 Domínio da ortografia oficial e acentuação gráfica.",
+      "3 Reescrita de frases e parágrafos do texto."]),
+    ("Informática", "informatica", "gerais",
+     ["1 Segurança da informação e criptografia de dados.",
+      "2 Bancos de dados relacionais e linguagem SQL.", "3 Computação em nuvem."]),
+    ("Proteção de Dados Pessoais (LGPD)", "protecao-dados-pessoais", "especificos_cargo",
+     ["1 Lei nº 13.709/2018 (Lei Geral de Proteção de Dados Pessoais) e alterações."],
+     ("ESPECIALISTA-AREA-1",)),
+    ("Controle Externo", "controle-externo", "especificos_cargo",
+     ["1 Controle da administração pública pelos tribunais de contas.",
+      "2 Lei Orgânica do Tribunal de Contas da União."], ("ESPECIALISTA-AREA-2",)),
+], total=150, cargos=_AREAS)
+_OFICIAL["datas_chave"] = {"publicacao_edital": "2026-12-18", "prova_data": "2027-05-02"}
+_EQUIV = {"tecnologia-informacao": ["informatica"]}
+
+
+def _previsto_e_oficial(tmp: Path, oficial=_OFICIAL):
+    """V1 = o que o `compor_base.py` REALMENTE escreve (fixture inventado é teste que
+    se autoconfirma), mais `datas_previstas` — campo que só o `.meta.json` real da
+    ANPD_2027_PREVISTO tem e cujo gerador ainda não está no repositório; a forma
+    (chaves `edital`, `prova_objetiva_e_discursivas`, …) foi copiada de lá."""
+    r = _compor(tmp, _REFS_DIFF, certos=_CERTOS_DIFF)
+    assert r.returncode == 0, r.stderr
+    base = json.loads(r.stdout)
+    base["datas_previstas"] = {"preliminar": True, "fonte": "Termo de Referência",
+                               "edital": "2026-12-18",
+                               "prova_objetiva_e_discursivas": "2027-04-18",
+                               "homologacao": "2027-11-14"}
+    v1, v2 = tmp / "v1.json", tmp / "v2.json"
+    v1.write_text(json.dumps(base, ensure_ascii=False), encoding="utf-8")
+    v2.write_text(json.dumps(oficial, ensure_ascii=False), encoding="utf-8")
+    return v1, v2, base
+
+
+def _diff_cli(*args):
+    return subprocess.run([sys.executable, str(ROOT / "diff_editais.py"), *map(str, args)],
+                          capture_output=True, text=True)
+
+
+def _materia(pv, materia_id):
+    return next(m for m in pv["materias"] if m["materia_id"] == materia_id)
+
+
+def test_fixture_do_diff_previsto_espelha_o_gerador():
+    assert _validar_parsed(_OFICIAL) == [], _validar_parsed(_OFICIAL)
+    with tempfile.TemporaryDirectory() as d:
+        _, _, base = _previsto_e_oficial(Path(d))
+        assert base["modo"] == "previsto" and base["estrutura_prova"]["estimada"] is True
+        conf = {m["materia_id"]: m["confianca"] for m in base["materias"]}
+        assert conf == {"protecao-dados-pessoais": "certo", "lingua-portuguesa": "provavel",
+                        "tecnologia-informacao": "provavel",
+                        "direito-administrativo": "provavel"}, conf
+        assert {c for m in base["materias"] for c in m["cargos_ids"]} == {"ESPECIALISTA"}
+
+
+def test_diff_cargo_provisorio_nao_vira_tudo_removido():
+    """O defeito, medido no vault: o previsto da ANPD (cargo provisório ESPECIALISTA,
+    74 tópicos) contra o edital da ANVISA 2024 (ESPECIALISTA-AREA-1..4) dava
+    0 mantidos / 74 removidos / 973 novos e "CARGO REMOVIDO: ESPECIALISTA". O diff só
+    casava cargo de mesmo nome; no dia do edital, mandaria descartar todo o previsto."""
+    with tempfile.TemporaryDirectory() as d:
+        v1, v2, _ = _previsto_e_oficial(Path(d))
+        r = _diff_cli("--v1", v1, "--v2", v2, "--json")
+        assert r.returncode == 0, r.stderr
+        j = json.loads(r.stdout)
+        assert j["cargos_removidos"] == [] and j["cargos_novos"] == [], (
+            j["cargos_removidos"], j["cargos_novos"])
+        assert j["mapa_cargos"] == {"mapa": {"ESPECIALISTA": list(_AREAS)},
+                                    "origem": "automatico"}, j["mapa_cargos"]
+        for area in _AREAS:
+            pc = j["por_cargo"][area]
+            assert pc["comparado_com"] == "ESPECIALISTA"
+            assert pc["resumo"]["n_mantidos"] >= 3, (area, pc["resumo"])
+        assert "ESPECIALISTA" not in j["por_cargo"]
+
+
+def test_diff_soma_de_cargos_alternativos_e_avisada():
+    """Um cargo previsto contra N do edital: somar os N diffs conta cada tópico
+    previsto N vezes. O JSON avisa e o texto não imprime a soma."""
+    with tempfile.TemporaryDirectory() as d:
+        v1, v2, _ = _previsto_e_oficial(Path(d))
+        j = json.loads(_diff_cli("--v1", v1, "--v2", v2, "--json").stdout)
+        assert j["resumo"]["cargos_alternativos"] == 2, j["resumo"]
+        txt = _diff_cli("--v1", v1, "--v2", v2).stdout
+        assert "nao se somam" in txt and "🟢 Mantidos:" not in txt, txt[:600]
+        assert "comparado com: ESPECIALISTA-AREA-1, ESPECIALISTA-AREA-2" in txt, txt[:400]
+
+
+def test_diff_mapa_de_cargos_automatico_so_com_um_cargo_previsto():
+    """Com dois cargos previstos sem par, quem virou quem é juízo: nada de adivinhar."""
+    pc2 = {"X": {"M": ["a"]}, "Y": {"M": ["a"]}}
+    um = de.resolver_mapa_cargos({"PROV": {"M": ["a"]}}, pc2, True)
+    assert um == {"mapa": {"PROV": ["X", "Y"]}, "origem": "automatico", "erros": []}, um
+    dois = de.resolver_mapa_cargos({"P1": {"M": ["a"]}, "P2": {"M": ["a"]}}, pc2, True)
+    assert dois["mapa"] == {} and dois["origem"] is None, dois
+    # retificação (V1 oficial) nunca mapeia sozinha: cargo que some é cargo extinto
+    oficial = de.resolver_mapa_cargos({"PROV": {"M": ["a"]}}, pc2, False)
+    assert oficial["mapa"] == {}, oficial
+    r = de.diff_por_cargo({"P1": {"M": ["a"]}, "P2": {"M": ["a"]}}, pc2)
+    assert r["cargos_removidos"] == ["P1", "P2"] and r["cargos_novos"] == ["X", "Y"], r
+
+
+def test_diff_mapa_de_cargos_informado():
+    """Cargo renomeado entre o previsto e o edital (ESCRITURARIO -> AGENTE-COMERCIAL):
+    só o usuário sabe. O que ele não mapeou continua sendo cargo novo."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        v1, v2 = d / "v1.json", d / "v2.json"
+        v1.write_text(json.dumps({"modo": "previsto", "materias": [
+            {"nome": "LP", "topicos": ["1 Crase."], "cargos_ids": ["ESCRITURARIO", "OUTRO"]}]}),
+            encoding="utf-8")
+        v2.write_text(json.dumps({"modo": "oficial", "materias": [
+            {"nome": "LP", "topicos": ["1 Crase."],
+             "cargos_ids": ["AGENTE-COMERCIAL", "AGENTE-TECNOLOGIA", "OUTRO"]}]}),
+            encoding="utf-8")
+        r = _diff_cli("--v1", v1, "--v2", v2, "--json",
+                      "--mapa-cargos", "ESCRITURARIO=AGENTE-COMERCIAL")
+        assert r.returncode == 0, r.stderr
+        j = json.loads(r.stdout)
+        assert j["mapa_cargos"]["origem"] == "informado"
+        assert j["cargos_removidos"] == [] and j["cargos_novos"] == ["AGENTE-TECNOLOGIA"], j
+        assert j["por_cargo"]["AGENTE-COMERCIAL"]["resumo"]["n_mantidos"] == 1
+        assert "cargos_alternativos" not in j["resumo"]
+        # mapa que não fecha com os metas é erro, não comparação silenciosa com nada
+        for ruim in ("NAO-EXISTE=AGENTE-COMERCIAL", "ESCRITURARIO=NAO-EXISTE", "ESCRITURARIO"):
+            r = _diff_cli("--v1", v1, "--v2", v2, "--json", "--mapa-cargos", ruim)
+            assert r.returncode == 2 and "ERRO" in r.stderr and not r.stdout.strip(), (ruim, r)
+        r = _diff_cli("--v1", v1, "--v2", v2, "--json", "--mapa-cargos",
+                      "ESCRITURARIO=AGENTE-COMERCIAL", "--mapa-cargos", "OUTRO=AGENTE-COMERCIAL")
+        assert r.returncode == 2 and "dois cargos" in r.stderr, r.stderr
+
+
+def test_diff_previsto_materia_a_materia():
+    """A pergunta do dia do edital — "o que eu previ se confirmou?" — respondida por
+    matéria e por nível de confiança, com cada tópico previsto contado uma vez."""
+    with tempfile.TemporaryDirectory() as d:
+        v1, v2, _ = _previsto_e_oficial(Path(d))
+        j = de.comparar(v1, v2, equivalencias=None)
+        pv = j["previsto"]
+        # sem equivalência declarada, TI x Informática NÃO é fundida: vira par suspeito
+        assert _materia(pv, "tecnologia-informacao")["confirmada"] is False
+        pares = {(c["a"], c["b"]) for c in pv["candidatas_a_equivalencia"]}
+        assert ("tecnologia-informacao", "informatica") in pares, pares
+
+        eq = Path(d) / "eq.json"
+        eq.write_text(json.dumps(_EQUIV), encoding="utf-8")
+        pv = de.comparar(v1, v2, equivalencias=eq)["previsto"]
+        r = pv["resumo"]
+        assert r["por_confianca"]["certo"]["confirmadas"] == 1
+        assert (r["por_confianca"]["provavel"]["materias"],
+                r["por_confianca"]["provavel"]["confirmadas"]) == (3, 2), r
+        assert r["n_topicos"] == 8 == (r["n_mantidos"] + r["n_alterados"] + r["n_movidos"]
+                                      + r["n_nao_confirmados"]), r
+
+        lp = _materia(pv, "lingua-portuguesa")
+        assert lp["em_todos_os_cargos"] and lp["resumo"]["n_mantidos"] == 1
+        assert lp["resumo"]["n_alterados"] == 1 and lp["resumo"]["n_novos"] == 1, lp["resumo"]
+
+        ti = _materia(pv, "tecnologia-informacao")
+        assert ti["confirmada"] and ti["casou_com"][0]["via"] == "equivalencia"
+        assert ti["resumo"]["n_mantidos"] == 2 and ti["resumo"]["n_novos"] == 1, ti["resumo"]
+
+        # a LGPD só cai na área 1: confirmada, mas não em todos os cargos
+        pd = _materia(pv, "protecao-dados-pessoais")
+        assert pd["confirmada"] and pd["cargos"] == ["ESPECIALISTA-AREA-1"]
+        assert pd["em_todos_os_cargos"] is False
+        assert pd["nao_confirmados"] == ["Lei nº 15.352/2026 (Agência Nacional de Proteção de Dados)."]
+
+        # Direito Administrativo saiu, mas um tópico dele foi para OUTRA matéria:
+        # não é para parar de estudar
+        da = _materia(pv, "direito-administrativo")
+        assert da["confirmada"] is False
+        assert [x["para_materia"] for x in da["movidos"]] == ["Controle Externo"], da["movidos"]
+        assert da["movidos"][0]["cargos"] == ["ESPECIALISTA-AREA-2"]
+        assert da["nao_confirmados"] == [_DA[0]], da["nao_confirmados"]
+
+        novas = {m["materia_id"] for m in pv["materias_novas"]}
+        assert novas == {"controle-externo"}, novas
+
+
+def test_diff_previsto_topico_generico_nao_e_dado_como_movido():
+    """No ensaio com o edital da ANVISA, "3.2.1 Conceito." (Direito Administrativo,
+    previsto) "reapareceu" em "3.1 Conceito." de Boas Práticas de Fabricação. Fora da
+    matéria não há contexto: título de uma palavra não prova nada."""
+    m1 = [{"nome": "Direito Administrativo", "materia_id": "direito-administrativo",
+           "topicos": ["3.2.1 Conceito.", "4 Poderes administrativos e abuso de poder."],
+           "cargos": ["A"], "confianca": "provavel", "tipo": None}]
+    m2 = [{"nome": "Boas Práticas de Fabricação", "materia_id": "bpf", "cargos": ["A"],
+           "topicos": ["3.1 Conceito.", "7 Poderes administrativos e abuso de poder."],
+           "confianca": None, "tipo": None}]
+    m = de.diff_previsto(m1, m2)["materias"][0]
+    assert m["nao_confirmados"] == ["3.2.1 Conceito."], m
+    assert [x["topico"] for x in m["movidos"]] == ["4 Poderes administrativos e abuso de poder."]
+
+
+def test_diff_previsto_filtro_de_cargo():
+    with tempfile.TemporaryDirectory() as d:
+        v1, v2, _ = _previsto_e_oficial(Path(d))
+        pv = de.comparar(v1, v2, cargo="ESPECIALISTA-AREA-2")["previsto"]
+        assert _materia(pv, "protecao-dados-pessoais")["confirmada"] is False
+        assert _materia(pv, "lingua-portuguesa")["cargos"] == ["ESPECIALISTA-AREA-2"]
+        pv = de.comparar(v1, v2, cargo="ESPECIALISTA-AREA-1")["previsto"]
+        assert _materia(pv, "protecao-dados-pessoais")["em_todos_os_cargos"] is True
+        assert _materia(pv, "direito-administrativo")["movidos"] == []
+
+
+def test_diff_equivalencias_da_pasta_da_v1_sao_usadas_e_ditas():
+    """O juízo já feito ao compor a base ("Informática" = TI) vale ao conferir o
+    previsto — e o resultado diz qual arquivo usou. Com dois, não escolhe."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        v1, v2, base = _previsto_e_oficial(d)
+        pasta = d / "ANPD_2027_PREVISTO"
+        (pasta / "_COMUM" / "01-EDITAL").mkdir(parents=True)
+        (pasta / ".meta.json").write_text(json.dumps(base), encoding="utf-8")
+        (pasta / "_COMUM" / "01-EDITAL" / "equivalencias.json").write_text(
+            json.dumps(_EQUIV), encoding="utf-8")
+        pv = de.comparar(pasta, v2)["previsto"]
+        assert pv["equivalencias"]["origem"] == "automatico"
+        assert pv["equivalencias"]["arquivo"].endswith("_COMUM/01-EDITAL/equivalencias.json")
+        assert _materia(pv, "tecnologia-informacao")["confirmada"] is True
+
+        (pasta / "OUTRO-CARGO" / "01-EDITAL").mkdir(parents=True)
+        (pasta / "OUTRO-CARGO" / "01-EDITAL" / "equivalencias.json").write_text("{}", encoding="utf-8")
+        pv = de.comparar(pasta, v2)["previsto"]
+        assert pv["equivalencias"]["arquivo"] is None and "mais de um" in pv["equivalencias"]["aviso"]
+        assert _materia(pv, "tecnologia-informacao")["confirmada"] is False
+
+
+def test_diff_estimativas_do_previsto():
+    """Total de questões e datas do previsto são ESTIMATIVA. Divergir do edital não é
+    "mudança estrutural", e acertar também é informação — antes não aparecia."""
+    with tempfile.TemporaryDirectory() as d:
+        v1, v2, _ = _previsto_e_oficial(Path(d))
+        j = de.comparar(v1, v2)
+        est = {e["campo"]: e for e in j["previsto"]["estimativas"]}
+        assert est["Total de questões"]["confirmada"] is False
+        assert (est["Total de questões"]["previsto"], est["Total de questões"]["oficial"]) == (120, 150)
+        assert est["Tem discursiva?"]["confirmada"] is True
+        assert est["Data: publicação do edital"]["confirmada"] is True
+        assert est["Data: prova"]["confirmada"] is False
+        assert est["Data: prova"]["diferenca_dias"] == 14
+        # data que o edital parseado não traz: nada se afirma
+        assert est["Data: homologacao"]["confirmada"] is None
+        tq = next(e for e in j["estrutural"] if e["campo"] == "Total de questões")
+        assert tq.get("estimativa") is True, tq
+        txt = _diff_cli("--v1", v1, "--v2", v2).stdout
+        assert "era estimativa do previsto" in txt and "(+14 dias)" in txt, txt[-900:]
+        assert "Certas: 1 de 1 confirmadas" in txt, txt[:900]
+
+
+def test_diff_retificacao_nao_ganha_secao_de_previsto():
+    """CASO B (oficial -> retificado) segue como era: sem mapa automático de cargos e
+    sem a visão por matéria do previsto."""
+    with tempfile.TemporaryDirectory() as d:
+        v1, v2 = Path(d) / "v1.json", Path(d) / "v2.json"
+        v1.write_text(json.dumps(_meta_multicargo(["1 Ética.", "2 Pesquisa."])), encoding="utf-8")
+        v2.write_text(json.dumps(_meta_multicargo(["1 Ética."])), encoding="utf-8")
+        j = json.loads(_diff_cli("--v1", v1, "--v2", v2, "--json").stdout)
+        assert j["previsto"] is None and j["mapa_cargos"] == {"mapa": {}, "origem": None}
+        assert j["resumo"] == {"n_mantidos": 7, "n_removidos": 1, "n_novos": 0, "n_alterados": 0}, j["resumo"]
+        assert "🟢 Mantidos:  7" in _diff_cli("--v1", v1, "--v2", v2).stdout
+
+
+def test_diff_carregar_materias_le_os_tres_formatos():
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "m.json"
+        f.write_text(json.dumps(_meta_multicargo(["1 Ética."])), encoding="utf-8")
+        por_nome = {m["nome"]: m for m in de.carregar_materias(f)}
+        assert sorted(por_nome["Língua Portuguesa"]["cargos"]) == ["AGENTE-SOCIAL", "ASSISTENTE-SOCIAL"]
+        assert por_nome["Específicos — Agente"]["cargos"] == ["AGENTE-SOCIAL"]
+        f.write_text(json.dumps({"materias": [
+            {"nome": "LP", "materia_id": "lp", "confianca": "certo", "topicos": ["a"],
+             "cargos_ids": ["A", "B"]},
+            {"nome": "LP", "materia_id": "lp-b", "topicos": ["outro"], "cargos_ids": ["C"]}]}),
+            encoding="utf-8")
+        ms = de.carregar_materias(f)
+        assert [(m["materia_id"], m["cargos"], m["confianca"]) for m in ms] == [
+            ("lp", ["A", "B"], "certo"), ("lp-b", ["C"], None)], ms
+        f.write_text(json.dumps({"materias": [{"nome": "Língua Portuguesa", "topicos": ["a"]}]}),
+                     encoding="utf-8")
+        (m,) = de.carregar_materias(f)
+        assert m["cargos"] == [de.CARGO_UNICO] and m["materia_id"] == "lingua-portuguesa", m
+
+
 def _run_standalone():
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     falhas = 0
