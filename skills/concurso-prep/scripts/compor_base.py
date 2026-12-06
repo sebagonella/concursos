@@ -59,19 +59,22 @@ from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from diff_editais import normalizar, sao_o_mesmo_tema  # noqa: E402
+from diff_editais import (  # noqa: E402
+    normalizar, par_suspeito, sao_o_mesmo_tema, tokens_de_conteudo)
 from materia_id import propor_id, tokens_significativos  # noqa: E402
 
 CERTO, PROVAVEL, ESPECULATIVO = "certo", "provavel", "especulativo"
-LIMIAR_TEMA = 0.75          # o mesmo do diff: tópico "igual" entre dois editais
+# Tópico "igual" entre dois editais de referência. NÃO é o limiar do diff (que usa
+# 0,72 em `diff_editais.LIMIAR_SIMILAR`): o comentário antigo dizia "o mesmo do diff"
+# e não era. Fica como está — mudar aqui muda a base composta já gravada.
+LIMIAR_TEMA = 0.75
 # Frequência só distingue alguma coisa a partir de duas referências. Com a fração
 # sozinha, 2 editais e limiar 0,5 davam "provável" para TUDO o que um deles trazia:
 # o primeiro ensaio real (ANVISA + ANA, para a ANPD) pôs 65 matérias no plano de
 # estudo, entre elas Farmacologia e Hidrologia.
 MINIMO_DE_REFERENCIAS = 2
-# Candidata a equivalência: nome parecido (Jaccard dos tokens) ou conteúdo parecido
-# (fração dos tokens dos tópicos da menor contida na maior).
-LIMIAR_NOME, LIMIAR_CONTEUDO, MINIMO_DE_TOKENS = 0.5, 0.5, 4
+# Candidata a equivalência: nome parecido ou conteúdo parecido — os limiares e a
+# conta moram em `diff_editais.par_suspeito`, que o diff previsto × oficial também usa.
 SUBITEM = "(previsto — base composta)"
 
 
@@ -267,11 +270,7 @@ def compor(referencias: list[dict], certos: dict, equivalencias: dict[str, list[
 
 
 def _tokens_do_conteudo(m: dict) -> set:
-    """Tokens dos tópicos, sem os números de item ("1", "2.3") que todo edital tem."""
-    toks = set()
-    for t in m["topicos_detalhe"]:
-        toks.update(x for x in tokens_significativos(t["texto"]) if not x.isdigit())
-    return toks
+    return tokens_de_conteudo(t["texto"] for t in m["topicos_detalhe"])
 
 
 def candidatas_a_equivalencia(todas: list[dict]) -> list[dict]:
@@ -296,16 +295,10 @@ def candidatas_a_equivalencia(todas: list[dict]) -> list[dict]:
             b = todas[j]
             if set(a["referencias"]) & set(b["referencias"]):
                 continue
-            uniao = nomes[i] | nomes[j]
-            nome = len(nomes[i] & nomes[j]) / len(uniao) if uniao else 0.0
-            menor = min(len(conteudos[i]), len(conteudos[j]))
-            conteudo = (len(conteudos[i] & conteudos[j]) / menor
-                        if menor >= MINIMO_DE_TOKENS else 0.0)
-            if nome >= LIMIAR_NOME or conteudo >= LIMIAR_CONTEUDO:
+            nota = par_suspeito(nomes[i], conteudos[i], nomes[j], conteudos[j])
+            if nota:
                 pares.append({"a": a["materia_id"], "b": b["materia_id"],
-                              "nomes": [a["nome"], b["nome"]],
-                              "motivo": "nome" if nome >= LIMIAR_NOME else "conteudo",
-                              "nome": round(nome, 2), "conteudo": round(conteudo, 2)})
+                              "nomes": [a["nome"], b["nome"]], **nota})
     return sorted(pares, key=lambda p: -max(p["nome"], p["conteudo"]))
 
 

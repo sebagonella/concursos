@@ -5,6 +5,46 @@ Todas as mudanças notáveis da skill `concurso-prep` são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.17.0] - 2026-12-06
+
+### Corrigido
+- **O diff da reconciliação mandava descartar todo o previsto quando o cargo mudava
+  de nome.** `diff_editais.py` só casava cargo de MESMO nome. O previsto de concurso
+  inaugural nasce com cargo provisório (`ESPECIALISTA`) e o edital traz
+  `ESPECIALISTA-AREA-1..4`. Medido no vault, com o previsto da ANPD (8 matérias, 74
+  tópicos) contra o edital da ANVISA 2024: **0 mantidos, 74 removidos, 973 novos** e
+  "CARGO REMOVIDO: ESPECIALISTA". Agora, com UM cargo previsto sem par no edital, ele
+  é comparado com todos os cargos do edital e `mapa_cargos.origem` diz `automatico`
+  (mesmo ensaio: 36 mantidos e 11 alterados dos 74). Nos outros casos, `--mapa-cargos
+  V1=V2[,V2b]` (`V1=*` para todos); mapa que não fecha com os metas é erro (saída 2).
+- Com um cargo previsto comparado a N do edital, a soma em `resumo` conta cada tópico
+  N vezes: o JSON leva `resumo.cargos_alternativos` e o texto não imprime a soma.
+
+### Adicionado
+- **O previsto conferido matéria a matéria** (seção `previsto`, só quando a V1 é
+  prevista): cada matéria prevista casa com a do edital por `materia_id`, por
+  equivalência declarada ou por nome idêntico — nunca por semelhança. Sai por nível
+  de confiança ("certas: 1 de 3 confirmadas"), com os cargos em que a matéria caiu e
+  cada tópico contado uma vez: mantido, alterado, **movido** (está em outra matéria
+  do edital; não é para parar de estudar) ou não confirmado. Tópico de uma palavra só
+  ("3.2.1 Conceito.") nunca é dado como movido.
+- `materias_novas` (matérias do edital que não estavam previstas, com os cargos) e
+  `candidatas_a_equivalencia` (pares suspeitos; quem decide é quem lê).
+- `--equivalencias <json>`, no formato do `compor_base.py`. Com a V1 dada como pasta,
+  o `01-EDITAL/equivalencias.json` da base composta é usado sozinho — só quando há
+  exatamente um — e o resultado diz qual arquivo leu.
+- **Estimativas conferidas** (`previsto.estimativas`): total de questões e discursiva
+  de `estrutura_prova.estimada`, e as datas de `datas_previstas`, cada uma como
+  confirmada, não confirmada (com a diferença em dias) ou sem par no edital parseado.
+  No diff estrutural, a divergência de um campo estimado leva `estimativa: true`.
+
+### Alterado
+- O limiar e a conta do "par suspeito de equivalência" saem do `compor_base.py` e
+  passam a morar em `diff_editais.par_suspeito`, usado pelos dois. Sem mudança de
+  resultado: a base composta da ANPD regerada é idêntica à gravada.
+- `compor_base.py`: o comentário de `LIMIAR_TEMA` dizia "o mesmo do diff"; não é (0,75
+  contra 0,72). O valor fica; o comentário passa a dizer a verdade.
+
 ## [1.16.1] - 2026-12-05
 
 ### Corrigido
