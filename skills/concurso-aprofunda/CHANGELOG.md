@@ -2,6 +2,80 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.20.0] - 2026-12-06
+
+A 0.19.0 mudou o padrão — o recurso do NotebookLM é um link, nada é baixado — mas
+deixou como estavam os vaults que já existiam: pacotes no formato antigo, mídia
+baixada nas pastas e a tarefa "(Etapa NotebookLM)" em cada nota. Esta versão traz a
+migração.
+
+### Adicionado
+- **`scripts/migrar_recursos_notebooklm.py`** — `--concurso-dir <pasta do concurso>`;
+  **simula por padrão**, `--aplicar` grava. Stdout é um JSON só, com as contagens
+  `antes`/`depois` e as listas; a simulação emite o mesmo JSON que a aplicação, com
+  `"aplicado": false` — e a aplicação **mede** o `depois` no disco e sai com 1 se ele
+  não for o previsto. Nesta ordem:
+  1. **regenera os pacotes** de todas as pastas de aprofundamento pelo gerador
+     (`gerar_para_pasta`, com o template do repositório); os `notebooklm_*` são
+     herdados. Concurso e matéria vêm do pacote anterior ou da nota; sem os dois a
+     pasta é pulada e reportada, com pacote e mídia intactos;
+  2. no mesmo ato, **marca o estado**: onde havia mídia, `notebooklm_status: conferir`
+     e `notebooklm_midias_migradas: "<recursos>"`; nas demais, `completo`/`parcial`
+     viram `criado` (há `notebooklm_url`, `notebooklm_id` ou link válido) ou
+     `nao-criado`. **Nenhum link é inventado**, e recurso que já tem link registrado
+     não entra na lista. A marca vai antes de a mídia sair: uma execução
+     interrompida nunca deixa pasta esvaziada sem dizer o que conferir;
+  3. **tira a mídia do vault**: copia para o `--backup-dir` espelhando o caminho,
+     confere o SHA-256, grava a linha no `manifesto.json` (caminho, bytes, sha256,
+     recurso, data) e só então apaga o original. Falha de cópia ou de conferência
+     para ali, não apaga o arquivo e diz onde em `parou_em`; rodar de novo retoma sem
+     duplicar. Backup nunca apaga backup: nome já ocupado por outro conteúdo ganha o
+     primeiro livre, anotado em `guardado_como`;
+  4. **remove a tarefa "(Etapa NotebookLM)"** das notas de assunto — só a linha exata
+     dos templates antigos e só desmarcada, sem deixar linha em branco dupla; a nota
+     de antes vai para o backup. Linha marcada, com outro texto ou fora de nota de
+     assunto não é tocada e sai em `tarefas.nao_tocadas`;
+  5. **lista** em `wikilinks_pendentes`, sem reescrever, os wikilinks para a mídia
+     que saiu;
+  6. **recolhe os backups** (`*.bak`, `*.bak.md`, numerados ou não) de toda a árvore
+     do concurso para `<backup-dir>/backups-do-conteudo/`, com manifesto e a mesma
+     conferência — inclusive os que os passos acima criaram. `--so-backups` faz só
+     este passo.
+- **Mídia é reconhecida pelo prefixo do nome**, não pela extensão — os prefixos do
+  `CATALOGO_MIDIAS` do site, que é por onde ele ainda conta a mídia baixada, travados
+  por teste contra ele e contra a tabela desta skill. Pega `podcast-x.m4a.bak`; nunca
+  o `mapa-localizacao*.json`, a nota, o baralho (`.md` e `.csv`), o `cards.json`, o
+  pacote ou o sidecar. Tipo antigo sem recurso equivalente (slides, infográfico,
+  tabela) sai como `outros`: movido e reportado, fora de `notebooklm_midias_migradas`.
+- **Pasta com mídia e sem notebook registrado não é esvaziada** sem
+  `--incluir-sem-notebook`: o backup seria a única cópia. Sai em `sem_notebook`, a
+  mídia fica, e o pacote é regenerado normalmente.
+- **O backup fica fora do vault**: padrão
+  `~/.local/share/concursos/backup/<AAAA-MM-DD>-recursos-notebooklm/<CONCURSO>/`.
+  `--backup-dir` igual, dentro ou ancestral da pasta do concurso — ou em qualquer
+  canto do vault — é recusado (saída 2). Espaço insuficiente e manifesto ilegível no
+  destino são vistos **antes** da primeira escrita. Link simbólico é listado
+  (`links_simbolicos`) e nunca seguido; o sidecar `_notebooklm-estado.json` é contado
+  e não tocado.
+- `--relatorio <arquivo.json>` grava também em arquivo o JSON do stdout. Exit codes:
+  `0` simulado ou aplicado · `1` parou · `2` recusado antes de começar.
+
+### Mudado
+- **`notebooklm_pack.gerar_para_pasta`** ganha `simular=True` (devolve o texto e os
+  nomes de backup que criaria, sem escrever) e `campos={…}` (sobrepõe chaves
+  `notebooklm_*` ao que foi herdado; valor vazio remove). É por eles que a migração
+  marca o estado **pelo gerador**, no lugar que o template dá à chave, em vez de
+  editar o frontmatter por fora. Quem não os passa vê o comportamento de antes.
+
+### Testes
+- `tests/test_migrar_recursos_notebooklm.py`: 39 testes, sobre um vault misto montado
+  pelos geradores reais com o pacote real da 0.18.0. Cada garantia tem o seu —
+  simulação sem um byte alterado, JSON da aplicação igual ao da simulação, segunda
+  passada sem mudança, recusas do `--backup-dir`, espaço, falha de cópia e de hash
+  com retomada, manifesto antes do `unlink`, link simbólico, remoção byte a byte da
+  tarefa —, e 30 mutações do script foram conferidas contra a suíte. A
+  `test_smoke.py` segue com 174.
+
 ## [0.19.0] - 2026-12-05
 
 O recurso do NotebookLM deixa de ser um arquivo baixado para o vault e passa a ser
