@@ -47,9 +47,9 @@ flowchart TB
         direction LR
         subgraph MAN["<b>manual</b> — o caminho garantido"]
             direction TB
-            n1["Sobe as fontes e<br/>cola os 4 prompts"]
-            n2["Baixa podcast .m4a ·<br/>vídeo .mp4 · mapa .png ·<br/>report .md"]
-            n3["Cola a URL em<br/><code>notebooklm_url:</code>"]
+            n1["Sobe as fontes e<br/>cola os 6 prompts"]
+            n2["Gera áudio · vídeo · mapa mental ·<br/>cartões · teste · relatório<br/><i>nada é baixado</i>"]
+            n3["<b>registrar_recurso</b><br/>grava o link de cada um em<br/><code>notebooklm_link_*:</code>"]
             n1 --> n2 --> n3
         end
         subgraph AUTO["<b>concurso-notebooklm</b> — opcional"]
@@ -63,7 +63,7 @@ flowchart TB
         MAN ~~~ AUTO
     end
 
-    vaultC["🗂️ <b>Vault · com as mídias</b><br/>mídia ao lado do assunto, detectada por <b>presença de arquivo</b>"]
+    vaultC["🗂️ <b>Vault · com os links</b><br/>o recurso fica no NotebookLM; o pacote guarda o <b>link</b> de cada um"]
 
     subgraph E3["<b>Etapa 3 · concurso-publica</b> — o vault vira site"]
         direction LR
