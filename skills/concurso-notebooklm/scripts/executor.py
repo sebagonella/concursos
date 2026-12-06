@@ -314,10 +314,13 @@ def executar(pac, tarefas: list, porta, *, leis_dir: Path | None = None,
     hoje = agora.date().isoformat()
     rel = Relatorio()
     nb = garantir_notebook(pac, porta, rel, hoje)
-    garantir_fontes(pac, nb, porta, rel, leis_dir)
-    rel.url = pac_mod.ler(pac.caminho).url or plano_mod.url_do_notebook(nb)
+    # Compartilha LOGO depois de criar, antes de subir as fontes: se o envio de uma
+    # fonte cair, a execução seguinte encontra o notebook pronto ("não foi criado
+    # agora") e não o compartilharia mais — sobraria um notebook só do dono.
     if rel.criou_notebook and contas is not None:
         rel.compartilhamento = compartilhar(nb, porta, contas)
+    garantir_fontes(pac, nb, porta, rel, leis_dir)
+    rel.url = pac_mod.ler(pac.caminho).url or plano_mod.url_do_notebook(nb)
 
     estado = _ler_sidecar(pac.pasta)
     estado["notebook_id"] = nb
@@ -398,7 +401,9 @@ def coletar(pac, porta, *, agora: datetime | None = None,
                 rel.falhas.append((
                     tipo,
                     f"pendente há {horas}h{minutos:02d}, além do teto de "
-                    f"{IDADE_MAXIMA_H} h — dada por perdida; pode não existir mais"))
+                    f"{IDADE_MAXIMA_H} h — dada por perdida; pode não existir mais. "
+                    f"Antes de pedir de novo, rode nlm_conferir.py: se o recurso "
+                    f"estiver no notebook, o link é registrado e ele não é regerado"))
                 continue
             restantes.append(tarefa)
             continue

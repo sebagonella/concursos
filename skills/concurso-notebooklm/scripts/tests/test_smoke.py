@@ -2156,12 +2156,20 @@ def test_relatorio_de_formato_pronto_leva_o_prompt_por_append():
 
 
 def _cli_real() -> str | None:
-    """O `notebooklm` da `.venv` do projeto, se existir e estiver na faixa verificada."""
+    """O `notebooklm` da `.venv` do projeto, se existir e estiver na faixa verificada.
+
+    A versão é lida do nome do `dist-info` instalado, sem executar nada: o único
+    comando que este arquivo roda no executável real é `--help`.
+    """
     for base in Path(__file__).resolve().parents:
         cand = base / ".venv" / "bin" / "notebooklm"
         if cand.is_file():
-            ok = porta_mod.aviso_de_versao(porta_mod.PortaCLI.versao(str(cand))) == ""
-            return str(cand) if ok else None
+            for info in (base / ".venv" / "lib").glob(
+                    "python*/site-packages/notebooklm_py-*.dist-info"):
+                versao = info.name[len("notebooklm_py-"):-len(".dist-info")]
+                if porta_mod.aviso_de_versao(versao) == "":
+                    return str(cand)
+            return None
     return None
 
 
@@ -2289,6 +2297,30 @@ def test_quem_ja_tem_acesso_nao_e_adicionado_de_novo():
     resumo = exe_mod.compartilhar("nb-1", porta, [ANA, BIA])
     assert resumo == {"contas": 2, "ja_tinham": 2, "adicionadas": 0, "falhas": 0}, resumo
     assert [m for m, _ in porta.chamadas].count("compartilhar") == 1
+
+
+def test_notebook_e_compartilhado_antes_de_subir_as_fontes():
+    """O `nlm_run` só compartilha o notebook que ELE cria. Se o envio de uma fonte
+    cai depois da criação, a execução seguinte acha o notebook pronto e não o
+    compartilharia mais — então o compartilhamento vem logo depois de criar."""
+    class FonteCai(porta_mod.PortaFalsa):
+        def subir_fonte(self, nb, caminho):
+            raise porta_mod.ErroDaPorta("`source add` falhou (rc=1)")
+
+    with tempfile.TemporaryDirectory() as d:
+        caminho = _montar_pacote(Path(d))
+        if caminho is None:
+            return
+        porta = FonteCai()
+        try:
+            exe_mod.executar(pac_mod.ler(caminho), [], porta, contas=[ANA, BIA])
+        except porta_mod.ErroDaPorta:
+            pass
+        else:
+            raise AssertionError("a queda no envio da fonte tem de subir")
+        assert [kw["conta"] for m, kw in porta.chamadas if m == "compartilhar"] == [ANA, BIA], \
+            "o notebook ficou criado e sem compartilhar"
+        assert pac_mod.ler(caminho).notebook_id == "nb-1"
 
 
 def test_notebook_criado_e_compartilhado_com_as_contas_como_leitoras():
@@ -2486,6 +2518,49 @@ def _na_conta(estado: Path) -> list:
 def _art(ident: str, tipo: str, status: str = "completed", titulo: str = "") -> dict:
     return {"id": ident, "type_id": tipo, "status": status, "title": titulo or ident,
             "created_at": "2026-11-30T10:00:00"}
+
+
+def test_tarefa_dada_por_perdida_e_recuperada_pelo_conferir():
+    """A coleta desiste da tarefa depois do teto, e o `nlm_run` seguinte a pediria de
+    novo. Mas "perdida" pode ser só "demorou": o recurso está lá, no notebook. A
+    desistência manda conferir antes de pedir; o `nlm_conferir` acha o recurso e
+    grava o link; e o pedido seguinte não gasta cota com o que já existe."""
+    from datetime import timedelta
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        assuntos = _montar_concurso(d, [("crase", "padrao--pestana")])
+        if assuntos is None:
+            return
+        exe, estado = _cli_falsa(d, {"status_artefato": "in_progress"})
+        if exe is None:
+            return
+        alvo = ("--assuntos-dir", str(assuntos), "--executavel", exe)
+        pasta = assuntos / "crase" / "padrao--pestana"
+        r = _cli("nlm_run.py", *alvo, "--recursos", "audio", "--sem-compartilhar")
+        assert r.returncode == 0, (r.returncode, r.stderr)
+
+        # sete horas depois, a geração ainda não terminou
+        dados = _sidecar(pasta)
+        dados["tarefas"][0]["pedido_em"] = (
+            datetime.now() - timedelta(hours=7)).isoformat(timespec="seconds")
+        (pasta / exe_mod.SIDECAR).write_text(json.dumps(dados), encoding="utf-8")
+        r = _cli("nlm_coleta.py", *alvo)
+        assert r.returncode == 2, (r.returncode, r.stderr)
+        falhas = json.loads(r.stdout)["itens"][0]["falhas"]
+        assert len(falhas) == 1 and "nlm_conferir.py" in falhas[0][1], falhas
+        assert _sidecar(pasta)["tarefas"] == []
+
+        # ela só demorou: agora está pronta no notebook
+        (estado / "roteiro.json").write_text(
+            json.dumps({"status_artefato": "completed"}), encoding="utf-8")
+        r = _cli("nlm_conferir.py", *alvo, "--sem-compartilhar")
+        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+        link = pac_mod.ler(pasta / "_fonte-notebooklm.md").link_de("audio")
+        assert link.endswith("?artifactId=art-audio-0"), link
+        r = _cli("nlm_run.py", *alvo, "--recursos", "audio", "--sem-compartilhar")
+        assert r.returncode == 0, (r.returncode, r.stderr)
+        assert len(_chamadas(estado, "generate")) == 1, \
+            "o recurso recuperado pela conferência foi pedido de novo"
 
 
 def test_conferir_preenche_os_links_que_faltam():

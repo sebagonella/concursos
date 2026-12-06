@@ -19,7 +19,9 @@ que substitui o link anterior e guarda o pacote como estava num `.bak`.
 
 Tarefa que segue pendente além do teto (`executor.IDADE_MAXIMA_H` horas de relógio
 depois do pedido) é dada por perdida e sai do sidecar — o `nlm_run` seguinte a pede
-de novo. `--ignorar-idade` segura a tarefa, para a geração que só está demorando.
+de novo. `--ignorar-idade` segura a tarefa, para a geração que só está demorando; e
+o `nlm_conferir.py`, rodado antes de pedir de novo, registra o link se o recurso
+acabou ficando pronto no notebook.
 
 Códigos de saída: 0 tudo coletado · 1 rede/auth · 2 degradação parcial ou pendência ·
 3 argumentos inválidos.
