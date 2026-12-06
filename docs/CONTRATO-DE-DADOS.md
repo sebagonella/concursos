@@ -24,9 +24,11 @@ concurso-prep ──> .meta.json          ──> concurso-prep (diff), afere, p
 
 concurso-aprofunda ──> .md do assunto ──> publica, afere
                    ├─> flashcards      ──> publica (quiz)
-                   └─> _fonte-notebooklm.md ──> notebooklm (executa), publica (página)
+                   └─> _fonte-notebooklm.md ──> notebooklm (executa), publica (página
+                                                 dos prompts + links dos recursos)
 
-concurso-notebooklm ──> mídias + notebooklm_url ──> publica
+concurso-notebooklm ──> notebooklm_url, notebooklm_status ──> publica
+                    └─> mídia baixada na pasta ──> (ninguém: a publica só a conta)
 
 concurso-afere ──> 00-AFERICAO-*.md ──> publica
 
@@ -132,7 +134,15 @@ nas duas skills.
 | `fontes` | string | publica | texto legível; o id manda |
 | `fontes_notebook` | lista | aprofunda (`notebooklm_pack.py`), publica | `[]` declarado ≠ ausente; a `concurso-notebooklm` **não** lê este campo — ver §4 |
 | `status` | `nao-iniciado` \| `revisar` \| `concluido` | publica | |
-| `notebooklm_url`, `notebooklm_*` | string | publica | escritos pela Etapa 4 |
+
+Os campos `notebooklm_*` **não** moram aqui: ficam no pacote do aprofundamento (§4),
+que é de onde a `concurso-publica` os lê.
+
+**Tarefas do corpo.** As caixas da seção de tarefas são o que a `concurso-publica`
+conta como tarefa de estudo. A linha `(Etapa NotebookLM) Gerar podcast/mapa mental…`
+saiu dos quatro templates na `concurso-aprofunda` 0.19.0, e o `validar_assuntos.py
+--corrigir` não a repõe: gerar recurso é pendência do pacote, não tarefa de estudo.
+Assunto escrito antes ainda pode trazê-la — ela é lida como qualquer outra caixa.
 
 ### `topico_id` é lista
 
@@ -152,18 +162,57 @@ página tenta extrair e **degrada**, nunca exige o formato.
 
 ---
 
-## 4. `_fonte-notebooklm.md` — contrato da automação
+## 4. `_fonte-notebooklm.md` — contrato da automação e do site
 
-Os **nomes** que a `concurso-notebooklm` consome vivem no **frontmatter**, nunca no
-texto corrido: extrair nome de arquivo por regex de prosa foi o que fez o roteiro do
-mapa mental e o do report chegarem vazios ao site.
+O que a automação e o site consomem vive no **frontmatter**, nunca no texto corrido:
+extrair nome de arquivo por regex de prosa foi o que fez o roteiro do mapa mental e o
+do report chegarem vazios ao site. Vale igual para o link de um recurso: endereço
+citado no corpo do pacote não é recurso.
 
 | Campo | Quem escreve | Quem lê |
 |---|---|---|
 | `nome_notebook` | aprofunda | notebooklm (cria o notebook), publica (exibe) |
-| `arquivo_podcast` / `_mapa_mental` / `_video` / `_report` | aprofunda | notebooklm (nomeia o download), publica (detecta a mídia) |
-| `notebooklm_id`, `notebooklm_url`, `notebooklm_status` | notebooklm | publica (botão do notebook) |
-| `notebooklm_fontes_subidas` / `_faltando` | notebooklm | ninguém por código: é o registro, para quem abre o pacote, de com que fontes a mídia foi gerada |
+| `notebooklm_link_audio` / `_video` / `_mapa_mental` / `_cartoes` / `_teste` / `_relatorio` | aprofunda (`registrar_recurso.py`; o gerador emite as seis vazias, entre aspas, em lugar fixo) | publica (botão "Abrir" do recurso; selos) |
+| `notebooklm_url` | notebooklm, ou o usuário à mão | publica (botão do notebook) |
+| `notebooklm_status` | notebooklm; aprofunda (`registrar_recurso.py`, duas transições) | publica (exibe na página do pacote) |
+| `notebooklm_id` | notebooklm | notebooklm |
+| `notebooklm_midias_migradas` | a migração das mídias antigas (ainda não existe) — lista separada por vírgula, ex.: `"audio,video"` | aprofunda (`registrar_recurso.py`: quando todas têm link, `conferir` vira `criado`) |
+| `notebooklm_midias_obsoletas` | aprofunda (`ampliar_aprofundamento.py`) — os recursos que tinham link quando a fonte foi acrescentada | ninguém por código: é aviso para quem abre o pacote |
+| `notebooklm_fontes_subidas` / `_faltando` | notebooklm | ninguém por código: é o registro, para quem abre o pacote, de com que fontes os recursos foram gerados |
+| `arquivo_podcast` / `_mapa_mental` / `_video` / `_report` | aprofunda | notebooklm 0.6.0 (nomeia o download). **A publica não lê mais** — saem do template quando a automação deixar de baixar |
+
+**O recurso é um link, e nada é baixado.** São seis recursos por aprofundamento, nos
+dois níveis — resumo em áudio, resumo em vídeo, mapa mental, cartões de estudo, teste
+e relatório —, e a lista mora num lugar só: `recursos_notebooklm.py`, fonte de verdade
+na `concurso-aprofunda`, cópia sincronizada na `concurso-publica`, travada por teste
+nas duas.
+
+**O endereço.** Só `https`, e o host tem de ser **exatamente** `notebook.google.com`
+ou `notebooklm.google.com` (o produto foi renomeado para Gemini Notebook em 2026 e o
+endereço antigo redireciona). A regra é a mesma para quem grava e para quem lê: o
+`registrar_recurso.py` recusa o que não passa, e a `concurso-publica` confere de novo
+na leitura — o frontmatter também se edita à mão —, não publica o botão e põe o
+endereço recusado em `avisos`.
+
+**`notebooklm_status`.** O que se grava daqui em diante:
+
+| Valor | Significa |
+|---|---|
+| `nao-criado` | o pacote existe, o notebook ainda não |
+| `criado` | o notebook existe (o primeiro link registrado já o prova) |
+| `gerando` | há geração em andamento |
+| `conferir` | havia mídia baixada: alguém precisa conferir o recurso no notebook e registrar o link |
+
+Quem lê **tolera** os valores do modelo anterior, `completo` e `parcial`, com ou sem
+aspas — o vault ainda os tem —, e não os traduz para um estado de hoje.
+
+**O que saiu do pacote** na `concurso-aprofunda` 0.19.0: a seção "Arquivos gerados"
+(wikilinks para mídia local) e o checklist de seis caixas. Entrou a seção fixa "Como
+registrar um recurso gerado", **sem bloco de código cercado** — ver a tabela do corpo,
+abaixo. A `concurso-publica` continua lendo o pacote anterior (quatro seções de
+prompt, `arquivo_*`, "Arquivos gerados", checklist): publica os quatro prompts, diz
+quais recursos ficaram sem prompt e ignora o resto. A mídia que ainda estiver baixada
+nas pastas não é publicada: é contada em `midia_local_ignorada` (§5).
 
 Do **corpo** a automação lê duas coisas, pela estrutura e não pela prosa
 (`pacote.py`):
@@ -171,7 +220,7 @@ Do **corpo** a automação lê duas coisas, pela estrutura e não pela prosa
 | Trecho do corpo | Quem escreve | O que a notebooklm lê |
 |---|---|---|
 | Seção `## 1. Fontes para subir no notebook` | aprofunda (`montar_lista_fontes`) | de cada item numerado, o nome de arquivo entre crases — são as fontes a subir, nesta ordem. Item sem nome entre crases (o recorte do livro, marcado *(Referência)*) não sobe |
-| Primeiro bloco cercado de cada seção de gerável | aprofunda | o prompt, enviado byte a byte |
+| Primeiro bloco cercado de cada seção de gerável | aprofunda | o prompt, enviado byte a byte. A seção é reconhecida pelo título: a automação casa `Audio Overview`/`podcast`, `Mind Map`/`mapa mental`, `Video Overview`/`vídeo` e `Report`/`relatório`, e por isso os títulos de **cartões de estudo** e **teste** não podem conter essas palavras. O site lê do mesmo jeito, para os seis — então seção que não é de recurso **não pode ter bloco cercado** |
 
 É por aqui que o `fontes_notebook` do assunto (§3) chega ao notebook: a
 `concurso-aprofunda` o lê ao montar a lista da seção 1, e a `concurso-notebooklm`
@@ -201,7 +250,15 @@ Saída do `site_collector.py`, entrada do `site_builder.py`. É contrato públic
 nunca escrito à mão.
 
 Chaves de topo: `concurso`, `dir`, `meta`, `escopos[]`, `cargos[]` (alias de
-compatibilidade), `descartados_placeholder[]`, `baralhos_sem_cartao[]`, `resumo`.
+compatibilidade), `descartados_placeholder[]`, `baralhos_sem_cartao[]`, `avisos[]`,
+`midia_local_ignorada`, `resumo`.
+
+- **`avisos[]`** — endereço do NotebookLM que não passou na conferência (§4): onde
+  está, em que chave e por quê. Não virou botão.
+- **`midia_local_ignorada`** — `{arquivos, bytes, pastas[]}`: a mídia baixada que
+  ainda está nas pastas de aprofundamento. Não é copiada nem ganha rota.
+
+As duas vão também no JSON que o `site_builder.py` imprime ao terminar.
 
 Dentro de cada escopo, as que mais confundem:
 
@@ -215,6 +272,14 @@ Dentro de cada escopo, as que mais confundem:
   zero: é *desconhecido*, e ela fica fora do denominador agregado.
 - **`mapa_em`** — a matéria usa o mapa de outro escopo, e por isso **não** soma os
   itens do plano (quem soma é quem guarda o arquivo).
+- **`recursos`** — no assunto e em cada aprofundamento: `{audio, video,
+  mapa_mental, cartoes, teste, relatorio}` → link conferido ou `null`. No assunto é
+  a **união** dos aprofundamentos (indicador de presença, para o selo); o botão de
+  cada aba usa o do aprofundamento. Substituiu `midias` (8 tipos, nome de arquivo).
+- **`pack_notebooklm`** — `nome_notebook`, `status`, `url`, `fontes[]`,
+  `prompts[]` (`chave`, `rotulo`, `icone`, `prompt`, `roteiro[]`), `perguntas[]`,
+  `links` e `formato_anterior`. Saíram `checklist`, `progresso` e
+  `prompts[].arquivo_saida`.
 
 ---
 
