@@ -34,8 +34,16 @@ from typing import Protocol
 PENDENTE, PROCESSANDO, PRONTO, FALHOU, SEM_QUOTA = (
     "pendente", "processando", "pronto", "falhou", "sem-quota")
 
-# como cada gerável se chama na CLI (`notebooklm generate <sub>`)
-SUBCOMANDO = {"podcast": "audio", "video": "video", "report": "report"}
+# Como cada recurso se chama na CLI (`notebooklm generate <sub>`). As chaves são as
+# da tabela de recursos; `mapa_mental` não está aqui de propósito (`plano.MANUAIS`).
+SUBCOMANDO = {"audio": "audio", "video": "video", "relatorio": "report",
+              "cartoes": "flashcards", "teste": "quiz"}
+
+# E como cada tipo volta na listagem: o `type_id` do `artifact list --json`
+# (`art.kind.value`, de `ArtifactType` em `_types/artifacts.py` da 0.7.3). Tipo fora
+# deste mapa — slides, infográfico, tabela — não é recurso do pacote e é ignorado.
+TIPO_DA_CLI = {"audio": "audio", "video": "video", "report": "relatorio",
+               "quiz": "teste", "flashcards": "cartoes", "mind_map": "mapa_mental"}
 
 # A faixa da `notebooklm-py` contra a qual o ciclo foi verificado ponta a ponta:
 # `[mínima, teto)`. É a MESMA do `requirements.txt`, e há teste que compara as duas —
@@ -118,16 +126,37 @@ class Resultado:
         return self.estado in (PRONTO, FALHOU, SEM_QUOTA)
 
 
+@dataclass(frozen=True)
+class Artefato:
+    """Um recurso que existe no notebook, como a listagem o devolve.
+
+    `id` é o MESMO identificador que o `generate` devolve como `task_id` — a
+    biblioteca diz isso com todas as letras (`GenerationStatus`, em
+    `_types/artifacts.py`) —, e é ele que entra no endereço do recurso. `tipo` já
+    vem na chave da tabela (`audio`, `relatorio`…), ou `""` para o que não é
+    recurso do pacote.
+    """
+    id: str
+    tipo: str
+    estado: str
+    titulo: str = ""
+    criado_em: str = ""
+
+
 class PortaNotebookLM(Protocol):
-    """O que o executor precisa do mundo. Nada além disto."""
+    """O que o executor precisa do mundo. Nada além disto.
+
+    Não há `baixar` nem `publicar`: nada é baixado desde a 0.7.0, e compartilhar é
+    com pessoas, nunca por link público.
+    """
 
     def criar_notebook(self, titulo: str) -> str: ...
     def listar_fontes(self, nb: str) -> list: ...
     def subir_fonte(self, nb: str, caminho: Path) -> str: ...
     def gerar(self, nb: str, tipo: str, prompt: str, opcoes: dict) -> Resultado: ...
-    def estados(self, nb: str) -> dict: ...
-    def baixar(self, nb: str, tipo: str, artifact_id: str, destino: Path) -> Path: ...
-    def publicar(self, nb: str) -> str: ...
+    def recursos(self, nb: str) -> list: ...
+    def leitores(self, nb: str) -> list: ...
+    def compartilhar(self, nb: str, conta: str) -> None: ...
 
 
 # --------------------------------------------------------------------------- #
@@ -138,14 +167,17 @@ class PortaFalsa:
     """Dublê determinístico, sem rede.
 
     `roteiro` programa a n-ésima resposta por tipo, para exercitar quota e falha:
-        PortaFalsa(roteiro={"podcast": ["pronto", "sem-quota"]})
-    `chamadas` guarda `(metodo, kwargs)` — é dele que os testes fazem as asserções.
+        PortaFalsa(roteiro={"audio": ["pronto", "sem-quota"]})
+    `artefatos` é o que já existe em cada notebook (`{nb: [Artefato, …]}`); toda
+    geração disparada entra nele, já pronta. `acessos` é quem já tem acesso
+    (`{nb: [conta, …]}`). `chamadas` guarda `(metodo, kwargs)` — é dele que os
+    testes fazem as asserções.
     """
     roteiro: dict = field(default_factory=dict)
     fontes: dict = field(default_factory=dict)
+    artefatos: dict = field(default_factory=dict)
+    acessos: dict = field(default_factory=dict)
     chamadas: list = field(default_factory=list)
-    # 12 bytes de um fMP4 real: é o cabeçalho que o NotebookLM devolve de verdade
-    conteudo: bytes = b"\x00\x00\x00\x18ftypdash\x00\x00\x00\x00"
     _n: dict = field(default_factory=dict)
     _seq: int = 0
 
@@ -174,23 +206,23 @@ class PortaFalsa:
         estado = fila[i] if i < len(fila) else PRONTO
         if estado == SEM_QUOTA:
             return Resultado(SEM_QUOTA, "", "quota diária atingida")
-        return Resultado(PENDENTE, f"task-{tipo}-{i}")
+        # o id da tarefa É o id do recurso — como na biblioteca
+        ident = f"art-{tipo}-{i}"
+        self.artefatos.setdefault(nb, []).append(Artefato(ident, tipo, PRONTO))
+        return Resultado(PENDENTE, ident)
 
-    def estados(self, nb: str) -> dict:
-        """Toda tarefa disparada aparece pronta, com um artifact_id derivado dela."""
-        self._reg("estados", nb=nb)
-        return {f"task-{tipo}-{i}": Resultado(PRONTO, f"task-{tipo}-{i}", f"art-{tipo}-{i}")
-                for tipo, n in self._n.items() for i in range(n)}
+    def recursos(self, nb: str) -> list:
+        """Toda geração disparada aparece pronta, além do que o teste pôs em `artefatos`."""
+        self._reg("recursos", nb=nb)
+        return list(self.artefatos.get(nb, []))
 
-    def baixar(self, nb: str, tipo: str, artifact_id: str, destino: Path) -> Path:
-        self._reg("baixar", nb=nb, tipo=tipo, artifact_id=artifact_id,
-                  destino=Path(destino).name)
-        Path(destino).write_bytes(self.conteudo)
-        return Path(destino)
+    def leitores(self, nb: str) -> list:
+        self._reg("leitores", nb=nb)
+        return list(self.acessos.get(nb, []))
 
-    def publicar(self, nb: str) -> str:
-        self._reg("publicar", nb=nb)
-        return f"https://notebooklm.google.com/notebook/{nb}"
+    def compartilhar(self, nb: str, conta: str) -> None:
+        self._reg("compartilhar", nb=nb, conta=conta)
+        self.acessos.setdefault(nb, []).append(conta)
 
 
 # --------------------------------------------------------------------------- #
@@ -300,21 +332,54 @@ class PortaCLI:
         d = self._rodar("source", "add", "-n", nb, str(caminho), timeout=600)
         return (d.get("source") or {}).get("id", "")
 
+    def _args_de_geracao(self, nb: str, tipo: str, prompt: str, opcoes: dict) -> list:
+        """Os argumentos de `generate <sub>`, com o que CADA subcomando aceita.
+
+        Conferido no `--help` de cada um, na 0.7.3. Até a 0.6.0 havia uma lista só
+        (`--no-wait --language` para tudo): servia a áudio, vídeo e relatório, e
+        seria erro de uso em `quiz` e `flashcards`, que não têm `--language`.
+
+            audio       [PROMPT] --format --length --language --no-wait
+            video       [PROMPT] --format --language --no-wait
+            report      [PROMPT] --format --append --language --no-wait
+            quiz        [PROMPT] --quantity --difficulty --no-wait
+            flashcards  [PROMPT] --quantity --difficulty --no-wait
+
+        No relatório, o prompt posicional só vale para `--format custom`: nos outros
+        formatos a biblioteca usa o prompt embutido e DESCARTA o posicional
+        (`_report_config`, em `_artifact/payloads.py`), e com `briefing-doc` ainda
+        troca o formato para `custom` em silêncio. O que acrescenta instrução a um
+        formato pronto é `--append` — então é por ele que o prompt do pacote vai.
+
+        Em cartões e teste, quantidade e dificuldade seguem o roteiro do pacote:
+        Standard/Medium para revisão, More/Hard no nível detalhado.
+        """
+        sub = SUBCOMANDO[tipo]
+        idioma = ["--language", opcoes.get("idioma") or self.idioma]
+        variante = opcoes.get("variante") or ""
+        if tipo == "audio":
+            return ["generate", sub, prompt, "-n", nb, "--no-wait", *idioma,
+                    "--format", variante or "deep-dive",
+                    "--length", opcoes.get("duracao") or "long"]
+        if tipo == "video":
+            return ["generate", sub, prompt, "-n", nb, "--no-wait", *idioma,
+                    "--format", variante or "explainer"]
+        if tipo == "relatorio":
+            if (variante or "custom") == "custom":
+                return ["generate", sub, prompt, "-n", nb, "--no-wait", *idioma,
+                        "--format", "custom"]
+            return ["generate", sub, "-n", nb, "--no-wait", *idioma,
+                    "--format", variante, "--append", prompt]
+        detalhado = opcoes.get("nivel") == "detalhado"
+        return ["generate", sub, prompt, "-n", nb, "--no-wait",
+                "--quantity", "more" if detalhado else "standard",
+                "--difficulty", "hard" if detalhado else "medium"]
+
     def gerar(self, nb: str, tipo: str, prompt: str, opcoes: dict) -> Resultado:
-        sub = SUBCOMANDO.get(tipo)
-        if sub is None:
-            return Resultado(FALHOU, "", f"gerável sem subcomando: {tipo}")
-        args = ["generate", sub, prompt, "-n", nb, "--no-wait",
-                "--language", opcoes.get("idioma", self.idioma)]
-        if tipo == "podcast":
-            args += ["--format", opcoes.get("variante", "deep-dive"),
-                     "--length", opcoes.get("duracao", "long")]
-        elif tipo == "video":
-            args += ["--format", opcoes.get("variante", "explainer")]
-        elif tipo == "report":
-            args += ["--format", opcoes.get("variante", "custom")]
+        if tipo not in SUBCOMANDO:
+            return Resultado(FALHOU, "", f"recurso sem subcomando: {tipo}")
         try:
-            d = self._rodar(*args)
+            d = self._rodar(*self._args_de_geracao(nb, tipo, prompt, opcoes))
         except ErroDaPorta as e:
             if eh_quota(e.codigo, e.do_servidor):
                 return Resultado(SEM_QUOTA, "", str(e))
@@ -327,15 +392,14 @@ class PortaCLI:
             return Resultado(SEM_QUOTA, "", d.get("status", "sem task_id"))
         return Resultado(PENDENTE, task)
 
-    def estados(self, nb: str) -> dict:
-        """UMA listagem por notebook, nunca uma consulta por tarefa.
+    def recursos(self, nb: str) -> list:
+        """UMA listagem por notebook, nunca uma consulta por tarefa. Só leitura.
 
         A CLI relista todos os artefatos a cada consulta; perguntar por tarefa
-        multiplicaria chamadas sem ganhar nada. `detalhe` carrega o artifact_id,
-        que é o que o download precisa.
+        multiplicaria chamadas sem ganhar nada.
         """
         d = self._rodar("artifact", "list", "-n", nb)
-        mapa = {}
+        achados = []
         for a in d.get("artifacts", []):
             bruto = (a.get("status") or "").lower()
             if bruto in ("completed", "complete", "ready", "done"):
@@ -346,20 +410,42 @@ class PortaCLI:
                 estado = PROCESSANDO
             else:
                 estado = PENDENTE
-            ident = a.get("id", "")
-            mapa[ident] = Resultado(estado, ident, ident)
-        return mapa
+            achados.append(Artefato(
+                id=str(a.get("id") or ""),
+                tipo=TIPO_DA_CLI.get(str(a.get("type_id") or "").lower(), ""),
+                estado=estado, titulo=str(a.get("title") or ""),
+                criado_em=str(a.get("created_at") or "")))
+        return achados
 
-    def baixar(self, nb: str, tipo: str, artifact_id: str, destino: Path) -> Path:
-        sub = SUBCOMANDO.get(tipo, tipo)
-        args = ["download", sub, str(destino), "-n", nb]
-        if artifact_id:
-            args += ["-a", artifact_id]
-        self._rodar(*args, timeout=900)
-        if not Path(destino).is_file():
-            raise ErroDaPorta(f"download de {tipo} não produziu arquivo")
-        return Path(destino)
+    # -- compartilhamento com PESSOAS ---------------------------------------- #
+    # As contas nunca saem daqui em texto, nem dentro de exceção. O `message` do
+    # envelope de erro é do servidor e pode citar o e-mail, então estas duas
+    # operações trocam o erro por um que só leva o `code`.
+    def _rodar_sem_eco(self, *args: str) -> dict:
+        try:
+            return self._rodar(*args)
+        except ErroDaPorta as e:
+            codigo = e.codigo if re.fullmatch(r"[A-Z][A-Z0-9_]*", e.codigo or "") else ""
+        # levantado FORA do `except`: assim o erro original — o que tem a mensagem do
+        # servidor — não fica pendurado em `__context__`, onde um traceback o mostraria
+        raise ErroDaPorta(f"`{' '.join(args[:2])}` falhou"
+                          + (f" ({codigo})" if codigo else ""), codigo=codigo)
 
-    def publicar(self, nb: str) -> str:
-        d = self._rodar("share", "public", "--enable", "-n", nb)
-        return d.get("share_url", "")
+    def leitores(self, nb: str) -> list:
+        """As contas que já têm acesso ao notebook. Só leitura.
+
+        Existe para o compartilhamento ser idempotente: `share add` em quem já está
+        lá é o mesmo RPC do `share update` (`_sharing.update_user`), e rebaixaria
+        para leitor quem o dono promoveu a editor à mão.
+        """
+        d = self._rodar_sem_eco("share", "status", "-n", nb)
+        return [str(u.get("email")) for u in d.get("shared_users", []) if u.get("email")]
+
+    def compartilhar(self, nb: str, conta: str) -> None:
+        """Dá acesso de LEITURA a uma conta. Sem link público e sem e-mail de aviso.
+
+        `--no-notify` porque são dezenas de notebooks por matéria: com o aviso, cada
+        conta receberia um e-mail por notebook.
+        """
+        self._rodar_sem_eco("share", "add", conta, "-n", nb,
+                            "--permission", "viewer", "--no-notify")
