@@ -1,6 +1,6 @@
 ---
 name: concurso-aprofunda
-version: 0.19.0
+version: 0.20.0
 description: Use quando o usuário já tem uma preparação de concurso montada no vault (pela skill concurso-prep) e quer APROFUNDAR uma matéria a partir de um material denso — tipicamente um livro de referência (PDF/EPUB) que está no vault. A skill localiza no livro cada assunto já mapeado daquela matéria (via sumário ou busca por densidade de termos), gera um arquivo .md por assunto no vault com resumo completo próprio + ponteiros de página + trechos-âncora curtos citados (Modelo 2, sem copiar a obra), e produz flashcards nativos (Obsidian + Anki). Prepara também o insumo para a Etapa NotebookLM (podcast, mapa mental), tratada separadamente. Suporta DOIS NÍVEIS de profundidade (padrao = resumo de revisão; detalhado = tratamento exaustivo com exemplos resolvidos e questões comentadas) e VÁRIOS APROFUNDAMENTOS por assunto (fontes diferentes convivem lado a lado). Triggers - "aprofundar português com o livro X", "pegar os assuntos do livro", "mapear o livro de referência", "gerar flashcards do assunto", "extrair assuntos do material para o vault", "aprofundar mais/mais detalhado esse assunto", "aprofundar com outro livro/outra fonte", "versão detalhada do assunto".
 ---
 
@@ -196,6 +196,48 @@ o path completo — sem isso a migração deixa o vault cheio de link quebrado.
 Nunca sobrescreve pasta de destino existente e recusa migrar quando o slug da
 fonte sai suspeito, reportando pendência em vez de gravar um path ruim.
 É opcional para leitura: o site lê os formatos antigos também.
+
+### Migrar um vault da 0.18.0
+
+Até a 0.18.0 a mídia do NotebookLM era **baixada** para a pasta do aprofundamento.
+`migrar_recursos_notebooklm.py` leva um concurso inteiro para o recurso por link.
+**Simula por padrão**, e o JSON da simulação é o mesmo que a aplicação emite:
+
+```bash
+# 1. simular: nada é escrito, nem no vault nem no backup
+python scripts/migrar_recursos_notebooklm.py --concurso-dir <.../CONCURSOS/SEDES_2026> \
+    --relatorio ~/migracao-sedes.json
+
+# 2. conferido o JSON, aplicar
+python scripts/migrar_recursos_notebooklm.py --concurso-dir <.../CONCURSOS/SEDES_2026> --aplicar
+```
+
+Nesta ordem: **regenera os pacotes** pelo gerador (os `notebooklm_*` são herdados) e,
+no mesmo ato, marca `notebooklm_status: conferir` + `notebooklm_midias_migradas` onde
+havia mídia e traduz `completo`/`parcial` para `criado` (há notebook) ou `nao-criado`;
+**tira a mídia do vault** — copia para o `--backup-dir`, confere o SHA-256 e só então
+apaga o original, com `manifesto.json`; **remove a tarefa "(Etapa NotebookLM)"** das
+notas de assunto (só a linha exata dos templates antigos, e só desmarcada); e **recolhe
+os `*.bak` / `*.bak.md`** da árvore do concurso para `backups-do-conteudo/`.
+
+- **Nenhum link é inventado.** O pacote fica em `conferir` até cada recurso listado
+  ganhar link com `registrar_recurso.py`; recurso que já tinha link não entra na lista.
+- **Pasta com mídia e sem notebook registrado não é esvaziada** — o backup seria a
+  única cópia. Sai em `sem_notebook` e a mídia fica; só `--incluir-sem-notebook` a migra.
+- Mídia é reconhecida pelo **prefixo** do nome (`podcast-`, `video-`, `mapa-mental-`,
+  `report-`…), não pela extensão: pega `podcast-x.m4a.bak` e nunca o
+  `mapa-localizacao*.json`, a nota, o baralho ou o sidecar da automação.
+- O backup fica **fora do vault** (padrão
+  `~/.local/share/concursos/backup/<data>-recursos-notebooklm/<CONCURSO>/`); `--backup-dir`
+  dentro do concurso ou do vault é recusado, e a falta de espaço é vista antes da
+  primeira cópia.
+- **Parou no meio** (cópia, hash)? Sai com 1 e diz onde em `parou_em`; nada do arquivo
+  em que parou é apagado. Rodar de novo **com o mesmo `--backup-dir`** retoma sem
+  duplicar — o padrão leva a data do dia, então no dia seguinte passe-o explícito.
+- Leia no JSON antes de aplicar: `pacotes.pulados`, `sem_notebook`,
+  `tarefas.nao_tocadas` (linha marcada ou com outro texto: listada, nunca mexida) e
+  `wikilinks_pendentes` (links para a mídia que sai: listados, não reescritos).
+- `--so-backups` faz só o último passo, e serve a qualquer concurso.
 
 ## Escopo desta versão
 
@@ -580,6 +622,7 @@ Em `scripts/`:
 - `recursos_notebooklm.py` — **os seis recursos do NotebookLM, num lugar só (fonte de verdade)**: chave, rótulo e título de seção de cada um, a regra do endereço e os estados do notebook; a `concurso-publica` tem cópia sincronizada
 - `registrar_recurso.py` — grava no pacote o **link** de um recurso gerado (`--pasta`, `--recurso`, `--link`; `--limpar`; `--forcar`): confere o endereço, não troca um link por outro sem `--forcar`, faz backup e escreve de forma atômica. Saída: uma linha JSON
 - `fix_notebooklm_packs.py` — atualiza os _fonte-notebooklm.md de um concurso já existente (com backup), sem regenerar resumos/flashcards
+- `migrar_recursos_notebooklm.py` — **migra um concurso da mídia baixada (até a 0.18.0) para o recurso por link**: regenera os pacotes, marca `conferir`, tira a mídia do vault com cópia conferida por SHA-256 e manifesto, remove a tarefa "(Etapa NotebookLM)" e recolhe os backups. Simula por padrão; a pasta sem notebook registrado só é esvaziada com flag própria. Saída: um JSON com antes/depois
 - `book_coverage.py` — relatório de cobertura: o que no livro está fora do edital (pulável)
 - `build_subject_md.py` — **(Subsistema B)** gera o arcabouço .md por assunto
 - `validar_assuntos.py` — confere que cada `.md` de assunto tem as seções obrigatórias do template e que o frontmatter bate com o id da pasta (`--corrigir` acrescenta a seção que falta, com backup; incoerência de frontmatter é reportada como não corrigida e mantém a saída 1). Existe porque 25 assuntos foram escritos fora do template e perderam a seção das tarefas, sem erro nenhum
