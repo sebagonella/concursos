@@ -375,7 +375,7 @@ concurso-prep/
 │   ├── slugify.py              # nomes de pasta UPPERCASE
 │   ├── materia_id.py           # FONTE DE VERDADE da identidade de matéria
 │   ├── edital_hash.py          # FONTE DE VERDADE do edital_hash (texto + PDF)
-│   ├── diff_editais.py         # diff do programa e da estrutura, POR CARGO
+│   ├── diff_editais.py         # diff do programa e da estrutura, POR CARGO; previsto matéria a matéria
 │   ├── validate_parsed.py      # valida a saída da Etapa 2 contra o schema
 │   ├── validate_output.py      # validação final
 │   ├── log_helper.py           # logging
@@ -389,7 +389,7 @@ concurso-prep/
 
 ## 📜 Changelog
 
-Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.16.1** — `fetch_pdf.py` só grava o que é PDF: página de erro não vira `.pdf` e download ruim não apaga o arquivo bom. Na 1.16.0: concurso inaugural, com `--base composta` para o primeiro concurso de um órgão (sem edital anterior).
+Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.17.0** — o diff da reconciliação não descarta mais o previsto quando o cargo muda de nome (cargo provisório do concurso inaugural) e confere o previsto matéria a matéria, por nível de confiança. Na 1.16.1: `fetch_pdf.py` só grava o que é PDF.
 
 ---
 

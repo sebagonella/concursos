@@ -1,6 +1,6 @@
 ---
 name: concurso-prep
-version: 1.16.1
+version: 1.17.0
 description: Use quando o usuário fornecer um edital de concurso público (PDF/DOCX/MD) e pedir para montar a estrutura de estudos completa, OU quando pedir para começar a estudar para um concurso ainda SEM edital/data (concurso previsto/esperado — usa o edital anterior como proxy), OU quando o edital oficial sair/for retificado e for preciso reconciliar/atualizar o que já foi gerado. Triggers comuns - "preparar concurso", "analisar edital", "montar cronograma de concurso", "estudar para concurso da {órgão}", "concurso previsto sem edital", "começar antes do edital", "edital saiu, atualizar", "edital foi retificado", "reconciliar edital". Gera no vault Obsidian estrutura completa - cronograma adaptativo (ou relativo sem datas no modo previsto), mapas por matéria, materiais de referência (leis baixadas em Markdown E PDF), histórico do órgão, provas anteriores e concursos com sinergia. Suporta multi-cargo (pasta única com subpastas por cargo), modo previsto (--modo previsto) e reconciliação/retificação (--reconciliar).
 ---
 
@@ -514,7 +514,24 @@ A.1 Renomear {ORGAO}_{ANO}_PREVISTO -> {ORGAO}_{ANO}_V1-PREVISTO
     (NÃO alterar o conteúdo interno — preserva progresso, resumos, flashcards do aluno)
 A.2 Ler o .meta.json da V1 (conteúdo programático antigo)
 A.3 Executar as 10 etapas no modo oficial -> {ORGAO}_{ANO}_V2-OFICIAL (com datas reais)
-A.4 diff (V1 vs V2); gerar 00-DIFF-PREVISTO-VS-OFICIAL.md (diff-reconciliacao.md.tpl)
+A.4 diff (V1 vs V2) com `scripts/diff_editais.py --v1 <pasta V1> --v2 <pasta V2> --json`;
+    gerar 00-DIFF-PREVISTO-VS-OFICIAL.md (diff-reconciliacao.md.tpl)
+    - a seção `previsto` do JSON responde "o que foi previsto se confirmou?" MATÉRIA A
+      MATÉRIA: por nível de confiança (certas/prováveis), em quais cargos, e cada tópico
+      como mantido, alterado, `movido` (está em OUTRA matéria do edital — NÃO é para
+      parar de estudar) ou não confirmado. Traz também as matérias do edital que não
+      estavam previstas e as estimativas conferidas (total de questões, datas). É ela
+      que abre o relatório.
+    - `candidatas_a_equivalencia`: pares que PODEM ser a mesma matéria com outro nome.
+      Decidir é seu juízo — escreva o `equivalencias.json` e rode de novo com
+      `--equivalencias` (com a V1 dada como pasta, o `01-EDITAL/equivalencias.json` da
+      base composta já é usado, e o resultado diz qual arquivo leu).
+    - cargo que mudou de nome: o diff só casa cargo de MESMO nome. UM cargo previsto sem
+      par no edital (o cargo provisório do concurso inaugural) é comparado com todos, e
+      `mapa_cargos.origem` sai `automatico` — aí os números POR CARGO são alternativos
+      (um por escolha de cargo) e não se somam. Em qualquer outro caso, pergunte ao
+      usuário quem virou quem e passe `--mapa-cargos V1=V2[,V2b]`; sem isso o cargo
+      antigo sai como "removido" e o novo como "novo".
 A.5 Migração de progresso assistida (regra do item 17, ver abaixo)
 A.6 Índice: V1-PREVISTO = "📦 arquivada"; V2-OFICIAL = "✅ ativa"
 A.7 Gravar no .meta.json da V2: reconciliado_de: V1-PREVISTO, data_reconciliacao,
@@ -686,7 +703,9 @@ Em `scripts/`:
 - `fetch_pdf.py` — baixa um PDF e **só grava o que é PDF** (valida o `%PDF-` antes de tocar no disco, sempre): página de erro não vira `.pdf`, download ruim não apaga o arquivo bom, PDF diferente já existente é preservado (saída 6; `--forcar` faz `.bak`). Stdout é uma linha JSON. É o que os subagentes usam para editais e provas
 - `slugify.py` — converte cargo/órgão em slug UPPERCASE para nome de pasta
 - `diff_editais.py` — **(reconciliação)** compara conteúdo programático + estrutura da
-  prova entre versões, **por cargo**. Lê `materias[].cargos_ids` e `materias_por_cargo`
+  prova entre versões, **por cargo**. Com a V1 prevista, confere também o previsto
+  **matéria a matéria** (por confiança), as estimativas e trata o cargo provisório
+  (`--mapa-cargos`, `--equivalencias`). Lê `materias[].cargos_ids` e `materias_por_cargo`
 - `edital_hash.py` — **fonte de verdade do `edital_hash`**: SHA-256 do texto
   canonicalizado, mais o `edital_pdf_sha256` dos bytes. Não calcule o hash em outro lugar
 - `migrar_meta.py` — **(migração)** completa o `.meta.json` de um concurso gerado por
