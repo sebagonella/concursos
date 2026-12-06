@@ -206,7 +206,8 @@ profundidade é frágil de editar à mão.
 | `estrutura_prova.objetiva.total_questoes` | int | prep | prep (diff), publica |
 | `estrutura_prova.discursiva` | `{"presente": bool, "tipo"?: str}` | prep | prep (diff) |
 | `estrutura_prova.titulos` | `{"presente": bool}` | prep | prep (diff) |
-| `estrutura_prova_por_cargo` | `{SIGLA: {discursiva, titulos}}` | prep | prep (diff **por cargo**) |
+| `estrutura_prova_por_cargo` | `{SIGLA: {discursiva, titulos, objetiva?}}` | prep | prep (diff **por cargo**: só `discursiva` e `titulos`) |
+| `estrutura_prova_por_cargo[SIGLA].objetiva` | `{materias: [{materia_id, nome, questoes, valor_questao, bloco, fonte}], total_questoes, total_pontos, origem, gravado_em}` — a matriz da prova do cargo; `fonte` ∈ `cargos_gerados`, `blocos`, `materias` | prep (`matriz_prova.py`; cargo incompleto não é gravado) | planeja (peso de cada matéria no plano da pessoa) |
 | `cargos_validados[]` | lista de objeto | prep | publica (vagas/salário multi-cargo) |
 | `datas_chave.prova_data` | `YYYY-MM-DD` | prep | prep (diff), publica |
 | `pasta` | string | prep (versão leve) | prep (validador: tem de ser o nome da pasta) |

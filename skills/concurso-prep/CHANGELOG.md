@@ -5,6 +5,33 @@ Todas as mudanças notáveis da skill `concurso-prep` são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.20.0] - 2026-12-06
+
+### Adicionado
+- **`matriz_prova.py`: a matriz da prova por cargo, como contrato.** Quantas questões,
+  quanto vale cada uma e em que bloco está cada matéria, para UM cargo, gravado em
+  `estrutura_prova_por_cargo[CARGO].objetiva` — o campo que já guardava a discursiva e os
+  títulos de cada cargo (o diff só lê esses dois; teste confere que a chave nova não vira
+  mudança). O planejador da `concurso-planeja` e o corretor de simulado precisam do peso
+  de cada matéria para um cargo, e até aqui isso era prosa espalhada em três formas:
+  no BB, `materias[].questoes` traz os números do Agente de Tecnologia
+  (Conhecimentos Bancários = 5; o Comercial tem 10), `cargos_gerados[].especificos` traz
+  os específicos de cada cargo e os blocos da objetiva trazem o valor por questão.
+  Precedência fixa — `cargos_gerados`, blocos, `materias[]` (com aviso quando a matéria
+  é dividida entre cargos) —, com a fonte de cada número no JSON. Simulação por padrão;
+  `--aplicar` com backup do `.meta.json` fora do vault; `IGUAL` na segunda passada;
+  matriz gravada diferente é `CONFLITO` (`--forcar` troca).
+- Passo 10.4b no `SKILL.md` e lembrete no CASO A da reconciliação.
+
+### Medido
+- BB: Agente Comercial 70 questões / 100 pontos e Agente de Tecnologia 70 / 100, os
+  dois fechando com o total da prova. SEDES: só o Agente Social fecha (60 / 100, pelo
+  peso do grupo); Cuidador e Assistente somam 46 e 33 das 60 questões — as matérias
+  específicas deles não estão no `.meta.json` — e ficam `INCOMPLETO`, sem gravar. ANPD
+  prevista (versão leve): `INCOMPLETO`, como deve ser. É por esses dois cargos do
+  SEDES que soma divergente é pendência, e não aviso: como aviso, a matriz deles seria
+  gravada com cara de completa.
+
 ## [1.19.2] - 2026-12-06
 
 ### Corrigido
