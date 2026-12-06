@@ -1773,7 +1773,15 @@ def test_exemplo_do_modelo_constroi_de_verdade():
     assert "midias" not in ap and "midias" not in assunto
     assert modelo["avisos"] == []
     assert modelo["midia_local_ignorada"] == {"arquivos": 0, "bytes": 0, "pastas": []}
+    assert modelo["backups_no_conteudo"] == {"arquivos": 0, "bytes": 0}
     assert "n_com_recurso" in materia["cobertura"] and "n_com_audio" in materia
+    # documento e anexo dizem de que subpasta vieram, com o rótulo do grupo
+    for secao in (s for e in modelo["escopos"] for s in e["secoes"]):
+        for item in secao["documentos"] + secao["anexos"]:
+            assert "subpasta" in item and "grupo" in item, \
+                f'exemplo do tempo da lista plana de anexos: regere-o ({item["arquivo"]})'
+    grupos = {a["grupo"] for e in modelo["escopos"] for s in e["secoes"] for a in s["anexos"]}
+    assert {"Leis baixadas", "Provas anteriores"} <= grupos, grupos
 
     h = sb.bloco_plano(materia, _RotasFalsas(), "c/e/materias/x/index.html")
     assert "Pegadinhas da Quadrix neste tópico" in h
@@ -4323,9 +4331,18 @@ def test_anexos_de_subpasta_saem_agrupados_e_homonimos_nao_colidem():
         assert raiz.read_bytes() == b"%PDF-1.4 x"
         assert oficial.read_bytes() == b"%PDF-1.4 OFICIAL da subpasta"
 
+        # o wikilink com caminho vai ao arquivo que ele nomeia — era aqui a colisão:
+        # o índice é por basename, e o da subpasta resolvia para o da raiz
+        r = (sec / "edital-resumo" / "index.html").read_text(encoding="utf-8")
+        alvo = {rot: href for href, rot in re.findall(r'<a[^>]*href="([^"]+)"[^>]*>([^<]+)</a>', r)}
+        assert alvo["o da raiz"] == "../arquivos/edital-original.pdf", alvo
+        assert alvo["o oficial"] == "../arquivos/documentos-oficiais/edital-original.pdf", \
+            f"o wikilink para o PDF da subpasta caiu no homônimo da raiz: {alvo['o oficial']}"
+        assert alvo["pelo caminho do vault"] == alvo["o oficial"], alvo
+        assert alvo["só o nome"] == "../arquivos/documentos-oficiais/termo-de-referencia.pdf"
+
         # a página separa os grupos e dá nome ao da subpasta
         h = (sec / "index.html").read_text(encoding="utf-8")
-        assert h.count("⤓ Baixar") == 3, "raiz + 2 da subpasta"
         grupo = re.search(r'<h3 class="grupo-anexos" data-subpasta="documentos-oficiais">'
                           r'Documentos oficiais<span class="meta">2 · [^<]+</span></h3>', h)
         assert grupo, "os anexos da subpasta não ganharam grupo com rótulo"
@@ -4333,14 +4350,7 @@ def test_anexos_de_subpasta_saem_agrupados_e_homonimos_nao_colidem():
         assert 'href="arquivos/edital-original.pdf"' in antes
         assert 'href="arquivos/documentos-oficiais/edital-original.pdf"' in depois
         assert 'href="arquivos/documentos-oficiais/termo-de-referencia.pdf"' in depois
-
-        # o wikilink com caminho vai ao arquivo que ele nomeia
-        r = (sec / "edital-resumo" / "index.html").read_text(encoding="utf-8")
-        alvo = {rot: href for href, rot in re.findall(r'<a[^>]*href="([^"]+)"[^>]*>([^<]+)</a>', r)}
-        assert alvo["o da raiz"] == "../arquivos/edital-original.pdf", alvo
-        assert alvo["o oficial"] == "../arquivos/documentos-oficiais/edital-original.pdf", alvo
-        assert alvo["pelo caminho do vault"] == alvo["o oficial"], alvo
-        assert alvo["só o nome"] == "../arquivos/documentos-oficiais/termo-de-referencia.pdf"
+        assert h.count("⤓ Baixar") == 3, "raiz + 2 da subpasta, e nenhum JSON"
         quebrados, orfas = _auditar_links(out)
         assert not quebrados and not orfas, (quebrados, orfas)
 
@@ -4354,7 +4364,17 @@ def test_documentos_homonimos_em_subpastas_nao_se_sobrepoem():
         for sub, marca in (("provas-anteriores", "CONTEUDO-DAS-PROVAS"),
                            ("editais-anteriores", "CONTEUDO-DOS-EDITAIS")):
             (hist / sub).mkdir(exist_ok=True)
-            (hist / sub / "2019.md").write_text(f"# Ano 2019\n\n{marca}\n", encoding="utf-8")
+            # a marca fica no corpo, fora do primeiro parágrafo — que o índice da
+            # seção exibe como resumo, e esconderia a página sobrescrita
+            (hist / sub / "2019.md").write_text(
+                f"# Ano 2019\n\nIntrodução.\n\n## Detalhe\n\n{marca}\n", encoding="utf-8")
+        # a prova, antes de qualquer chave do modelo: as duas páginas existem
+        antes = Path(d) / "site-antes"
+        _construir(base, antes)
+        publicado = "\n".join(p.read_text(encoding="utf-8") for p in
+                              (antes / "teste_2026" / "comum" / "historico").rglob("index.html"))
+        for marca in ("CONTEUDO-DAS-PROVAS", "CONTEUDO-DOS-EDITAIS"):
+            assert marca in publicado, f"um dos dois `2019.md` sobrescreveu o outro: falta {marca}"
         m = _rodar(base)
         sec = next(s for e in _escopos(m) for s in e["secoes"] if s["slug"] == "historico")
         doc = {x["subpasta"]: x for x in sec["documentos"] if x["arquivo"] == "2019.md"}

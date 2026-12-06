@@ -254,7 +254,7 @@ Units do timer e instalação passo a passo em [`deploy/radar/README.md`](deploy
 | [`CLAUDE.md`](CLAUDE.md) | **Convenções invioláveis** — todas vieram de bug real, e o número medido que acompanha cada uma é o que impede a regressão. As transversais estão lá na íntegra; as de uma skill só, no `CONVENCOES.md` dela, indexadas em [Por skill](CLAUDE.md#por-skill) |
 | [`deploy/README.md`](deploy/README.md) | Servir o site num servidor doméstico: Docker, rsync, DNS local, troca de porta e troubleshooting |
 | [`deploy/radar/README.md`](deploy/radar/README.md) | Ligar o radar diário no servidor: timer do systemd de usuário, ensaio, como ler o journal |
-| [`docs/CONTRATO-DE-DADOS.md`](docs/CONTRATO-DE-DADOS.md) | **O que uma skill escreve e a seguinte lê**, campo a campo: `.meta.json`, frontmatter do mapa e do assunto, contrato do pacote NotebookLM e o modelo do site. As skills não se chamam — conversam pelo vault, e por isso os nomes de campo são contrato público |
+| [`docs/CONTRATO-DE-DADOS.md`](docs/CONTRATO-DE-DADOS.md) | **O que uma skill escreve e a seguinte lê**, campo a campo: `.meta.json`, frontmatter do mapa e do assunto, contrato do pacote NotebookLM e o modelo do site. Abre com a **árvore de um concurso**: cada pasta e arquivo, quem escreve, o que vai para o site e o que nunca é conteúdo. As skills não se chamam — conversam pelo vault, e por isso os nomes de campo são contrato público |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | O ciclo de contribuição, como rodar os testes e **o que cada guarda do CI barra** |
 | [`docs/fluxo-concurso.mmd`](docs/fluxo-concurso.mmd) | Fonte Mermaid do diagrama acima, com as notas de layout que o bloco renderizado não mostra |
 

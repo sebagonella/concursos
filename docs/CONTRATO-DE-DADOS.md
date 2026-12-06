@@ -32,14 +32,18 @@ concurso-notebooklm ──> notebooklm_url, notebooklm_status ──> publica
 
 concurso-afere ──> 00-AFERICAO-*.md ──> publica
 
-concurso-radar ──> _COMUM/09-RADAR/   ──> (ninguém: é para o humano ler)
+concurso-radar ──> _COMUM/09-RADAR/   ──> publica (seção Radar, só leitura)
 ```
 
 Uma leitura que **não** existe, e é o engano comum: a `concurso-aprofunda` não abre
 o `.meta.json`. O que ela lê são os mapas.
 
-Outra que não existe: nenhuma skill lê o `09-RADAR/`. O radar informa uma pessoa, e é
-ela quem decide rodar a reconciliação — ver [Radar](#radar-09-radar).
+Outra que não existe: nenhuma skill **age** sobre o `09-RADAR/`. A `concurso-publica`
+o exibe (linha do tempo e itens), e mais nada; o radar informa uma pessoa, e é ela
+quem decide rodar a reconciliação — ver [Radar](#radar-09-radar).
+
+Onde cada pasta e arquivo mora, quem escreve e o que vai para o site está na
+[Árvore de um concurso](#árvore-de-um-concurso), logo abaixo.
 
 ---
 
@@ -381,14 +385,26 @@ nunca escrito à mão.
 
 Chaves de topo: `concurso`, `dir`, `meta`, `escopos[]`, `cargos[]` (alias de
 compatibilidade), `descartados_placeholder[]`, `baralhos_sem_cartao[]`, `avisos[]`,
-`midia_local_ignorada`, `resumo`.
+`midia_local_ignorada`, `backups_no_conteudo`, `resumo`.
 
-- **`avisos[]`** — endereço do NotebookLM que não passou na conferência (§4): onde
-  está, em que chave e por quê. Não virou botão.
+- **`avisos[]`** — o que ficou de fora e alguém precisa saber, uma frase por caso:
+  endereço do NotebookLM que não passou na conferência (§4: onde está, em que chave e
+  por quê — não virou botão) e pasta ou arquivo do primeiro nível que não consta da
+  [Árvore de um concurso](#árvore-de-um-concurso) (nome e lugar — não foi publicado).
 - **`midia_local_ignorada`** — `{arquivos, bytes, pastas[]}`: a mídia baixada que
   ainda está nas pastas de aprofundamento. Não é copiada nem ganha rota.
+- **`backups_no_conteudo`** — `{arquivos, bytes}`: os backups ao lado do conteúdo
+  (`*.bak`, `*.bak.md`, `*.N.bak`, `*.N.bak.md`), em qualquer pasta do concurso. Nunca
+  são publicados; a contagem é só para se saber quanto disso o vault carrega.
 
-As duas vão também no JSON que o `site_builder.py` imprime ao terminar.
+As três vão também no JSON que o `site_builder.py` imprime ao terminar.
+
+Em cada seção (`escopos[].secoes[]`), `documentos[]` e `anexos[]` trazem `subpasta` (de
+onde vieram, relativa à seção) e `grupo` (o rótulo dela). O `slug` de um documento é
+único dentro da seção: o da raiz fica limpo, o homônimo de subpasta leva o nome dela.
+Na seção de `modo: "radar"`, cada documento de `itens/` traz ainda `radar`: `{data,
+classe, relevancia, critico, confirmado, origem, fonte, url}`, lido do frontmatter da
+nota — `url` é `null` quando não é `http(s)`.
 
 Dentro de cada escopo, as que mais confundem:
 
@@ -446,10 +462,17 @@ candidata ou por `fora-do-vault`; o `gabarito` do mapa é conferido contra o PDF
 ## Radar (`09-RADAR`)
 
 Escrito pela `concurso-radar` em `{CONCURSO}/_COMUM/09-RADAR/`, lido por pessoas. Não há
-consumidor automático, e isso é decisão: o radar só informa. Aqui o contrato é **interno
-à skill** — entre o coletor, o agente e o gravador — e vale registrá-lo pelo mesmo motivo
-do resto deste documento: os nomes de campo são o que impede uma metade de inventar o que
-a outra não produz.
+consumidor automático que **aja** sobre ele, e isso é decisão: o radar só informa. Aqui o
+contrato é **interno à skill** — entre o coletor, o agente e o gravador — e vale
+registrá-lo pelo mesmo motivo do resto deste documento: os nomes de campo são o que impede
+uma metade de inventar o que a outra não produz.
+
+A `concurso-publica` **exibe** a pasta, só leitura: a seção Radar lista os itens pelo
+frontmatter da nota (`title`, `classe`, `relevancia`, `confirmado_em_fonte_oficial`,
+`fonte`, `url`, `publicado_em`) e publica a linha do tempo e cada nota como página. Esses
+campos passaram a ter um leitor fora da skill — mudá-los é mudar o site. O `radar.json` e
+os três arquivos de estado nunca são publicados (ver
+[Árvore de um concurso](#árvore-de-um-concurso)).
 
 | Arquivo | Quem escreve | Quem lê |
 |---|---|---|
