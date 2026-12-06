@@ -49,15 +49,15 @@ Use a skill concurso-prep:
 
 ### Resultado esperado
 
-1. `TJDFT_2026_PREVISTO` renomeada para `TJDFT_2026_V1-PREVISTO` (intacta)
-2. Nova `TJDFT_2026_V2-OFICIAL` gerada com datas reais
-3. `TJDFT_2026_V2-OFICIAL/00-DIFF-PREVISTO-VS-OFICIAL.md` com:
-   - 🟢 mantidos (progresso migrado)
+1. `TJDFT_2026_PREVISTO` fica onde está, com o mesmo nome e intacta
+2. Nova `TJDFT_2026` gerada ao lado, com datas reais; o `.meta.json` dela declara `versao: V2-OFICIAL` e `reconciliado_de: TJDFT_2026_PREVISTO`
+3. `TJDFT_2026/00-DIFF-PREVISTO-VS-OFICIAL.md` (rendido por `scripts/reconciliar.py`) com:
+   - 🟢 mantidos
    - 🔴 removidos
    - 🆕 novos
    - 🔀 alterados
    - 📅 datas reais
-4. Índice raiz lista V1 (arquivada) e V2 (ativa)
+4. Índice raiz lista as duas: a prevista como anterior, a oficial como viva
 
 ### Validação
 
