@@ -399,7 +399,7 @@ concurso-prep/
 
 ## 📜 Changelog
 
-Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.19.2** — o relatório da reconciliação lista as pessoas com perfil de estudo na versão anterior (`10-ESTUDO/`, da `concurso-planeja`) e traz o comando que leva o perfil de cada uma; na 1.19.1, o comando do transporte do radar.
+Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.20.0** — `matriz_prova.py` grava, por cargo, quantas questões e quanto vale cada matéria (`estrutura_prova_por_cargo[CARGO].objetiva`), com a fonte de cada número e sem gravar cargo incompleto; na 1.19.2, o relatório da reconciliação passou a listar o perfil de estudo de cada pessoa.
 
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: concurso-prep
-version: 1.19.2
+version: 1.20.0
 description: Use quando o usuário fornecer um edital de concurso público (PDF/DOCX/MD) e pedir para montar a estrutura de estudos completa, OU quando pedir para começar a estudar para um concurso ainda SEM edital/data (concurso previsto/esperado — usa o edital anterior como proxy), OU quando o edital oficial sair/for retificado e for preciso reconciliar/atualizar o que já foi gerado. Triggers comuns - "preparar concurso", "analisar edital", "montar cronograma de concurso", "estudar para concurso da {órgão}", "concurso previsto sem edital", "começar antes do edital", "edital saiu, atualizar", "edital foi retificado", "reconciliar edital". Gera no vault Obsidian estrutura completa - cronograma adaptativo (ou relativo sem datas no modo previsto), mapas por matéria, materiais de referência (leis baixadas em Markdown E PDF), histórico do órgão, provas anteriores e concursos com sinergia. Suporta multi-cargo (pasta única com subpastas por cargo), modo previsto (--modo previsto) e reconciliação/retificação (--reconciliar).
 ---
 
@@ -474,6 +474,13 @@ Se verdadeiro, para cada cargo elegível:
        automaticamente, numa reconciliação futura, se o edital fornecido é o mesmo
        ou uma versão diferente/retificada)
      - por-cargo (multi-cargo): repetir estrutura_prova/materias por cargo quando divergirem
+10.4b Matriz da prova por cargo — quantas questões e quanto vale cada matéria PARA UM
+     cargo, que o planejador de estudo (concurso-planeja) e o corretor de simulado leem:
+     `python3 scripts/matriz_prova.py <pasta>` (simula; mostra a fonte de cada número).
+     Cargo `INCOMPLETO` (matéria sem número, soma que não fecha com o total da prova)
+     não é gravado: resolva no .meta.json, nunca invente o número. Com o ok do usuário,
+     `--aplicar` grava em `estrutura_prova_por_cargo[CARGO].objetiva` (backup fora do
+     vault). Na versão leve, sem números por matéria, é normal ficar INCOMPLETO.
 10.5 Finalizar log com sumário (tempo total, arquivos gerados, downloads ok/falhos)
 10.6 Apresentar ao usuário sumário com:
      - Estrutura criada
@@ -545,6 +552,8 @@ A.3 Amarrar. Primeiro a simulação (é o padrão), depois, com o usuário de ac
     - grava no .meta.json da nova: `versao`, `reconciliado_de`, `data_reconciliacao`,
       `pasta` e a contagem do diff (`reconciliacao`);
     - rende `00-DIFF-PREVISTO-VS-OFICIAL.md` na raiz da nova.
+    Depois, a matriz da prova por cargo da oficial (passo 10.4b): é o edital que dá os
+    números, e o planejador de cada pessoa depende deles.
     Saída 0 = feito; 1 = o resultado não é o que a simulação previu; 2 = recusado (nada
     gravado). `anterior.intacta` no JSON é a prova, por hash, de que a prevista não mudou.
     NÃO copie à mão o que o script não copia: dossiê, base composta e editais de
@@ -763,6 +772,7 @@ Em `scripts/`:
 - `migrar_meta.py` — **(migração)** completa o `.meta.json` de um concurso gerado por
   versão anterior: `cargos_validados`, `estrutura_prova_por_cargo`, `cargos_ids` e as
   matérias que ficaram de fora. Dry-run por padrão; pendência impede a escrita
+- `matriz_prova.py` — a matriz da prova POR CARGO (questões, valor por questão e bloco de cada matéria), proposta das três formas em que o `.meta.json` a guarda, com a fonte de cada número; cargo incompleto não é gravado. Simulação por padrão; backup fora do vault
 - `versoes.py` — a cadeia de versões de um concurso: rótulo, antecessora, sucessora e a versão VIVA, lidos do `.meta.json` (a pasta nunca é renomeada)
 - `reconciliar.py` — amarra a versão oficial à prevista: diagnóstico com o edital parseado (antes de gerar), e depois cópia do que é do concurso, campos de versão no `.meta.json` e o `00-DIFF` rendido. Simulação por padrão; nunca escreve na pasta anterior; backup fora do vault
 - `validate_output.py` — validação pós-geração; `--sem-log` (não escreve no vault) e `--base` (só os problemas novos contra uma validação anterior)
