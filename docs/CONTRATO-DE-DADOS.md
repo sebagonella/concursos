@@ -202,6 +202,12 @@ profundidade é frágil de editar à mão.
 | `estrutura_prova_por_cargo` | `{SIGLA: {discursiva, titulos}}` | prep | prep (diff **por cargo**) |
 | `cargos_validados[]` | lista de objeto | prep | publica (vagas/salário multi-cargo) |
 | `datas_chave.prova_data` | `YYYY-MM-DD` | prep | prep (diff), publica |
+| `pasta` | string | prep (versão leve) | prep (validador: tem de ser o nome da pasta) |
+| `base_previsao` | `composta` | prep (`compor_base.py`) | prep (validador: confere `confianca`, `fonte_certa`, `referencias`) |
+| `base_composta_sha256` | string SHA-256 dos bytes de `01-EDITAL/base-composta.json` | prep (versão leve) | prep (validador) |
+| `gerado_sem[]` | lista de rótulo: `mapas de matéria`, `cronograma`, `análise de banca`, `pasta do cargo`, `sinergia` | prep (versão leve) | prep (validador: não cobra o declarado, e confere a declaração) |
+| `estrutura_prova.estimada` | bool | prep (`compor_base.py`) | prep (diff: divergência vira "estimativa não confirmada") |
+| `datas_previstas` | `{chave: YYYY-MM-DD}` — `edital`, `prova_objetiva_e_discursivas` ou as chaves de `datas_chave` | prep (versão leve) | prep (diff: estimativas conferidas) |
 
 **`cargos_ids`, não `cargos`.** Rotear pelo nome do cargo cria pastas como
 `EDAS Serviço Social/`. O schema (`skills/concurso-prep/assets/schema-edital.json`)

@@ -13,12 +13,27 @@ Checks executados:
 8. Coerencia do material: escopo com mapa tem catalogo; `Livro:` do mapa resolve
    para ancora existente; entrada sem autor esta marcada como pendencia         [03/08]
 
+9. Versao leve (concurso inaugural sem mapas): o que `gerado_sem` declara nao e'
+   cobrado; em troca conferem-se a base composta e a propria declaracao
+10. Identidade: nome de arquivo, `concurso:`, tag de flashcards, `nome_notebook` e
+    radar tem de falar da PASTA em que estao — copia de outro concurso que nao
+    trocou o identificador
+11. Link por caminho que passa por uma pasta de concurso tem de existir COMO caminho
+
 Metadata lida de .meta.json (JSON nativo, preferido). Fallback legado: .meta.yml.  [item 11]
 
 Uso:
     python validate_output.py <pasta-gerada> [--json] [--tolerancia 5] [--modo auto|oficial|previsto]
+        [--sem-log] [--base <validacao-anterior.json>]
+
+Grava um log em `<pasta-mae>/.logs/<concurso>/` quando essa pasta existe — ou seja,
+rodar no vault ESCREVE no vault. `--sem-log` desliga; o JSON diz onde gravou.
+`--base` compara com uma validacao anterior e separa so' os problemas NOVOS (a saida
+passa a ser 0 quando nao ha' nenhum): concurso vivo tem pendencia conhecida, e o que
+interessa depois de uma mudanca e' o que ela quebrou.
 """
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -28,6 +43,15 @@ from pathlib import Path
 
 
 PLACEHOLDER_RE = re.compile(r"\{[A-Z_][A-Z0-9_]{2,}\}")
+# Nome de pasta de concurso: `SEDES_2026`, `BB_2027_PREVISTO`, `ANPD_2027`,
+# `SEDES_2026_V1-PREVISTO`. E' a convencao de slug UPPERCASE do repositorio.
+_SLUG_CONCURSO = r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*_\d{4}(?:_[A-Z0-9]+(?:-[A-Z0-9]+)*)*"
+PASTA_CONCURSO_RE = re.compile(rf"^{_SLUG_CONCURSO}$")
+# `<assunto>--<nivel>--<fonte>--<CONCURSO>.md`: o concurso fecha o nome do arquivo.
+CONCURSO_NO_NOME_RE = re.compile(rf"--({_SLUG_CONCURSO})\.(?:md|csv|json)$")
+FRONT_CONCURSO_RE = re.compile(r'^concurso:\s*"?([^"\n]+?)"?\s*$', re.M)
+NOME_NOTEBOOK_RE = re.compile(rf'^nome_notebook:\s*"?({_SLUG_CONCURSO}) — ', re.M)
+TAG_FLASHCARDS_RE = re.compile(r"flashcards/([a-z0-9][a-z0-9_-]*)/")
 # Em tabela markdown o pipe do wikilink vem escapado (\|); sem tratar isso o
 # alvo capturado fica com a barra no fim e todo link em tabela vira falso positivo.
 WIKILINK_RE = re.compile(r"\[\[([^\]|#]+?)(?:#[^\]|]*)?(?:\\?\|[^\]]*)?\]\]")
@@ -348,7 +372,19 @@ def check_wikilinks(root: Path, vault_root: Path | None = None) -> list[str]:
         content = _read(md)
         for match in WIKILINK_RE.finditer(content):
             target = match.group(1).strip()
-            stem = target.split("/")[-1]
+            # Caminho que passa por uma pasta de concurso: o Obsidian resolve pelo
+            # CAMINHO, e so' cai no nome do arquivo quando o link e' so' o nome. Sem
+            # isto, `[[BB_2027_V1-PREVISTO/00-INDICE]]` passava porque existe ALGUM
+            # `00-INDICE` — a pasta podia ter sido renomeada que o validador nao via.
+            segs = target.split("/")
+            i = next((k for k, seg in enumerate(segs[:-1]) if PASTA_CONCURSO_RE.match(seg)), None)
+            if i is not None:
+                sub = "/".join(segs[i:])
+                if not ((parent / sub).exists() or (parent / f"{sub}.md").exists()):
+                    issues.append(f"LINK QUEBRADO em {md.relative_to(root)}: [[{target}]] "
+                                  f"(caminho morto: `{segs[i]}/` não tem esse arquivo)")
+                continue
+            stem = segs[-1]
             if stem in all_stems or stem in all_names:
                 continue
             # Midia planejada pelo pacote NotebookLM e gerada FORA daqui (o usuario
@@ -627,6 +663,190 @@ def check_previsto(root: Path) -> list[str]:
     return issues
 
 
+def _lista(nomes: list[str], limite: int = 4) -> str:
+    return ", ".join(nomes[:limite]) + (f"... (+{len(nomes) - limite})" if len(nomes) > limite else "")
+
+
+def check_identidade(root: Path, meta: dict) -> list[str]:
+    """Tudo o que carrega o nome do concurso tem de falar da PASTA em que esta'.
+
+    O identificador do concurso mora em seis lugares alem do nome da pasta: no nome
+    dos arquivos do aprofundamento (`…--BB_2027_PREVISTO.md`), no `concurso:` das
+    notas e pacotes, na tag `flashcards/<concurso>/…` dos baralhos, no
+    `nome_notebook`, no `radar.json` e no estado do radar. Levar material de um
+    concurso para outro (a versao oficial herda o estudo da prevista) e' copiar e
+    TROCAR o identificador nos seis; o que sobra com o nome antigo e' arquivo que o
+    site lista no concurso errado, baralho que cai no deck do outro e radar que se
+    recusa a rodar. Nada conferia isso.
+    """
+    nome = root.name
+    issues = []
+    if meta.get("pasta") and meta["pasta"] != nome:
+        issues.append(f"IDENTIDADE: .meta.json diz `pasta: {meta['pasta']}` e a pasta é {nome}")
+
+    de_fora: dict[tuple[str, str], list[str]] = {}
+
+    def acusa(onde: str, outro: str, arquivo: Path) -> None:
+        de_fora.setdefault((onde, outro), []).append(str(arquivo.relative_to(root)))
+
+    for arq in sorted(root.rglob("*")):
+        if not arq.is_file() or arq.name.endswith((".bak", ".bak.md")):
+            continue
+        m = CONCURSO_NO_NOME_RE.search(arq.name)
+        if m and m.group(1) != nome:
+            acusa("nome de arquivo", m.group(1), arq)
+        if arq.suffix != ".md":
+            continue
+        texto = _read(arq)
+        frente = texto[4:].split("\n---", 1)[0] if texto.startswith("---\n") else ""
+        m = FRONT_CONCURSO_RE.search(frente)
+        if m and PASTA_CONCURSO_RE.match(m.group(1)) and m.group(1) != nome:
+            acusa("`concurso:`", m.group(1), arq)
+        m = NOME_NOTEBOOK_RE.search(frente)
+        if m and m.group(1) != nome:
+            acusa("`nome_notebook`", m.group(1), arq)
+        for tag in sorted(set(TAG_FLASHCARDS_RE.findall(texto))):
+            if PASTA_CONCURSO_RE.match(tag.upper()) and tag != nome.lower():
+                acusa("tag `flashcards/`", tag, arq)
+    for (onde, outro), arquivos in sorted(de_fora.items()):
+        issues.append(f"IDENTIDADE: {len(arquivos)} arquivo(s) com {onde} de outro concurso "
+                      f"({outro}): {_lista(arquivos)}")
+
+    for arq in sorted(root.glob("*/09-RADAR/radar.json")) + sorted(root.glob("*/09-RADAR/.radar-estado.json")):
+        try:
+            dono = json.loads(arq.read_text(encoding="utf-8")).get("concurso")
+        except (OSError, json.JSONDecodeError, AttributeError):
+            continue                      # arquivo ilegível é assunto do radar, não daqui
+        if dono and dono != nome:
+            issues.append(f"IDENTIDADE: {arq.relative_to(root)} é do concurso {dono} "
+                          f"(o radar não roda com `concurso` diferente da pasta)")
+    return issues
+
+
+# Rótulo de `gerado_sem` (sem acento, minúsculo) -> o que ele dispensa. Os quatro
+# primeiros são os que o `.meta.json` real da ANPD_2027_PREVISTO traz, texto por texto.
+GERADO_SEM = {"mapas de materia": "mapas", "mapas": "mapas",
+              "cronograma": "cronograma",
+              "analise de banca": "analise-banca", "analise-banca": "analise-banca",
+              "pasta do cargo": "cargo", "cargo": "cargo",
+              "sinergia": "sinergia"}
+
+
+def dispensados(meta: dict) -> tuple[set[str], list[str]]:
+    """(o que `gerado_sem` dispensa, rótulos que o validador não conhece)."""
+    conhecidos, estranhos = set(), []
+    for rotulo in meta.get("gerado_sem") or []:
+        chave = slug_simples(str(rotulo)).replace("-", " ")
+        alvo = GERADO_SEM.get(chave) or GERADO_SEM.get(chave.replace(" ", "-"))
+        if alvo:
+            conhecidos.add(alvo)
+        else:
+            estranhos.append(str(rotulo))
+    return conhecidos, estranhos
+
+
+def aplicar_versao_leve(root: Path, meta: dict, results: dict) -> list[str]:
+    """Versão leve: o que `gerado_sem` declara não é cobrado — e a declaração é conferida.
+
+    Concurso inaugural começa sem mapas, sem cronograma e sem pasta de cargo, por
+    decisão (o edital ainda não saiu). O validador devolvia 10 problemas na ANPD, 9
+    deles "falta mapa", e problema que é decisão ensina a ignorar o validador. Em
+    troca do que deixa de cobrar, confere três coisas: que a declaração ainda é
+    verdade (declarou "sem mapas" e há mapa = declaração vencida), que cada matéria
+    da base composta diz de onde veio, e que a `base-composta.json` é a mesma que o
+    `.meta.json` registrou.
+
+    Rebaixa para INFO, em `results`, o que foi dispensado; devolve os problemas seus.
+    """
+    disp, estranhos = dispensados(meta)
+    issues = [f"`gerado_sem`: rótulo desconhecido {r!r} — não dispensa nada "
+              f"(conhecidos: {', '.join(sorted(set(GERADO_SEM.values())))})" for r in estranhos]
+
+    def rebaixa(check: str, casa) -> int:
+        n = 0
+        for k, item in enumerate(results.get(check, [])):
+            if casa(item):
+                results[check][k] = f"INFO: versão leve — {item}"
+                n += 1
+        return n
+
+    def vencida(rotulo: str, achados: list[Path]) -> None:
+        issues.append(f"`gerado_sem` declara {rotulo!r}, mas há {len(achados)} na pasta "
+                      f"({_lista([str(a.relative_to(root)) for a in achados])}): "
+                      "declaração vencida — tire-a do .meta.json")
+
+    if "mapas" in disp:
+        mapas = [m for m in sorted(root.glob("*/03-MAPAS-*/*.md")) if m.name != "00-INDICE.md"]
+        if mapas:
+            vencida("mapas", mapas)
+        else:
+            sem_mapa = [i for i in results.get("cobertura_mapas", [])
+                        if i.startswith("FALTA: matéria")]
+            results["cobertura_mapas"] = [i for i in results.get("cobertura_mapas", [])
+                                          if not i.startswith("FALTA: matéria")]
+            if sem_mapa:
+                results["cobertura_mapas"].append(
+                    f"INFO: versão leve — {len(sem_mapa)} matéria(s) sem mapa, como "
+                    "`gerado_sem` declara")
+            rebaixa("soma_questoes", lambda i: i.startswith("NENHUM mapa declara"))
+    if "sinergia" in disp:
+        if (root / "_COMUM" / "06-SINERGIA").exists():
+            vencida("sinergia", [root / "_COMUM" / "06-SINERGIA"])
+        else:
+            rebaixa("estrutura", lambda i: i == "FALTA: _COMUM/06-SINERGIA")
+    if "cronograma" in disp:
+        cronos = sorted(d for d in root.glob("*/02-CRONOGRAMA") if d.is_dir())
+        if cronos:
+            vencida("cronograma", cronos)
+    if "cargo" in disp:
+        cargos = sorted(d for d in root.iterdir()
+                        if d.is_dir() and not d.name.startswith((".", "_")))
+        if cargos:
+            vencida("pasta do cargo", cargos)
+    if "analise-banca" in disp:
+        analises = sorted(root.glob("*/01-EDITAL/analise-banca.md"))
+        if analises:
+            vencida("análise de banca", analises)
+
+    if str(meta.get("base_previsao", "")).lower() == "composta":
+        # `materias_do_meta` devolve só nome/id/escopo: a confiança está no meta cru.
+        for m in (x for x in meta.get("materias") or [] if isinstance(x, dict)):
+            conf = m.get("confianca")
+            if conf not in ("certo", "provavel"):
+                issues.append(f"BASE COMPOSTA: matéria {m.get('nome')!r} com `confianca: "
+                              f"{conf}` — no plano só entra certo ou provável")
+            elif conf == "certo" and not m.get("fonte_certa"):
+                issues.append(f"BASE COMPOSTA: matéria certa {m.get('nome')!r} sem "
+                              "`fonte_certa` — certo é o que tem documento por trás")
+            elif conf == "provavel" and not m.get("referencias"):
+                issues.append(f"BASE COMPOSTA: matéria provável {m.get('nome')!r} sem "
+                              "`referencias` — provável é o que se repete nos editais")
+        registrado = meta.get("base_composta_sha256")
+        if registrado:
+            bases = sorted(root.glob("*/01-EDITAL/base-composta.json"))
+            if len(bases) != 1:
+                issues.append("BASE COMPOSTA: o .meta.json registra `base_composta_sha256` e há "
+                              f"{len(bases)} `01-EDITAL/base-composta.json` na pasta")
+            elif hashlib.sha256(bases[0].read_bytes()).hexdigest() != registrado:
+                issues.append(f"BASE COMPOSTA: {bases[0].relative_to(root)} mudou depois que o "
+                              ".meta.json foi gravado (`base_composta_sha256` não confere)")
+    return issues
+
+
+def problemas_novos(results: dict, base: dict) -> tuple[dict, list[str]]:
+    """({check: [problemas que a base não tinha]}, [problemas da base que sumiram])."""
+    def reais(issues):
+        return [i for i in issues if not i.startswith("INFO:")]
+    antes = {(c, i) for c, v in (base.get("resultados") or {}).items() for i in reais(v)}
+    agora = {(c, i) for c, v in results.items() for i in reais(v)}
+    novos: dict[str, list[str]] = {}
+    for c, v in results.items():
+        for i in reais(v):
+            if (c, i) not in antes:
+                novos.setdefault(c, []).append(i)
+    return novos, sorted(f"[{c}] {i}" for c, i in antes - agora)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Valida output da skill concurso-prep")
     ap.add_argument("path", type=Path)
@@ -637,7 +857,22 @@ def main():
                     help="raiz do vault; sem ela, link para fora da pasta do "
                          "concurso (ex: 40_RECURSOS/LIVROS/) vira falso positivo. "
                          "Auto-detectada procurando .obsidian/ na arvore acima.")
+    ap.add_argument("--sem-log", action="store_true",
+                    help="nao grava o log em <pasta-mae>/.logs/<concurso>/ (rodar no "
+                         "vault sem isto ESCREVE no vault)")
+    ap.add_argument("--base", type=Path, default=None,
+                    help="JSON de uma validacao anterior (saida de --json ou o log): "
+                         "separa os problemas NOVOS e a saida passa a ser 0 sem eles")
     args = ap.parse_args()
+
+    base = None
+    if args.base:
+        try:
+            base = json.loads(args.base.read_text(encoding="utf-8"))
+            assert isinstance(base.get("resultados"), dict)
+        except (OSError, json.JSONDecodeError, AssertionError, AttributeError):
+            sys.stderr.write(f"ERRO: --base nao e' uma validacao anterior: {args.base}\n")
+            sys.exit(2)
 
     if not args.path.is_dir():
         sys.stderr.write(f"ERRO: nao e diretorio: {args.path}\n")
@@ -666,15 +901,39 @@ def main():
         results["previsto"] = check_previsto(args.path)
     else:
         results["cronograma"] = check_cronograma_oficial(args.path, meta)
+    results["identidade"] = check_identidade(args.path, meta)
+    if meta.get("gerado_sem") or str(meta.get("base_previsao", "")).lower() == "composta":
+        results["versao_leve"] = aplicar_versao_leve(args.path, meta, results)
 
     def reais(issues):
         return [i for i in issues if not i.startswith("INFO:")]
 
     total_issues = sum(len(reais(v)) for v in results.values())
+    saida = {"modo": modo, "resultados": results, "total_problemas": total_issues}
+    if base is not None:
+        novos, resolvidos = problemas_novos(results, base)
+        saida["base"] = {"arquivo": str(args.base), "novos": novos,
+                         "total_novos": sum(len(v) for v in novos.values()),
+                         "resolvidos": resolvidos}
+
+    # Item 15: log por concurso. Gravar na raiz de .logs/ misturava execucoes de
+    # concursos diferentes — no vault real havia 43 `validacao-*.json` soltos, sem
+    # como saber de quem era cada um. Decidido ANTES de imprimir: o log e' uma
+    # escrita no vault, e escrita que a saida nao conta e' escrita escondida.
+    logs_dir = args.path.parent / ".logs"
+    arq_log = None
+    if logs_dir.exists() and not args.sem_log:
+        destino = logs_dir / args.path.name
+        destino.mkdir(parents=True, exist_ok=True)
+        ts = datetime.now().strftime("%Y%m%d-%H%M%S")
+        arq_log = destino / f"validacao-{ts}.json"
+        arq_log.write_text(
+            json.dumps({"modo": modo, "resultados": results}, indent=2, ensure_ascii=False),
+            encoding="utf-8")
+    saida["log"] = str(arq_log) if arq_log else None
 
     if args.json:
-        print(json.dumps({"modo": modo, "resultados": results,
-                          "total_problemas": total_issues}, indent=2, ensure_ascii=False))
+        print(json.dumps(saida, indent=2, ensure_ascii=False))
     else:
         print(f"=== Validacao ({modo}): {args.path} ===\n")
         for check, issues in results.items():
@@ -686,19 +945,18 @@ def main():
                 print(f"  ... e mais {len(issues) - 10}")
             print()
         print(f"Total: {total_issues} problema(s) real(is) encontrado(s)")
+        if base is not None:
+            b = saida["base"]
+            print(f"Contra a base {args.base}: {b['total_novos']} problema(s) NOVO(S), "
+                  f"{len(b['resolvidos'])} resolvido(s)")
+            for check, itens in b["novos"].items():
+                for item in itens:
+                    print(f"  + [{check}] {item}")
+        if arq_log:
+            print(f"Log gravado em {arq_log}")
 
-    # Item 15: log por concurso. Gravar na raiz de .logs/ misturava execucoes de
-    # concursos diferentes — no vault real havia 43 `validacao-*.json` soltos, sem
-    # como saber de quem era cada um.
-    logs_dir = args.path.parent / ".logs"
-    if logs_dir.exists():
-        destino = logs_dir / args.path.name
-        destino.mkdir(parents=True, exist_ok=True)
-        ts = datetime.now().strftime("%Y%m%d-%H%M%S")
-        (destino / f"validacao-{ts}.json").write_text(
-            json.dumps({"modo": modo, "resultados": results}, indent=2, ensure_ascii=False),
-            encoding="utf-8")
-
+    if base is not None:
+        sys.exit(0 if saida["base"]["total_novos"] == 0 else 1)
     sys.exit(0 if total_issues == 0 else 1)
 
 
