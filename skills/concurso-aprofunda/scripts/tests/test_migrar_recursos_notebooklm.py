@@ -1433,6 +1433,62 @@ def test_manifesto_ilegivel_no_backup_para_antes_de_escrever():
         assert _hash_da_arvore(conc) == antes
 
 
+def test_manifesto_que_nao_grava_nao_deixa_apagar_o_original():
+    """Não existe original apagado sem linha no manifesto: se a linha não foi
+    gravada, a cópia até está no backup, mas o arquivo continua no vault."""
+    with tempfile.TemporaryDirectory() as d:
+        conc, bkp, gemea, bkp_gemeo = _gemeos(Path(d))
+        limpo, rc = mig.migrar(gemea, bkp_gemeo, aplicar=True)
+        assert rc == 0, limpo.get("erro")
+        fila = [m["arquivo"] for m in limpo["midia"]["movidos"]]
+        conteudo = {a: (conc / a).read_bytes() for a in fila}
+
+        def disco_cheio(caminho, dados):
+            if caminho.name == "manifesto.json":
+                raise OSError(28, "No space left on device")
+            return de_verdade(caminho, dados)
+
+        with _trocando("escrever_atomico", disco_cheio) as de_verdade:
+            rel, rc = mig.migrar(conc, bkp, aplicar=True)
+        assert rc == 1 and rel["parou_em"] == {"passo": "midia", "arquivo": fila[0]}, rel
+        assert "o original não foi apagado" in rel["erro"]
+        for a in fila:
+            assert (conc / a).read_bytes() == conteudo[a], f"apagou {a} sem manifesto"
+        assert not (bkp / "manifesto.json").exists()
+
+        # a retomada acha a cópia já feita, escreve a linha e só então apaga
+        rel, rc = mig.migrar(conc, bkp, aplicar=True)
+        assert rc == 0, rel.get("erro")
+        assert rel["midia"]["ja_no_backup"] == 1
+        assert _hash_da_arvore(conc) == _hash_da_arvore(gemea)
+        assert _manifesto_sem_data(bkp / "manifesto.json") == \
+            _manifesto_sem_data(bkp_gemeo / "manifesto.json")
+
+
+def test_resultado_diferente_do_previsto_nao_sai_como_sucesso():
+    """A aplicação MEDE o `depois` no disco. Se algo mudou enquanto ela rodava (um
+    sincronizador devolveu um arquivo, por exemplo), o JSON diz a diferença e a
+    saída é 1 — o previsto não é repetido como se fosse o medido."""
+    with tempfile.TemporaryDirectory() as d:
+        conc, bkp = _cenario(Path(d))
+        simulado, _ = mig.migrar(conc, bkp)
+        crase = _aprof(conc, "crase")
+
+        def e_alguem_devolve_um_arquivo(plano, tpl):
+            de_verdade(plano, tpl)
+            (crase / "podcast-devolvido-pela-sincronizacao.m4a").write_bytes(b"x" * 10)
+
+        with _trocando("executar", e_alguem_devolve_um_arquivo) as de_verdade:
+            rel, rc = mig.migrar(conc, bkp, aplicar=True)
+        assert rc == 1 and "não é o que a simulação previu" in rel["erro"], rel.get("erro")
+        previsto = simulado["depois"]["midia_arquivos"]
+        assert rel["divergencias"] == {
+            "midia_arquivos": {"previsto": previsto, "medido": previsto + 1},
+            "midia_bytes": {"previsto": simulado["depois"]["midia_bytes"],
+                            "medido": simulado["depois"]["midia_bytes"] + 10}}
+        assert rel["depois"]["midia_arquivos"] == previsto + 1, "repetiu o previsto"
+
+
 def test_destino_que_recusa_data_e_permissao_nao_impede_a_migracao():
     """Disco externo em FAT/exFAT recusa `chmod`/`utime`. O que autoriza apagar o
     original é o hash conferido, não a data do arquivo."""
