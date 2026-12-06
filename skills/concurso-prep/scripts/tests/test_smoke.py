@@ -2023,6 +2023,231 @@ def test_diff_carregar_materias_le_os_tres_formatos():
         assert m["cargos"] == [de.CARGO_UNICO] and m["materia_id"] == "lingua-portuguesa", m
 
 
+# --------------------------------------------------------------------------- #
+# validate_output — versão leve, identidade, caminho morto, --sem-log, --base
+# --------------------------------------------------------------------------- #
+import hashlib  # noqa: E402
+
+# Os quatro rótulos do `.meta.json` real da ANPD_2027_PREVISTO, texto por texto.
+_GERADO_SEM_REAL = ["mapas de matéria", "cronograma", "análise de banca", "pasta do cargo"]
+
+
+def _montar_versao_leve(base: Path, gerado_sem=tuple(_GERADO_SEM_REAL)):
+    """A árvore LEVE do concurso inaugural, como a ANPD_2027_PREVISTO real: sem pasta
+    de cargo, sem mapas, sem cronograma e sem `06-SINERGIA`. A base composta é a saída
+    real do `compor_base.py`; `pasta`, `versao`, `gerado_sem` e `base_composta_sha256`
+    são os campos que o `.meta.json` de lá tem a mais (o gerador da árvore ainda não
+    está no repositório) — nomes e forma copiados de lá."""
+    b = base / "ANPD_2027_PREVISTO"
+    for sub in ("_COMUM/01-EDITAL", "_COMUM/04-MATERIAIS", "_COMUM/05-HISTORICO-CONCURSO"):
+        (b / sub).mkdir(parents=True)
+    r = _compor(base, _REFS_DIFF, certos=_CERTOS_DIFF)
+    assert r.returncode == 0, r.stderr
+    (b / "_COMUM/01-EDITAL/base-composta.json").write_text(r.stdout, encoding="utf-8")
+    meta = json.loads(r.stdout)
+    meta.update({"pasta": b.name, "versao": "V1-PREVISTO", "gerado_sem": list(gerado_sem),
+                 "base_composta_sha256": hashlib.sha256(r.stdout.encode("utf-8")).hexdigest()})
+    (b / ".meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    (b / "00-INDICE.md").write_text("# Índice\n", encoding="utf-8")
+    (b / "_COMUM/04-MATERIAIS/00-INDICE.md").write_text("# Materiais\n", encoding="utf-8")
+    return b
+
+
+def _validar(path: Path, *extra):
+    r = subprocess.run([sys.executable, str(ROOT / "validate_output.py"), str(path),
+                        "--json", *map(str, extra)], capture_output=True, text=True)
+    return r, (json.loads(r.stdout) if r.stdout.strip().startswith("{") else None)
+
+
+def _reais(j, check):
+    return [i for i in j["resultados"].get(check, []) if not i.startswith("INFO:")]
+
+
+def _mexer_no_meta(b: Path, fn):
+    meta = json.loads((b / ".meta.json").read_text(encoding="utf-8"))
+    fn(meta)
+    (b / ".meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+
+
+def test_validador_versao_leve_nao_cobra_o_que_gerado_sem_declara():
+    """Medido na ANPD_2027_PREVISTO: 10 problemas, 9 deles "falta mapa" — numa árvore
+    que nasceu sem mapas por decisão. Problema que é decisão ensina a ignorar o
+    validador. Sobra o que NÃO foi declarado: lá, o `06-SINERGIA`."""
+    with tempfile.TemporaryDirectory() as d:
+        b = _montar_versao_leve(Path(d))
+        r, j = _validar(b)
+        assert j["modo"] == "previsto"
+        assert j["total_problemas"] == 1, j["resultados"]
+        assert _reais(j, "estrutura") == ["FALTA: _COMUM/06-SINERGIA"]
+        assert _reais(j, "cobertura_mapas") == [] and _reais(j, "soma_questoes") == []
+        assert any("4 matéria(s) sem mapa" in i for i in j["resultados"]["cobertura_mapas"])
+        assert j["resultados"]["versao_leve"] == []
+
+        _mexer_no_meta(b, lambda m: m["gerado_sem"].append("sinergia"))
+        r, j = _validar(b)
+        assert r.returncode == 0 and j["total_problemas"] == 0, j["resultados"]
+
+
+def test_validador_declaracao_vencida_volta_a_cobrar():
+    """`gerado_sem` é conferido: declarou "sem mapas" e há mapa = declaração vencida,
+    e a cobertura volta a valer (senão a matéria sem mapa passaria em branco para
+    sempre). Rótulo que o validador não conhece não dispensa nada — e é dito."""
+    with tempfile.TemporaryDirectory() as d:
+        b = _montar_versao_leve(Path(d))
+        (b / "_COMUM/03-MAPAS-COMUNS").mkdir()
+        (b / "_COMUM/03-MAPAS-COMUNS/00-INDICE.md").write_text("# Mapas\n", encoding="utf-8")
+        (b / "_COMUM/03-MAPAS-COMUNS/01-lingua-portuguesa.md").write_text(
+            '---\nmateria: "Língua Portuguesa"\nmateria_id: lingua-portuguesa\n---\n'
+            '> ⚠️ PROVISÓRIO\n\n# LP\n', encoding="utf-8")
+        _, j = _validar(b)
+        assert any("declaração vencida" in i and "'mapas'" in i
+                   for i in j["resultados"]["versao_leve"]), j["resultados"]["versao_leve"]
+        assert len([i for i in _reais(j, "cobertura_mapas") if i.startswith("FALTA")]) == 3
+
+    with tempfile.TemporaryDirectory() as d:
+        b = _montar_versao_leve(Path(d), gerado_sem=["mapas de materias", "cronograma"])
+        _, j = _validar(b)
+        assert any("rótulo desconhecido 'mapas de materias'" in i
+                   for i in j["resultados"]["versao_leve"]), j["resultados"]["versao_leve"]
+        assert len([i for i in _reais(j, "cobertura_mapas") if i.startswith("FALTA")]) == 4
+
+
+def test_validador_confere_a_base_composta():
+    with tempfile.TemporaryDirectory() as d:
+        b = _montar_versao_leve(Path(d))
+        base = b / "_COMUM/01-EDITAL/base-composta.json"
+        base.write_text(base.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+        _, j = _validar(b)
+        assert any("base_composta_sha256" in i for i in j["resultados"]["versao_leve"])
+
+    with tempfile.TemporaryDirectory() as d:
+        b = _montar_versao_leve(Path(d))
+
+        def estraga(m):
+            por_id = {x["materia_id"]: x for x in m["materias"]}
+            del por_id["lingua-portuguesa"]["confianca"]
+            por_id["tecnologia-informacao"]["referencias"] = []
+            del por_id["protecao-dados-pessoais"]["fonte_certa"]
+        _mexer_no_meta(b, estraga)
+        _, j = _validar(b)
+        vl = "\n".join(j["resultados"]["versao_leve"])
+        assert "'Língua Portuguesa' com `confianca: None`" in vl, vl
+        assert "provável 'Tecnologia da Informação' sem `referencias`" in vl, vl
+        assert "certa 'Proteção de Dados Pessoais' sem `fonte_certa`" in vl, vl
+
+
+def _aprofundamento(b: Path, concurso: str):
+    """Um aprofundamento com os seis lugares em que o nome do concurso aparece — a
+    forma (nomes de arquivo, frontmatter, tag) é a dos arquivos reais do BB no vault."""
+    p = b / "_COMUM/03-APROFUNDAMENTO/lingua-portuguesa/assuntos/crase/padrao--pestana"
+    p.mkdir(parents=True)
+    (p / f"crase--padrao--pestana--{concurso}.md").write_text(
+        f'---\nmateria: "Língua Portuguesa"\nconcurso: "{concurso}"\n'
+        'tipo: assunto-aprofundado\n---\n# Crase\n', encoding="utf-8")
+    (p / "_fonte-notebooklm.md").write_text(
+        f'---\ntipo: fonte-notebooklm\nconcurso: "{concurso}"\n'
+        f'nome_notebook: "{concurso} — Crase — padrao--pestana"\n---\n# Pacote\n',
+        encoding="utf-8")
+    (p / f"flashcards-crase--padrao--pestana--{concurso}.md").write_text(
+        f'---\ntipo: flashcards\ntags: [flashcards/{concurso.lower()}/lingua-portuguesa]\n---\n'
+        f'#flashcards/{concurso.lower()}/lingua-portuguesa\n\nFrente\n?\nVerso\n', encoding="utf-8")
+    (p / f"flashcards-crase--padrao--pestana--{concurso}.csv").write_text("a;b;\r\n", encoding="utf-8")
+    r = b / "_COMUM/09-RADAR"
+    r.mkdir(parents=True)
+    (r / "radar.json").write_text(json.dumps({"concurso": concurso, "fontes": []}), encoding="utf-8")
+    (r / ".radar-estado.json").write_text(json.dumps({"versao": 1, "concurso": concurso}),
+                                          encoding="utf-8")
+
+
+def test_validador_identidade_acusa_material_com_nome_de_outro_concurso():
+    """A versão oficial herda o estudo da prevista por CÓPIA com troca do
+    identificador. O que sobra com o nome antigo vira arquivo no concurso errado,
+    baralho no deck do outro e radar que não roda — e nada conferia."""
+    with tempfile.TemporaryDirectory() as d:
+        b = _montar_vault(Path(d))                       # SEDES_2026
+        _aprofundamento(b, "SEDES_2026")
+        _, j = _validar(b)
+        assert j["resultados"]["identidade"] == [], j["resultados"]["identidade"]
+
+    with tempfile.TemporaryDirectory() as d:
+        b = _montar_vault(Path(d))
+        _aprofundamento(b, "BB_2027_PREVISTO")           # copiado sem trocar nada
+        _mexer_no_meta(b, lambda m: m.update(pasta="SEDES_2026_PREVISTO"))
+        _, j = _validar(b)
+        ident = "\n".join(j["resultados"]["identidade"])
+        assert "`pasta: SEDES_2026_PREVISTO`" in ident, ident
+        assert "3 arquivo(s) com nome de arquivo de outro concurso (BB_2027_PREVISTO)" in ident, ident
+        assert "2 arquivo(s) com `concurso:` de outro concurso (BB_2027_PREVISTO)" in ident, ident
+        assert "1 arquivo(s) com `nome_notebook` de outro concurso" in ident, ident
+        assert "tag `flashcards/` de outro concurso (bb_2027_previsto)" in ident, ident
+        assert ident.count("é do concurso BB_2027_PREVISTO") == 2, ident
+        assert j["total_problemas"] >= 7
+
+
+def test_validador_link_por_caminho_morto():
+    """`[[SEDES_2026_V1-PREVISTO/00-INDICE]]` passava porque existe ALGUM `00-INDICE`:
+    o link era resolvido pelo nome do arquivo e a pasta do caminho nem era olhada.
+    Renomear a pasta de um concurso quebrava todo link por caminho, em silêncio."""
+    with tempfile.TemporaryDirectory() as d:
+        b = _montar_vault(Path(d))
+        (b / "00-INDICE.md").write_text(
+            "# Indice\n[[SEDES_2026/00-INDICE|esta]] [[SEDES_2026_V1-PREVISTO/00-INDICE|anterior]]\n"
+            "[[30_AREAS/CONCURSOS/SEDES_2026_V1-PREVISTO/00-INDICE|por caminho inteiro]]\n",
+            encoding="utf-8")
+        _, j = _validar(b)
+        quebrados = j["resultados"]["wikilinks"]
+        assert len(quebrados) == 2 and all("caminho morto" in q for q in quebrados), quebrados
+        assert all("SEDES_2026_V1-PREVISTO/" in q for q in quebrados), quebrados
+        # a pasta-irmã existindo, o link resolve
+        (Path(d) / "SEDES_2026_V1-PREVISTO").mkdir()
+        (Path(d) / "SEDES_2026_V1-PREVISTO/00-INDICE.md").write_text("# x\n", encoding="utf-8")
+        _, j = _validar(b)
+        assert j["resultados"]["wikilinks"] == [], j["resultados"]["wikilinks"]
+
+
+def test_validador_sem_log_nao_escreve_e_o_json_diz_onde_gravou():
+    """Rodar o validador no vault ESCREVE no vault (`.logs/<concurso>/`), e a saída
+    não dizia. Numa conferência de antes/depois isso deixou um log que ninguém pediu."""
+    with tempfile.TemporaryDirectory() as d:
+        b = _montar_vault(Path(d))
+        logs = Path(d) / ".logs"
+        logs.mkdir()
+        r, j = _validar(b, "--sem-log")
+        assert r.returncode == 0, r.stderr
+        assert j["log"] is None and list(logs.rglob("*.json")) == []
+        _, j = _validar(b)
+        gravados = list(logs.rglob("*.json"))
+        assert len(gravados) == 1 and j["log"] == str(gravados[0]), (j["log"], gravados)
+
+
+def test_validador_base_separa_o_problema_novo():
+    """Concurso vivo tem pendência conhecida (o BB tem 7). Depois de uma mudança, a
+    pergunta é o que ELA quebrou — e a saída é 0 quando não quebrou nada."""
+    with tempfile.TemporaryDirectory() as d:
+        b = _montar_vault(Path(d))
+        (b / "_COMUM/06-SINERGIA").rmdir()
+        r, j = _validar(b)
+        assert r.returncode == 1 and j["total_problemas"] == 1
+        base = Path(d) / "base.json"
+        base.write_text(r.stdout, encoding="utf-8")
+
+        r, j = _validar(b, "--base", base)
+        assert r.returncode == 0 and j["total_problemas"] == 1, j
+        assert j["base"]["total_novos"] == 0 and j["base"]["resolvidos"] == []
+
+        (b / "_COMUM/01-EDITAL/resumo.md").write_text("Órgão: {ORGAO_SLUG}\n", encoding="utf-8")
+        (b / "_COMUM/06-SINERGIA").mkdir()
+        r, j = _validar(b, "--base", base)
+        assert r.returncode == 1 and j["base"]["total_novos"] == 1, j["base"]
+        assert list(j["base"]["novos"]) == ["placeholders"], j["base"]["novos"]
+        assert j["base"]["resolvidos"] == ["[estrutura] FALTA: _COMUM/06-SINERGIA"]
+
+        ruim = Path(d) / "ruim.json"
+        ruim.write_text("[]", encoding="utf-8")
+        r, _ = _validar(b, "--base", ruim)
+        assert r.returncode == 2 and "ERRO" in r.stderr
+
+
 def _run_standalone():
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     falhas = 0
