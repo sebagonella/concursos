@@ -110,11 +110,25 @@ def _montar_materia(d: Path, aprofundamentos: list) -> Path | None:
 
 
 def _tirar_arquivos(caminho: Path) -> None:
-    """Tira do pacote as chaves `arquivo_*` — é como ele vai sair do gerador quando
-    o template as perder. O resto fica byte a byte."""
+    """Garante o pacote SEM as chaves `arquivo_*`, que é como ele sai do gerador
+    desde a concurso-aprofunda 0.21.0. O resto fica byte a byte."""
     linhas = caminho.read_text(encoding="utf-8").split("\n")
     caminho.write_text("\n".join(x for x in linhas if not x.startswith("arquivo_")),
                        encoding="utf-8")
+
+
+def _declarar_arquivo(caminho: Path, chave: str, nome: str) -> None:
+    """Põe no frontmatter uma chave `arquivo_*`, como o pacote de ANTES da 0.21.0 a
+    trazia — é o que ainda existe num vault que não foi regenerado."""
+    txt = caminho.read_text(encoding="utf-8")
+    cabeca, resto = txt.split("\n---\n", 1)
+    caminho.write_text(f'{cabeca}\n{chave}: "{nome}"\n---\n{resto}', encoding="utf-8")
+
+
+def _midia_antiga(pac, prefixo: str, ext: str) -> str:
+    """O nome que a mídia baixada tinha, pela convenção: `{prefixo}-{nota do assunto}`."""
+    nota = next(f for f in pac.fontes if f.lower().endswith(".md"))
+    return f"{prefixo}-{nota[:-3]}{ext}"
 
 
 def _link(nb: str, artefato: str = "") -> str:
@@ -624,10 +638,11 @@ def test_midia_antiga_na_pasta_conta_como_feito():
         if caminho is None:
             return
         p = pac_mod.ler(caminho)
-        (p.pasta / p.campos["arquivo_podcast"]).write_bytes(b"x")
+        nome = _midia_antiga(p, "podcast", ".m4a")
+        (p.pasta / nome).write_bytes(b"x")
         tarefas, pulados = plano_mod.planejar(p, [("audio", "deep-dive")])
         assert not tarefas
-        assert pulados[0][0] == "audio" and p.campos["arquivo_podcast"] in pulados[0][1]
+        assert pulados[0][0] == "audio" and nome in pulados[0][1]
         assert "nlm_conferir.py" in pulados[0][1], "o motivo tem de dizer o que fazer"
         tarefas, _ = plano_mod.planejar(p, [("audio", "deep-dive")], forcar=True)
         assert len(tarefas) == 1
@@ -635,19 +650,22 @@ def test_midia_antiga_na_pasta_conta_como_feito():
 
 def test_extensao_diferente_da_declarada_ainda_conta_como_feito():
     """O container real do download podia não ser o declarado. Regerar por causa
-    disso queimaria quota do dia à toa."""
+    disso queimaria quota do dia à toa. O nome declarado só existe em pacote de
+    antes da concurso-aprofunda 0.21.0 — e é ele, não o da convenção, que vale aqui."""
     with tempfile.TemporaryDirectory() as d:
         caminho = _montar_pacote(Path(d))
         if caminho is None:
             return
+        _declarar_arquivo(caminho, "arquivo_podcast", "podcast-nome-de-antes.m4a")
         p = pac_mod.ler(caminho)
-        (p.pasta / p.campos["arquivo_podcast"].replace(".m4a", ".MP3")).write_bytes(b"x")
+        assert p.campos["arquivo_podcast"] == "podcast-nome-de-antes.m4a"
+        (p.pasta / "podcast-nome-de-antes.MP3").write_bytes(b"x")
         tarefas, pulados = plano_mod.planejar(p, [("audio", "deep-dive")])
         assert not tarefas and pulados
 
 
 def test_midia_antiga_e_achada_sem_arquivo_no_frontmatter():
-    """O template vai perder os `arquivo_*`; o arquivo no disco não some por isso.
+    """O template perdeu os `arquivo_*`; o arquivo no disco não some por isso.
     Sem a chave, o nome sai da convenção: `{prefixo}-{nota do assunto}`."""
     with tempfile.TemporaryDirectory() as d:
         caminho = _montar_pacote(Path(d))
@@ -1379,7 +1397,7 @@ def test_a_situacao_mostra_o_que_ha_de_cada_recurso():
                                         "notebooklm_midias_migradas": "video"})
         pac_mod.registrar_link(caminho, "audio", _link("nb-1", "a"))
         pac = pac_mod.ler(caminho)
-        (pac.pasta / pac.campos["arquivo_report"]).write_text("x", encoding="utf-8")
+        (pac.pasta / _midia_antiga(pac, "report", ".md")).write_text("x", encoding="utf-8")
         tarefas, _ = plano_mod.planejar(pac, [("teste", "")])
         exe_mod.executar(pac, tarefas, porta_mod.PortaFalsa())
 
@@ -1870,7 +1888,7 @@ def test_pacote_sem_tarefa_nao_ganha_notebook():
             return
         pasta = assuntos / "crase" / "padrao--pestana"
         pac = pac_mod.ler(pasta / "_fonte-notebooklm.md")
-        (pasta / pac.campos["arquivo_podcast"]).write_bytes(b"feito a mao no Estudio")
+        (pasta / _midia_antiga(pac, "podcast", ".m4a")).write_bytes(b"feito a mao no Estudio")
 
         r = _cli("nlm_run.py", "--assuntos-dir", str(assuntos), "--executavel", exe,
                  "--recursos", "audio")

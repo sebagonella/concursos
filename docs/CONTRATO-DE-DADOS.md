@@ -318,7 +318,7 @@ citado no corpo do pacote não é recurso.
 | `notebooklm_midias_migradas` | a migração das mídias antigas (`migrar_recursos_notebooklm.py`, aprofunda 0.20.0) — lista separada por vírgula, ex.: `"audio,video"`; só entram recursos da tabela, e o que já tinha link fica de fora | aprofunda (`registrar_recurso.py`: quando todas têm link, `conferir` vira `criado`); notebooklm (a mesma transição, e recurso listado conta como **já feito**: não é gerado de novo) |
 | `notebooklm_midias_obsoletas` | aprofunda (`ampliar_aprofundamento.py`) — os recursos que tinham link quando a fonte foi acrescentada | ninguém por código: é aviso para quem abre o pacote |
 | `notebooklm_fontes_subidas` / `_faltando` | notebooklm | ninguém por código: é o registro, para quem abre o pacote, de com que fontes os recursos foram gerados |
-| `arquivo_podcast` / `_mapa_mental` / `_video` / `_report` | aprofunda | notebooklm, **só** para achar pelo nome exato a mídia baixada que ainda está na pasta (vault não migrado) — e funciona sem eles, pelo nome da convenção. A publica não lê mais. A automação deixou de baixar na 0.7.0: nada mais depende destas chaves |
+| `arquivo_podcast` / `_mapa_mental` / `_video` / `_report` | **ninguém, desde a aprofunda 0.21.0** — só existem em pacote antigo, ainda não regenerado | notebooklm, **só** em pacote antigo, para achar pelo nome exato a mídia baixada que ainda está na pasta; sem eles vale o nome da convenção. A publica não lê |
 
 **O recurso é um link, e nada é baixado.** São seis recursos por aprofundamento, nos
 dois níveis — resumo em áudio, resumo em vídeo, mapa mental, cartões de estudo, teste

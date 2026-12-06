@@ -20,10 +20,10 @@ Desta tabela derivam, sem repetir a lista:
 
 Não é executável.
 
-Este módulo é compartilhado: a `concurso-publica` o usa por cópia sincronizada,
-porque as skills se instalam separadas. Alterar aqui muda as duas — edite este
-arquivo e copie por cima da cópia; há teste nas duas suítes que falha se
-divergirem.
+Este módulo é compartilhado: a `concurso-publica` e a `concurso-notebooklm` o usam
+por cópia sincronizada, porque as skills se instalam separadas. Alterar aqui muda as
+três — edite este arquivo e copie por cima das cópias; há teste nas suítes que
+falha se divergirem.
 """
 import re
 from collections import namedtuple
