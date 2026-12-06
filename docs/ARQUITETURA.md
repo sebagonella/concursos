@@ -13,6 +13,7 @@ opcional sobre a segunda:
 4. **`concurso-notebooklm`** — camada **opcional** que executa os pacotes do NotebookLM. Ver "NotebookLM manual, automação como camada opcional".
 5. **`concurso-afere`** — mede o material contra a **prova real**. É a única etapa que olha para trás: com o caderno e o gabarito oficial, apura quantas questões o conteúdo escrito responde, compara os níveis `padrao` e `detalhado` e aponta o que corrigir. O script prepara o determinístico (versão do caderno, faixa de questões, gabarito, casamento de matéria) e **o agente julga** — nota que script inventa é nota que não vale.
 6. **`concurso-radar`** — fora das etapas, ao lado delas: acompanha notícias e atos oficiais do concurso e registra o que há de novo em `_COMUM/09-RADAR/`. É a única que **roda sem ninguém pedir** — uma vez por dia, por timer — e nem assim é um serviço: é um job que consulta as fontes, termina, e só chama o agente quando há item novo. Ver "O radar corre ao lado, e só informa".
+7. **`concurso-planeja`** — o plano de estudo de **uma pessoa**. Começa por um questionário de perfil que a pessoa responde (na nota do vault ou por mensagem) e guarda tudo o que é dela em `{CARGO}/10-ESTUDO/{PESSOA}/`. Ver "O estudo é por pessoa".
 
 ## O fluxo completo, do edital ao site no ar
 
@@ -246,6 +247,16 @@ A `concurso-radar` não entra no diagrama do fluxo porque não é etapa: nenhuma
 
 A execução sem interação usa o runner headless do vault em vez de chamar o agente direto: é ele que sincroniza o vault antes e depois, aplica o perfil de permissões e o teto de custo, e registra no Log do Dia. Como o runner recebe o texto desse registro **antes** de o agente rodar, o evento crítico — que só se conhece depois — vai ao Log do Dia numa segunda chamada, sem IA, com a linha montada a partir do resultado do gravador. Instalação em [`deploy/radar/README.md`](../deploy/radar/README.md).
 
+### O estudo é por pessoa
+
+Até a `concurso-planeja` o vault tinha um cronograma por cargo e caixas de marcar nas notas de conteúdo — e caixa de marcar é de uma pessoa só. Quando duas pessoas passaram a estudar o mesmo cargo do BB, com rotinas que mudam a cada semana, nenhum dos dois servia: não havia como dizer quem tinha feito o quê (havia 5 caixas marcadas de 1.357), nem como planejar para quem tem 6 horas nesta semana e 15 na próxima. Três decisões a moldam.
+
+**Uma pasta por pessoa, dentro do cargo.** `{CARGO}/10-ESTUDO/{PESSOA}/` guarda o perfil, os planos e os simulados de uma pessoa, e o progresso dela são as caixas **dos planos dela**. As notas de conteúdo continuam de todos e nenhuma caixa delas é lida pelo planejador; a `concurso-publica` conhece a pasta e não a publica, nem a soma à barra do cargo. O nome real da pessoa fica só no vault — a pasta usa um apelido.
+
+**O questionário é contrato.** As perguntas moram num lugar só (`CAMPOS`, no `perfil.py`), e dele saem a nota do vault (uma resposta por linha `campo:: valor`), o texto para mandar por mensagem e o roteiro que o agente usa para transcrever a resposta que voltou. A nota guarda o que a pessoa escreveu; normalizar é da leitura, e o que não casa com as opções é pendência — nunca chute.
+
+**O plano é do script, o texto é do agente.** O cronograma da `concurso-prep` é prosa escrita pelo modelo, com uma rotina suposta. O planejador (0.2.0) faz a aritmética — peso de cada matéria, domínio da pessoa, horas declaradas para o período, revisões, simulados — e o agente escreve só as orientações e os temas de discursiva.
+
 ## Fluxo de dados entre as skills
 
 A `concurso-prep` grava duas coisas que as etapas seguintes consomem, e **cada consumidor lê a sua**:
@@ -258,6 +269,8 @@ A distinção não é detalhe de implementação: quem for consertar vínculo de
 O `reuse_finder.py` varre o vault inteiro procurando `(livro, assunto)` já aprofundados em **outros** concursos, para reaproveitar em vez de refazer.
 
 A `concurso-radar` fica fora dessa cadeia: escreve só em `_COMUM/09-RADAR/`, que a `concurso-publica` exibe como a seção Radar (linha do tempo e itens, só leitura — a configuração e o estado não saem do vault) e nenhuma outra skill lê, e do restante da pasta lê, no máximo, o `.meta.json` ao montar a configuração.
+
+A `concurso-planeja` também fica fora dela: lê o `.meta.json` (as matérias de cada cargo, a banca, a duração da prova e se há discursiva) e as tags das notas do cargo, e escreve só em `{CARGO}/10-ESTUDO/`. Quem lê o que ela escreve é ela mesma — e a `concurso-prep`, que no relatório da reconciliação lista as pessoas com perfil na versão anterior.
 
 O que há em cada pasta de um concurso, quem escreve e o que vai para o site está numa tabela só: [Árvore de um concurso](CONTRATO-DE-DADOS.md#árvore-de-um-concurso).
 

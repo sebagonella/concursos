@@ -1,6 +1,6 @@
 # Contrato de dados entre as skills
 
-As seis skills não se chamam. Elas se comunicam **pelo vault**: uma escreve
+As sete skills não se chamam. Elas se comunicam **pelo vault**: uma escreve
 arquivos, a seguinte os lê. Esse acoplamento é de propósito — o usuário edita o
 material entre as etapas, e um formato intermediário em memória o deixaria de fora.
 
@@ -38,6 +38,11 @@ usuário ──> <CONCURSO>/.notebooklm.json ──> notebooklm (com quem compar
 concurso-afere ──> 00-AFERICAO-*.md ──> publica
 
 concurso-radar ──> _COMUM/09-RADAR/   ──> publica (seção Radar, só leitura)
+
+concurso-planeja ──> {CARGO}/10-ESTUDO/{PESSOA}/ ──> concurso-planeja (o planejador lê o
+                     perfil.md (respostas)           perfil e os planos da própria pessoa);
+                                                     publica (conhece a pasta e não publica)
+lê: .meta.json (materias[].cargos_ids, banca, estrutura_prova) e as tags das notas do cargo
 ```
 
 Uma leitura que **não** existe, e é o engano comum: a `concurso-aprofunda` não abre
@@ -103,6 +108,7 @@ lista, e pasta em que nada foi reconhecido, viram aviso.
 | `07-DISCURSIVA/` | `concurso-prep` | Guia da prova discursiva do cargo | **sim** — seção **Discursiva** |
 | `08-TITULOS.md` | `concurso-prep` | Avaliação de títulos do cargo, quando o edital prevê. Arquivo solto, não pasta | **sim** — seção **Títulos** |
 | `09-RADAR/` | `concurso-radar` | Notícias e atos oficiais do concurso (só no `_COMUM`) | **sim** — seção **Radar** |
+| `10-ESTUDO/` | `concurso-planeja` | Uma pasta por pessoa que estuda o cargo: perfil, planos e simulados dela ([Estudo por pessoa](#estudo-por-pessoa-10-estudo)) | **não** — dado pessoal; as caixas dos planos são o progresso de uma pessoa e ficam fora da barra do cargo |
 | `99-Status.md` | `concurso-prep` | Checklist global de progresso do cargo | **não** — é lido (os checkboxes entram na barra de tarefas do escopo), não vira página |
 
 Nomes ocultos (começam com `.`) e backups não são conteúdo nem estrutura: ficam de
@@ -142,6 +148,7 @@ diferentes ganham slugs distintos — nome de arquivo repete entre subpastas.
 | `09-RADAR/itens/AAAA-MM-DD-<slug>.md` | `concurso-radar` (`radar_gravar.py`, só criando) | Uma nota por item, com frontmatter (`classe`, `relevancia`, `confirmado_em_fonte_oficial`, `fonte`, `url`, `publicado_em`) | sim — a lista da seção Radar sai do frontmatter; cada nota tem página |
 | `09-RADAR/radar.json` | à mão (ou `--configurar`) | Configuração: termos e fontes | não — configuração |
 | `09-RADAR/.radar-estado.json` · `.radar-classificado.json` · `.radar-ultimo-resultado.json` | `concurso-radar` | Estado do coletor, o último lote do agente e o último resultado do gravador | não — estado |
+| `10-ESTUDO/{PESSOA}/perfil.md` | `concurso-planeja` (`iniciar_pessoa.py` cria; `perfil.py preencher` grava as respostas) | O questionário de perfil de uma pessoa: respostas em linhas `campo:: valor` e a tabela de matérias | não — dado pessoal |
 
 Dentro de `03-APROFUNDAMENTO/` a regra é outra — não é seção, é a matéria:
 
@@ -225,6 +232,7 @@ cada parte da pasta anterior é fixo:
 | mapas, cronograma, índices, sinergia, discursiva, títulos, `99-Status.md` | **regerado** do edital oficial pela skill, na pasta nova |
 | `03-APROFUNDAMENTO/` | **não é desta skill**: continua na anterior até a skill dona levar; o relatório lista como pendência |
 | `09-RADAR/` | **não é desta skill**: continua na anterior — e rodando — até a `concurso-radar` levar (`radar_transportar.py`); o relatório traz o comando |
+| `{CARGO}/10-ESTUDO/` | **não é desta skill**: o perfil de cada pessoa fica na anterior; na nova ele nasce pela `concurso-planeja` (`iniciar_pessoa.py --copiar-respostas-de`), e o relatório lista as pessoas com o comando de cada uma |
 
 **`cargos_ids`, não `cargos`.** Rotear pelo nome do cargo cria pastas como
 `EDAS Serviço Social/`. O schema (`skills/concurso-prep/assets/schema-edital.json`)
@@ -590,3 +598,37 @@ escrita; job interrompido encontra o item ainda pendente.
 
 **Evento crítico** é `classe` ∈ {`edital`, `retificacao`, `irregularidade`} **com**
 `relevancia: alta`. É o único que o job leva ao Log do Dia com linha própria.
+
+---
+
+## Estudo por pessoa (`10-ESTUDO`)
+
+Escrito pela `concurso-planeja` em `{CONCURSO}/{CARGO}/10-ESTUDO/{PESSOA}/`, uma pasta por
+pessoa que estuda o cargo. Existe porque as caixas de marcar das notas de conteúdo são de
+uma pessoa só, e duas pessoas podem estudar o mesmo cargo: o progresso de cada uma mora
+na pasta dela, e **nenhuma skill lê ou soma** essas caixas fora dela (a `concurso-publica`
+conhece a pasta e não a publica; ver a [árvore](#no-primeiro-nível-de-um-escopo-_comum-ou-um-cargo)).
+
+`{PESSOA}` é um apelido em UPPERCASE (`^[A-Z0-9][A-Z0-9-]*$`). O nome real fica só no vault.
+
+**O perfil** (`perfil.md`) é o questionário respondido. O frontmatter:
+
+| Campo | Valor |
+|---|---|
+| `tipo` | `perfil-de-estudo` |
+| `status` | `pendente` enquanto há pendência; `ativo` quando completo |
+| `pessoa`, `concurso`, `cargo` | o nome das três pastas |
+| `questionario_versao` | inteiro; muda quando uma pergunta muda de sentido |
+| `data`, `data_atualizacao`, `tags` | as do vault; as tags de concurso e de cargo são as das notas vizinhas, mais `area/carreira` e `concurso/estudo` |
+
+No corpo, **o contrato são só duas formas de linha** — o resto da nota é da pessoa:
+
+- `campo:: valor` — uma por pergunta. O valor fica como a pessoa escreveu; a leitura
+  (`perfil.py ler`) normaliza. Os campos e as opções estão em `CAMPOS`, no `perfil.py`.
+- `| Nome <!-- materia:<materia_id> --> | nível | gosta |` — a tabela de matérias do cargo
+  (`materias[].cargos_ids` do `.meta.json`). Nível de 0 a 3; gosta, sim ou não.
+
+A leitura devolve `respostas` (valores canônicos: listas para escolha múltipla, inteiro
+para o número de semanas, pares de datas ISO para `datas_sem_estudo`), `materias`,
+`pendencias` (campo ou matéria e o problema) e `completo`. Valor fora das opções é
+pendência, nunca chute.

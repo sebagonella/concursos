@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.29.1] - 2026-12-06
+
+### Corrigido
+- **`{CARGO}/10-ESTUDO/` virava aviso de "fora da árvore" a cada build.** É a pasta da
+  `concurso-planeja` (0.1.0): uma por pessoa que estuda o cargo, com perfil, planos e
+  simulados. Entra na `ARVORE` como conhecida e **não publicada** — é dado pessoal, e as
+  caixas dos planos são o progresso de uma pessoa: somadas à barra do cargo, misturariam
+  duas pessoas que estudam o mesmo cargo (o caso do BB). A linha correspondente entrou na
+  árvore do `docs/CONTRATO-DE-DADOS.md`. Reproduzido em teste no código antigo.
+
 ## [0.29.0] - 2026-12-06
 
 ### Corrigido

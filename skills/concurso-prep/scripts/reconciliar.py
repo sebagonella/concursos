@@ -226,6 +226,9 @@ def camada_de_estudo(anterior: Path) -> dict:
             "baralhos": len(list(anterior.glob("*/03-APROFUNDAMENTO/**/flashcards-*.md"))),
             "radar": sorted(str(p.parent.relative_to(anterior))
                             for p in anterior.glob("*/09-RADAR/radar.json")),
+            # estudo por pessoa (concurso-planeja): o perfil de cada uma, por cargo
+            "pessoas": [{"cargo": p.parts[-4], "pessoa": p.parts[-2]}
+                        for p in sorted(anterior.glob("*/10-ESTUDO/*/perfil.md"))],
             "caixas_marcadas": marcadas, "caixas": total}
 
 
@@ -262,6 +265,26 @@ def pendencias_de_outras_skills(estudo: dict, nova_nome: str, anterior: Path | N
                               f" --nova {alvo if alvo is not None else '<pasta nova>'}"),
                   "motivo": "simula por padrão (--aplicar grava); rodar na máquina do job "
                             "diário, que é onde mora o estado do radar"})
+    faltam = [x for x in estudo.get("pessoas") or []
+              if alvo is None or not (alvo / x["cargo"] / "10-ESTUDO" / x["pessoa"] / "perfil.md").is_file()]
+    if faltam:
+        script = Path(__file__).resolve().parents[2] / "concurso-planeja" / "scripts" / "iniciar_pessoa.py"
+        cmds = []
+        for x in faltam:
+            cargo = x["cargo"] if alvo is not None and (alvo / x["cargo"]).is_dir() else "<CARGO da nova>"
+            origem = (f"{anterior / x['cargo'] / '10-ESTUDO' / x['pessoa'] / 'perfil.md'}"
+                      if anterior is not None else "<perfil.md da anterior>")
+            cmds.append(f"python3 {script if script.is_file() else '<skill concurso-planeja>/scripts/iniciar_pessoa.py'}"
+                        f" --concurso-dir {alvo if alvo is not None else '<pasta nova>'}"
+                        f" --cargo {cargo} --pessoa {x['pessoa']} --copiar-respostas-de {origem}")
+        p.append({"skill": "concurso-planeja",
+                  "o_que": f"{len(faltam)} pessoa(s) com perfil de estudo na anterior "
+                           f"({', '.join(x['cargo'] + '/' + x['pessoa'] for x in faltam)}): o "
+                           f"perfil nasce em {nova_nome} trazendo as respostas, e as matérias "
+                           "novas do edital ficam para a pessoa responder",
+                  "comando": "\n".join(cmds),
+                  "motivo": "um comando por pessoa, simulação por padrão (--aplicar grava); "
+                            "se o cargo mudou de nome no edital, troque o --cargo"})
     if estudo["caixas_marcadas"]:
         p.append({"skill": "concurso-prep",
                   "o_que": f"{estudo['caixas_marcadas']} de {estudo['caixas']} caixa(s) marcadas "

@@ -5,6 +5,16 @@ Todas as mudanças notáveis da skill `concurso-prep` são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.19.2] - 2026-12-06
+
+### Corrigido
+- **O relatório da reconciliação não via o estudo por pessoa.** A `concurso-planeja`
+  (0.1.0) guarda o perfil de cada pessoa em `{CARGO}/10-ESTUDO/{PESSOA}/`, e no dia do
+  edital esse perfil ficava na prevista sem uma linha no relatório. `camada_de_estudo`
+  passa a contar as pessoas, e `pendencias_de_outras_skills` traz um comando por pessoa
+  (`iniciar_pessoa.py --copiar-respostas-de`), que deixa de aparecer quando o perfil já
+  existe na pasta nova. Reproduzido em teste no código antigo.
+
 ## [1.19.1] - 2026-12-06
 
 ### Corrigido
