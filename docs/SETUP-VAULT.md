@@ -2,7 +2,11 @@
 
 ## Estrutura esperada no vault
 
-As skills escrevem em `30_AREAS/CARREIRA/CONCURSOS/` (padrão PARA/Johnny-Decimal):
+As skills escrevem em `30_AREAS/CARREIRA/CONCURSOS/` (padrão PARA/Johnny-Decimal). O
+desenho abaixo é a visão geral; a lista **completa** — cada pasta e arquivo, quem
+escreve, o que vai para o site e o que nunca é conteúdo — está na
+[Árvore de um concurso](CONTRATO-DE-DADOS.md#árvore-de-um-concurso), que é a
+referência única e é conferida por teste contra o código:
 
 ```
 30_AREAS/CARREIRA/CONCURSOS/
@@ -16,6 +20,7 @@ As skills escrevem em `30_AREAS/CARREIRA/CONCURSOS/` (padrão PARA/Johnny-Decima
 │   │   ├── 04-MATERIAIS/leis-baixadas/   # .md + .pdf
 │   │   ├── 05-HISTORICO-CONCURSO/
 │   │   ├── 06-SINERGIA/
+│   │   ├── 09-RADAR/           # notícias e atos oficiais (concurso-radar)
 │   │   ├── 03-MAPAS-COMUNS/    # mapas de matéria comuns a vários cargos
 │   │   │   └── 01-lingua-portuguesa.md      # .md PLANO, um por matéria
 │   │   └── 03-APROFUNDAMENTO/  # saída da Etapa 2 (pode ficar no cargo também)

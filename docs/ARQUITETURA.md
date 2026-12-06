@@ -236,7 +236,7 @@ O `book_index.py` tenta casar os assuntos com o **sumário** do livro (preciso q
 
 ### O radar corre ao lado, e só informa
 
-A `concurso-radar` não entra no diagrama do fluxo porque não é etapa: nenhuma skill consome o que ela escreve, e ela não consome a saída de nenhuma além de saber que a pasta do concurso existe. Três decisões a moldam.
+A `concurso-radar` não entra no diagrama do fluxo porque não é etapa: nenhuma skill **age** sobre o que ela escreve — a `concurso-publica` só o exibe, na seção Radar —, e ela não consome a saída de nenhuma além de saber que a pasta do concurso existe. Três decisões a moldam.
 
 **Coletor sem IA, agente só com novidade.** Consultar as fontes todo dia é trabalho determinístico; decidir se uma manchete é edital publicado ou previsão de cursinho é julgamento. Separar os dois faz o dia normal — sem novidade — custar zero: o `radar_coletar.py` consulta, casa termos, descarta o já visto e, com o lote vazio, o job termina sem chamar o agente. É a mesma divisão script × agente das outras skills, com uma consequência a mais: o custo acompanha a quantidade de notícia, não a de dias.
 
@@ -257,7 +257,9 @@ A distinção não é detalhe de implementação: quem for consertar vínculo de
 
 O `reuse_finder.py` varre o vault inteiro procurando `(livro, assunto)` já aprofundados em **outros** concursos, para reaproveitar em vez de refazer.
 
-A `concurso-radar` fica fora dessa cadeia: escreve só em `_COMUM/09-RADAR/`, que nenhuma outra skill lê (a `concurso-publica` publica as seções `01` a `08`), e do restante da pasta lê, no máximo, o `.meta.json` ao montar a configuração.
+A `concurso-radar` fica fora dessa cadeia: escreve só em `_COMUM/09-RADAR/`, que a `concurso-publica` exibe como a seção Radar (linha do tempo e itens, só leitura — a configuração e o estado não saem do vault) e nenhuma outra skill lê, e do restante da pasta lê, no máximo, o `.meta.json` ao montar a configuração.
+
+O que há em cada pasta de um concurso, quem escreve e o que vai para o site está numa tabela só: [Árvore de um concurso](CONTRATO-DE-DADOS.md#árvore-de-um-concurso).
 
 ## Dependências e degradação
 

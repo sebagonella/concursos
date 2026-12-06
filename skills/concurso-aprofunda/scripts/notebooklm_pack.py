@@ -58,6 +58,12 @@ def ler_frontmatter(md: Path) -> dict:
         txt = md.read_text(encoding="utf-8")
     except Exception:
         return {}
+    return frontmatter_do_texto(txt)
+
+
+def frontmatter_do_texto(txt: str) -> dict:
+    """O mesmo que `ler_frontmatter`, para um texto que já está na memória — o
+    pacote que uma simulação montou e ainda não gravou, por exemplo."""
     m = re.match(r"^---\s*\n(.*?)\n---\s*\n", txt, re.DOTALL)
     fm = {}
     if m:
@@ -433,13 +439,23 @@ def herdar_campos(destino: Path) -> dict:
     sobrevive sozinho, sem precisar lembrar de vir aqui. Foi justamente esquecer de
     estender esta função que apagaria `notebooklm_id` na primeira regeração.
     """
-    vazio = {"url": "", "status": "nao-criado", "links": {}, "extras": {}}
     if not destino.exists():
-        return vazio
+        return campos_do_texto("")
     try:
         txt = destino.read_text(encoding="utf-8")
     except OSError:
-        return vazio
+        return campos_do_texto("")
+    return campos_do_texto(txt)
+
+
+def campos_do_texto(txt: str) -> dict:
+    """O bloco `notebooklm_*` de um pacote já lido, no formato de `herdar_campos`.
+
+    Separado para quem precisa conferir um pacote que ainda não está no disco: a
+    migração compara o que o pacote tinha com o que o regenerado teria, antes de
+    gravar, e recusa a troca se algum campo se perdesse no caminho.
+    """
+    vazio = {"url": "", "status": "nao-criado", "links": {}, "extras": {}}
     m = re.match(r"^---\s*\n(.*?)\n---\s*\n", txt, re.DOTALL)
     if not m:
         return vazio
@@ -457,6 +473,40 @@ def herdar_campos(destino: Path) -> dict:
         "links": {c: achados[chave_link(c)] for c in CHAVES if chave_link(c) in achados},
         "extras": {k: v for k, v in achados.items() if k not in CAMPOS_FIXOS_NB},
     }
+
+
+def sobrepor_campos(herdado: dict, campos: dict) -> dict:
+    """O herdado com as chaves `notebooklm_*` de `campos` gravadas por cima.
+
+    É por onde um script grava no pacote um campo que o gerador não deriva (o
+    estado traduzido, `notebooklm_midias_migradas`) SEM editar o arquivo por fora:
+    o valor entra como se tivesse sido herdado, e sai no lugar que o template lhe
+    dá. Editar o pacote depois de gerado poria a chave noutra posição, e a
+    regeneração seguinte a mudaria de lugar — pacote reescrito, e mais um backup,
+    sem nada ter mudado.
+
+    Valor vazio tira a chave (o estado vazio volta a `nao-criado`). Chave fora do
+    prefixo `notebooklm_` é erro de quem chama: o resto do pacote sai do assunto.
+    """
+    out = {"url": herdado["url"], "status": herdado["status"],
+           "links": dict(herdado["links"]), "extras": dict(herdado["extras"])}
+    links_por_chave = {chave_link(c): c for c in CHAVES}
+    for chave, valor in campos.items():
+        if not chave.startswith("notebooklm_"):
+            raise ValueError(f"só campos `notebooklm_*` podem ser sobrepostos: {chave!r}")
+        valor = str(valor or "").strip()
+        if chave == "notebooklm_url":
+            out["url"] = valor
+        elif chave == "notebooklm_status":
+            out["status"] = valor or "nao-criado"
+        else:
+            alvo, nome = ((out["links"], links_por_chave[chave])
+                          if chave in links_por_chave else (out["extras"], chave))
+            if valor:
+                alvo[nome] = valor
+            else:
+                alvo.pop(nome, None)
+    return out
 
 
 def bloco_links_nb(links: dict) -> str:
@@ -541,12 +591,24 @@ def guardar_pacote(destino: Path) -> tuple[Path, Path | None]:
     Obsidian nem entrar no `glob("*.md")` de ninguém. Ordem cronológica:
     `.md.bak` (a mais antiga), `.md.2.bak`, …, `.bak.md` (a imediatamente anterior).
     """
+    recente, desceu = planejar_backup(destino)
+    if desceu:
+        recente.replace(desceu)
+    shutil.copy2(destino, recente)
+    return recente, desceu
+
+
+def planejar_backup(destino: Path) -> tuple[Path, Path | None]:
+    """Os nomes que `guardar_pacote` usaria, sem escrever: (o recente, o que desce).
+
+    Separado para a simulação (`gerar_para_pasta(simular=True)`) poder dizer quais
+    backups a regeneração criaria — quem recolhe backup depois precisa da lista
+    antes de qualquer arquivo existir.
+    """
     recente = destino.with_suffix(".bak.md")
     desceu = None
     if recente.exists() and recente.read_bytes() != destino.read_bytes():
         desceu = caminho_de_backup(destino)
-        recente.replace(desceu)
-    shutil.copy2(destino, recente)
     return recente, desceu
 
 
@@ -558,7 +620,8 @@ def preencher(tpl: str, ctx: dict) -> str:
 
 
 def gerar_para_pasta(pasta: Path, subdir: Path, *, concurso: str = "", materia: str = "",
-                     leis_dir: Path = None, tpl: str) -> dict:
+                     leis_dir: Path = None, tpl: str, campos: dict | None = None,
+                     simular: bool = False) -> dict:
     """Gera/atualiza o `_fonte-notebooklm.md` de UMA pasta de aprofundamento.
 
     Extraída de `main()` para que quem mexe numa pasta só (ampliar_aprofundamento.py,
@@ -567,6 +630,11 @@ def gerar_para_pasta(pasta: Path, subdir: Path, *, concurso: str = "", materia: 
 
     `subdir` é a pasta do ASSUNTO — a comparação `pasta == subdir` é o que
     distingue o layout plano legado (sem sufixo no nome do notebook).
+
+    `campos` são chaves `notebooklm_*` a gravar por cima do que foi herdado do
+    pacote anterior (ver `sobrepor_campos`). `simular=True` não escreve nada — nem
+    o pacote, nem backup — e devolve o mesmo relatório, com `texto` (o pacote que
+    seria gravado) e os nomes de backup que seriam usados.
 
     Devolve {"estado": "gerado"|"inalterado"|"pulado", ...}; nunca levanta. Em
     "gerado" sobre pacote que já existia vêm também `backup` (o `.bak.md`),
@@ -612,6 +680,8 @@ def gerar_para_pasta(pasta: Path, subdir: Path, *, concurso: str = "", materia: 
     # os botões "Abrir" desaparecem do site sem erro nenhum — são a única
     # informação do pacote que não dá para regerar.
     herdado = herdar_campos(destino)
+    if campos:
+        herdado = sobrepor_campos(herdado, campos)
     ctx["NOTEBOOKLM_URL"] = herdado["url"]
     ctx["NOTEBOOKLM_STATUS"] = herdado["status"]
     ctx["NOTEBOOKLM_LINKS"] = bloco_links_nb(herdado["links"])
@@ -633,13 +703,15 @@ def gerar_para_pasta(pasta: Path, subdir: Path, *, concurso: str = "", materia: 
         novo, repostas, sem_par = herdar_marcacoes(antigo, novo)
         if antigo == novo:
             return {"estado": "inalterado", "arquivo": str(destino)}
-        bak, desceu = guardar_pacote(destino)
-    destino.write_text(novo, encoding="utf-8")
+        bak, desceu = planejar_backup(destino) if simular else guardar_pacote(destino)
+    if not simular:
+        destino.write_text(novo, encoding="utf-8")
     return {"estado": "gerado", "arquivo": str(destino),
             **({"backup": str(bak)} if bak else {}),
             **({"backup_anterior": str(desceu)} if desceu else {}),
             **({"marcacoes_preservadas": repostas} if repostas else {}),
-            **({"marcacoes_nao_reaplicadas": sem_par} if sem_par else {})}
+            **({"marcacoes_nao_reaplicadas": sem_par} if sem_par else {}),
+            **({"texto": novo} if simular else {})}
 
 
 def main():

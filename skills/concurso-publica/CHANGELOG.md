@@ -2,6 +2,68 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.28.0] - 2026-12-06
+
+A árvore de um concurso passa a estar descrita de ponta a ponta, num lugar só — e o
+que o site não conhece deixa de sumir calado.
+
+### Adicionado
+- **`ARVORE`, a árvore do concurso como dado.** Cada pasta e arquivo do primeiro
+  nível — da raiz do concurso e de um escopo (`_COMUM` ou um cargo) — com quem
+  escreve, se é publicado e por quê. A `SECOES` é derivada dela. A mesma lista, para
+  leitura, é a seção "Árvore de um concurso" do `docs/CONTRATO-DE-DADOS.md`, que
+  desce até as subpastas e os arquivos de cada aprofundamento; um teste compara as
+  duas tabelas de primeiro nível com o código, linha a linha, nos dois sentidos.
+- **Pasta desconhecida vira aviso.** O laço do escopo pulava com um `continue` tudo o
+  que não fosse seção. Agora pasta ou arquivo de primeiro nível fora da árvore entra
+  em `avisos` (nome e lugar), no modelo e no JSON do build, e o build segue. Pasta da
+  raiz em que nada foi reconhecido rende um aviso só. O conhecido-e-não-publicado
+  (`00-INDICE`, `99-Status`, `00-DIFF-*`, `.meta.json`, `.notebooklm.json`), o
+  oculto, o backup e a pasta de layout anterior que ainda guarda matéria não avisam.
+- **Seção Radar** (`_COMUM/09-RADAR/`, da `concurso-radar`): os itens do mais novo
+  para o mais antigo, lidos do frontmatter da nota (data, classe, relevância,
+  confirmado ou não em fonte oficial, selo de evento crítico) e o link da fonte em
+  outra aba; a linha do tempo a um clique, não embutida; uma página por nota.
+  `radar.json` e os arquivos de estado nunca são publicados. O endereço da fonte só
+  vira `href` se for `http(s)`, e o título é lido como a string JSON que o gravador
+  escreve (manchete com aspas saía com as barras).
+- **`backups_no_conteudo`** (`arquivos`, `bytes`) no modelo e no JSON do build:
+  `*.bak`, `*.bak.md`, `*.N.bak` e `*.N.bak.md` de qualquer pasta do concurso.
+- **Anexos agrupados por subpasta**, com rótulo para as conhecidas
+  (`documentos-oficiais`, `editais-de-referencia`, `leis-baixadas`,
+  `provas-anteriores`…). Documento e anexo trazem `subpasta` e `grupo` no modelo.
+
+### Corrigido
+- **Dois `.md` de mesmo nome em subpastas da mesma seção caíam na mesma rota**, e a
+  página de um sobrescrevia a do outro, sem aviso. O slug passa a ser único na
+  seção: o da raiz fica como era, o homônimo leva o nome da subpasta.
+- **Wikilink que diz a pasta resolvia pelo basename**:
+  `[[documentos-oficiais/edital.pdf]]` caía no `edital.pdf` da raiz da seção. Há um
+  índice pelo final do caminho no vault, consultado antes do de nomes.
+- **JSON de trabalho saía como "arquivo para baixar".** Na árvore do concurso
+  inaugural da ANPD eram 7 ao lado de 8 PDFs (`base-composta.json`, com 490 kB,
+  `certos.json`, `equivalencias.json` e quatro `*.parsed.json`). `.json` numa seção
+  não é mais anexo.
+- **`x.bak.md` é um `.md`**: numa seção virava página, e em `03-MAPAS-*` viraria uma
+  matéria. Backup é reconhecido pelo nome, não só pela extensão.
+- **Arquivo sob pasta oculta de uma seção era publicado** — o filtro olhava só o nome
+  do arquivo.
+- **Callout do Obsidian saía com o marcador à vista**: `> [!warning] Título` rendia
+  `[!warning] Título` na página — no topo de toda nota do radar, que abre com um. O
+  conversor tira o marcador, mantém o título e põe o tipo como classe
+  (`callout callout-warning`); os de alerta levam a cor da correção.
+
+### Testes
+- A fixture do radar é escrita pelo `radar_coletar.py` e pelo `radar_gravar.py`
+  reais, sobre um feed gravado da própria `concurso-radar`; a da base composta, pelo
+  `compor_base.py`, pelo `validate_parsed.py` e pelo template do dossiê reais. Sem a
+  skill irmã ao lado, o teste se abstém dizendo por quê.
+- 215 testes (eram 196). Dos 19 novos, 15 falham no código da 0.27.0; os outros
+  quatro travam o que não pode passar a acontecer (aviso para pasta conhecida, para
+  layout achatado e para radar só com configuração) ou dependem do contrato, que
+  não acompanha a skill instalada sozinha.
+- `examples/site-model-exemplo.json` regerado da fixture.
+
 ## [0.27.0] - 2026-12-05
 
 O recurso do NotebookLM deixa de ser um arquivo no vault e passa a ser um **link**.

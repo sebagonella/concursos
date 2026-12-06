@@ -122,6 +122,13 @@ python scripts/migrar_aprofundamentos.py --help
 python scripts/registrar_recurso.py --pasta assuntos/crase/padrao--pestana/ \
   --recurso audio --link "https://notebooklm.google.com/notebook/..."
 
+# Migrar um concurso da mídia BAIXADA (até a 0.18.0) para o recurso por link:
+# regenera os pacotes, tira a mídia do vault (cópia conferida + manifesto, num
+# backup FORA do vault) e recolhe os .bak. Simula por padrão; --aplicar grava
+python scripts/migrar_recursos_notebooklm.py --concurso-dir <.../CONCURSOS/SEDES_2026>
+# --so-backups recolhe só os backups; --incluir-sem-notebook migra também a
+# pasta com mídia e sem notebook registrado (o backup vira a única cópia)
+
 # Ampliar/derivar: todas as flags de exceção (--posicao, --fonte-slug,
 # --permitir-permutacao, --manter-status, --raiz-links; --copiar-midias não tem
 # mais efeito)
@@ -157,7 +164,7 @@ Google e quebra sem aviso. Sem a biblioteca, o pacote gerado aqui continua compl
 O histórico de versões vive no [CHANGELOG.md](CHANGELOG.md) — antes havia um roadmap
 aqui que repetia e contradizia o changelog.
 
-Versão atual: **0.19.0** — o pacote NotebookLM traz prompt e roteiro para **seis recursos** nos dois níveis, e nada é baixado: fica no vault o **link** de cada recurso, gravado por `registrar_recurso.py` (endereço conferido; sem `--forcar` não troca link). Saem o checklist e a seção "Arquivos gerados". O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
+Versão atual: **0.20.0** — `migrar_recursos_notebooklm.py` leva um vault da 0.18.0 (mídia baixada) para o recurso por **link**: regenera os pacotes, tira a mídia do vault com cópia conferida por SHA-256 e manifesto, e recolhe os backups. Simula por padrão; nenhum link é inventado. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
 `padrao--pestana` vira `padrao--pestana+rosenthal`, levando junto mídia, flashcards,
 wikilinks e o notebook já criado; e localização por fonte, com `localizacao_2:` para a
 segunda). Na 0.7.2: correção de documentação — o `SKILL.md` ainda afirmava que a
