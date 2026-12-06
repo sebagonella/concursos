@@ -373,5 +373,212 @@ def dir_aprof_crase(base: Path, materia: str = "portugues",
     return _mat_vault(base, materia, escopo) / "assuntos" / "crase" / APROF_CRASE
 
 
+# --------------------------------------------------------------------------- #
+# pastas escritas por OUTRAS skills: radar e base composta
+# --------------------------------------------------------------------------- #
+# Fora do `_montar_concurso` de propósito: ele roda mais de cem vezes na suíte, e
+# estas duas custam três processos cada. Quem precisa chama; e quem chama pergunta
+# antes se a skill irmã está ao lado (`falta_para_*`), para o teste se abster
+# dizendo por quê — nunca para inventar a forma da pasta.
+def _scripts_da_irma(skill: str, script: str) -> Path | None:
+    """A pasta `scripts/` de uma skill irmã, quando ela está ao lado; senão None."""
+    aqui = Path(__file__).resolve()
+    for cand in (aqui.parents[3] / skill / "scripts",
+                 aqui.parents[4] / "skills" / skill / "scripts"):
+        if (cand / script).exists():
+            return cand
+    return None
+
+
+def _rodar_da_irma(caminho: Path, *args, env: dict | None = None) -> str:
+    """Roda o script de uma skill irmã pela linha de comando, como no vault."""
+    r = subprocess.run([sys.executable, str(caminho), *map(str, args)],
+                       capture_output=True, text=True,
+                       env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", **(env or {})})
+    assert r.returncode == 0, (
+        f"{caminho.name} saiu com {r.returncode}: {r.stderr.strip()[:500]}")
+    return r.stdout
+
+
+FEED_DO_RADAR = "rss-gran-busca-anpd.xml"
+
+
+def falta_para_o_radar() -> str | None:
+    """Por que o fixture do radar não pode ser gerado — ou None, se pode."""
+    scripts = _scripts_da_irma("concurso-radar", "radar_gravar.py")
+    if scripts is None:
+        return "a concurso-radar não está ao lado desta skill"
+    if not (scripts / "radar_coletar.py").exists():
+        return "a concurso-radar ao lado não tem radar_coletar.py"
+    if not (scripts / "tests" / "fixtures" / FEED_DO_RADAR).exists():
+        return f"a concurso-radar ao lado não traz o feed gravado {FEED_DO_RADAR}"
+    return None
+
+
+def montar_radar(base: Path) -> dict:
+    """`_COMUM/09-RADAR/` escrito pela `concurso-radar` DE VERDADE.
+
+    O coletor real lê um feed gravado (fixture da própria radar, por `file://`,
+    sem rede) e deixa os itens pendentes no estado; o lote classificado faz o
+    papel do agente — é a única parte escrita aqui, e passa pela validação do
+    gravador —; e o `radar_gravar.py` real escreve a linha do tempo, uma nota por
+    item e o resultado. Sobra na pasta exatamente o que sobra no vault: `radar.json`,
+    `.radar-estado.json`, `.radar-classificado.json`, `.radar-ultimo-resultado.json`,
+    `00-LINHA-DO-TEMPO.md` e `itens/*.md`.
+
+    O primeiro item sai como `edital` de relevância alta (evento crítico, não
+    confirmado em fonte oficial); os demais como `banca`, média. Devolve o
+    resultado que o gravador imprime.
+    """
+    assert falta_para_o_radar() is None, falta_para_o_radar()
+    scripts = _scripts_da_irma("concurso-radar", "radar_gravar.py")
+    radar = base / "_COMUM" / "09-RADAR"
+    radar.mkdir(parents=True, exist_ok=True)
+    feed = scripts / "tests" / "fixtures" / FEED_DO_RADAR
+    (radar / "radar.json").write_text(json.dumps({
+        "concurso": base.name, "termos": ["ANPD"],
+        "fontes": [{"id": "gran", "tipo": "rss", "url": feed.as_uri(),
+                    "origem": "imprensa"}],
+    }, ensure_ascii=False, indent=2), encoding="utf-8")
+    env = {"RADAR_PERMITIR_FILE": "1"}
+    coleta = json.loads(_rodar_da_irma(scripts / "radar_coletar.py",
+                                       "--concurso-dir", base, env=env))
+    assert coleta["novos"], f"o coletor não achou item no feed gravado: {coleta}"
+    itens = [{"id": n["id"],
+              "classe": "edital" if i == 0 else "banca",
+              "relevancia": "alta" if i == 0 else "media",
+              "confirmado_em_fonte_oficial": False,
+              "resumo": f"Resumo próprio do item {i + 1}, escrito para o teste.",
+              "acao_sugerida": "Conferir no site da banca."}
+             for i, n in enumerate(coleta["novos"])]
+    lote = radar / ".radar-classificado.json"
+    lote.write_text(json.dumps({"concurso": coleta["concurso"], "itens": itens},
+                               ensure_ascii=False), encoding="utf-8")
+    return json.loads(_rodar_da_irma(scripts / "radar_gravar.py", "--concurso-dir", base,
+                                     "--lote", lote, env=env))
+
+
+def falta_para_a_base_composta() -> str | None:
+    """Por que o fixture da base composta não pode ser gerado — ou None, se pode."""
+    scripts = _scripts_da_irma("concurso-prep", "compor_base.py")
+    if scripts is None:
+        return "a concurso-prep não está ao lado desta skill"
+    if not (scripts / "validate_parsed.py").exists():
+        return "a concurso-prep ao lado não tem validate_parsed.py"
+    if not (scripts.parent / "assets" / "templates"
+            / "dossie-base-composta.md.tpl").exists():
+        return "a concurso-prep ao lado não tem o template do dossiê da base composta"
+    return None
+
+
+def _edital_de_referencia(sigla: str, ano: int, materias: list) -> dict:
+    """Um edital de referência no contrato da Etapa 2 da prep (o que o agente
+    `edital-parser` devolve). Não há script que o gere; por isso cada um passa pelo
+    `validate_parsed.py` real antes de servir de entrada ao `compor_base.py`."""
+    return {
+        "orgao": f"Agência {sigla}", "orgao_sigla": sigla, "ano": ano, "banca": "Cebraspe",
+        "datas_chave": {"prova_data": f"{ano}-04-21"},
+        "cargos_validados": [{"nome_completo": "Especialista em Regulação",
+                              "sigla": "ESPECIALISTA"}],
+        "estrutura_prova": {"objetiva": {"total_questoes": 120},
+                            "discursiva": {"presente": True}},
+        "materias": [{"nome": nome, "materia_id": mid, "tipo": "gerais",
+                      "subitem_edital": "14.2", "topicos": topicos,
+                      "cargos_ids": ["ESPECIALISTA"]}
+                     for nome, mid, topicos in materias],
+    }
+
+
+def montar_base_composta(base: Path) -> dict:
+    """A árvore do concurso inaugural (sem edital anterior), pelos scripts reais
+    da `concurso-prep`:
+
+      _COMUM/05-HISTORICO-CONCURSO/editais-de-referencia/
+          edital-<orgao>-<ano>-cebraspe.pdf           o edital baixado
+          edital-<orgao>-<ano>-cebraspe.parsed.json   validado por `validate_parsed.py`
+      _COMUM/01-EDITAL/
+          certos.json                 entrada do `--certos`
+          base-composta.json          escrita pelo `compor_base.py` real (`--out`)
+          dossie-evidencias.md        o template real, com os `{{…}}` preenchidos
+          documentos-oficiais/*.pdf   (ver abaixo)
+
+    `documentos-oficiais/` é a única pasta que NENHUMA skill escreve: existe na
+    árvore real do ensaio da ANPD, posta à mão. Entra aqui com dois PDFs porque é o
+    caso que o site precisa publicar — e um deles tem o mesmo nome de um arquivo da
+    raiz da seção, que é a colisão que os testes provam. Devolve a base composta.
+    """
+    assert falta_para_a_base_composta() is None, falta_para_a_base_composta()
+    scripts = _scripts_da_irma("concurso-prep", "compor_base.py")
+    edital = base / "_COMUM" / "01-EDITAL"
+    refs_dir = base / "_COMUM" / "05-HISTORICO-CONCURSO" / "editais-de-referencia"
+    oficiais = edital / "documentos-oficiais"
+    for pasta in (edital, refs_dir, oficiais):
+        pasta.mkdir(parents=True, exist_ok=True)
+
+    pt = ["1 Compreensão e interpretação de textos de gêneros variados.",
+          "2 Domínio da ortografia oficial."]
+    referencias = [
+        _edital_de_referencia("ANVISA", 2024, [
+            ("Língua Portuguesa", "lingua-portuguesa", pt),
+            ("Gestão de Projetos", "gestao-projetos", ["1 Conceitos básicos de projetos."])]),
+        _edital_de_referencia("ANA", 2024, [
+            ("Língua Portuguesa", "lingua-portuguesa", pt),
+            ("Raciocínio Lógico", "raciocinio-logico", ["1 Estruturas lógicas."])]),
+    ]
+    arquivos = []
+    for ref in referencias:
+        nome = f'edital-{ref["orgao_sigla"].lower()}-{ref["ano"]}-cebraspe'
+        (refs_dir / f"{nome}.pdf").write_bytes(b"%PDF-1.4 edital de referencia " + nome.encode())
+        parsed = refs_dir / f"{nome}.parsed.json"
+        parsed.write_text(json.dumps(ref, ensure_ascii=False, indent=2), encoding="utf-8")
+        _rodar_da_irma(scripts / "validate_parsed.py", parsed)
+        arquivos.append(parsed)
+
+    certos = edital / "certos.json"
+    certos.write_text(json.dumps({
+        "fonte": "Lei nº 15.352/2026 e Termo de Referência (13/11/2026)",
+        "materias": [{"nome": "Proteção de Dados", "materia_id": "protecao-dados",
+                      "topicos": ["Lei nº 13.709/2018 (Lei Geral de Proteção de Dados "
+                                  "Pessoais)."]}],
+    }, ensure_ascii=False, indent=2), encoding="utf-8")
+    saida = edital / "base-composta.json"
+    _rodar_da_irma(scripts / "compor_base.py", "--referencias", *arquivos,
+                   "--certos", certos,
+                   "--orgao", "Agência Nacional de Proteção de Dados", "--sigla", "ANPD",
+                   "--ano", "2027", "--banca", "Cebraspe",
+                   "--cargo", "Especialista em Regulação", "--cargo-sigla", "ESPECIALISTA",
+                   "--out", saida)
+    composta = json.loads(saida.read_text(encoding="utf-8"))
+
+    # o dossiê: o template REAL, preenchido como o agente o preenche (não há script)
+    tpl = (scripts.parent / "assets" / "templates"
+           / "dossie-base-composta.md.tpl").read_text(encoding="utf-8")
+    linhas = "\n".join(f'| {m["nome"]} | {m.get("confianca", "")} |'
+                       for m in composta["materias"])
+    valores = {
+        "DATA_GERACAO": "2026-12-06", "ORGAO_SLUG": "anpd", "ANO": "2027",
+        "ORGAO": "ANPD", "LIMIAR_PCT": "50", "N_REFERENCIAS": str(len(referencias)),
+        "TABELA_FATOS_OFICIAIS": "| Fato | Fonte |\n|---|---|\n"
+                                 "| Banca contratada | OFICIAL — contrato, 13/11/2026 |",
+        "TABELA_CERTO": "| Matéria | Nível |\n|---|---|\n" + linhas,
+        "TABELA_PROVAVEL": "| Matéria | Nível |\n|---|---|\n" + linhas,
+        "TABELA_POR_ESPECIALIDADE": "Nenhuma.",
+        "TABELA_ESPECULATIVO": "Nenhuma.",
+        "ESTRUTURA_ESTIMADA": "120 questões objetivas e uma discursiva.",
+        "TABELA_REFERENCIAS": "| Edital |\n|---|\n" + "\n".join(
+            f'| {r["orgao_sigla"]} {r["ano"]} |' for r in referencias),
+        "O_QUE_NAO_SE_SABE": "- A data da prova.",
+    }
+    for chave, valor in valores.items():
+        tpl = tpl.replace("{{" + chave + "}}", valor)
+    assert "{{" not in tpl, f"marcador do template do dossiê sem valor: {tpl[tpl.index('{{'):][:60]}"
+    (edital / "dossie-evidencias.md").write_text(tpl, encoding="utf-8")
+
+    (oficiais / "termo-de-referencia.pdf").write_bytes(b"%PDF-1.4 termo de referencia")
+    # homônimo do `edital-original.pdf` que o `_montar_secoes` põe na raiz da seção
+    (oficiais / "edital-original.pdf").write_bytes(b"%PDF-1.4 OFICIAL da subpasta")
+    return composta
+
+
 # Nomes públicos, para quem importa de fora da suíte da skill.
 montar_concurso = _montar_concurso

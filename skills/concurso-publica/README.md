@@ -3,7 +3,7 @@
 Etapa 3: transforma a estrutura de um concurso no vault em **site estático**
 navegável. Publica todo o conteúdo abaixo da pasta do concurso — edital, análise da
 banca, cronograma, mapas de matéria, materiais e leis, histórico, sinergia,
-discursiva, títulos e o aprofundamento — com os seis recursos do NotebookLM **por
+discursiva, títulos, o radar de notícias e o aprofundamento — com os seis recursos do NotebookLM **por
 link** (resumo em áudio, resumo em vídeo, mapa mental, cartões de estudo, teste e
 relatório; nenhuma mídia é copiada), quiz de flashcards e os prompts do pacote do
 NotebookLM prontos para copiar. Uso local/rede doméstica; site só leitura (o vault é
@@ -26,7 +26,7 @@ edital) e **Estudo** (os assuntos aprofundados). No Plano, cada tópico traz o l
 do edital e o checklist derivado à vista, e a um clique o material recomendado, as
 pegadinhas da banca, a meta de questões e o que mais o mapa tiver escrito.
 
-Versão atual: **0.27.0** — os recursos do NotebookLM viram **link**: seis por aprofundamento, com botão "Abrir" ou o caminho até o prompt. Nenhuma mídia é copiada (a que sobrar nas pastas é contada no JSON do build), endereço fora do NotebookLM vira aviso, e o site é só leitura garantido por teste. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
+Versão atual: **0.28.0** — a árvore do concurso passa a estar declarada num lugar só: pasta de primeiro nível desconhecida vira aviso no JSON do build, o `09-RADAR` vira a seção Radar, os anexos saem agrupados por subpasta sem colisão de nomes, JSON de trabalho não é mais publicado e os backups são contados. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
 que é o que permite ao `deploy.sh` reconstruir todo o build antes de enviar — sem isso,
 concurso construído numa sessão anterior era republicado com o conteúdo daquela data).
 Na 0.13.0: a ficha do aprofundamento mostra onde **cada** fonte foi

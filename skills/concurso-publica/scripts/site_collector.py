@@ -45,11 +45,13 @@ Saída (resumo do modelo):
 }
 """
 import argparse
+import fnmatch
 import json
 import re
 import sys
 import unicodedata
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from aprofundamento_id import (  # noqa: E402
@@ -1080,12 +1082,124 @@ def coletar_materia(materia_dir: Path) -> dict | None:
 # --------------------------------------------------------------------------- #
 # seções numeradas do concurso
 # --------------------------------------------------------------------------- #
-# Tabela declarativa pasta-do-vault → seção-do-site. O `modo` diz quem cuida do
-# conteúdo: `documentos` é o tratamento genérico (um .md = uma página, + anexos);
+# A ÁRVORE de um concurso, num lugar só.
+#
+# Cada entrada é uma pasta ou um arquivo estrutural do PRIMEIRO NÍVEL — da raiz do
+# concurso (`onde="concurso"`) ou de um escopo, que é o `_COMUM` ou um cargo
+# (`onde="escopo"`) —, com quem a escreve, se o site a publica e POR QUÊ. A mesma
+# lista está, para leitura humana, na seção "Árvore de um concurso" do
+# `docs/CONTRATO-DE-DADOS.md`, e há teste que trava as duas: entrada aqui sem
+# linha lá, ou o contrário, reprova.
+#
+# Existe porque a tabela anterior (`SECOES`) só conhecia o que era publicado, e o
+# laço do escopo pulava com um `continue` tudo o que não estivesse nela: pasta nova
+# (o `09-RADAR` nasceu assim) ou com o nome digitado errado sumia do site sem uma
+# linha de aviso. Agora o que não está aqui vira aviso, e o que está aqui e não é
+# publicado traz o motivo escrito.
+#
+# `secao`, quando há, é (ordinal, rótulo, slug, registro, modo). O `modo` diz quem
+# cuida do conteúdo: `documentos` é o tratamento genérico (um .md = uma página,
+# + anexos); `radar` é o genérico mais a lista de itens lida do frontmatter;
 # `materias` e `mapas` têm páginas próprias, montadas em outro lugar.
 #
 # `03-MAPAS-MATERIAS` e `03-MAPAS-COMUNS` são dois nomes para a mesma coisa: o
 # primeiro é por cargo, o segundo é o que o SEDES usa no _COMUM.
+class Entrada(NamedTuple):
+    onde: str                   # "concurso" (raiz) | "escopo" (_COMUM ou um cargo)
+    nome: str                   # como está no vault; `/` no fim = pasta; aceita `*`
+    dona: str                   # quem escreve
+    publicada: bool
+    porque: str                 # onde aparece no site, ou por que não aparece
+    secao: tuple | None = None
+
+
+ARVORE = (
+    # ---- raiz do concurso -------------------------------------------------- #
+    Entrada("concurso", ".meta.json", "concurso-prep", False,
+            "metadado: só o recorte do bloco `meta` do modelo chega à capa"),
+    Entrada("concurso", ".notebooklm.json", "à mão", False,
+            "configuração (contas com quem o notebook é compartilhado)"),
+    Entrada("concurso", "00-INDICE.md", "concurso-prep", False,
+            "navegação do Obsidian: a do site é calculada"),
+    Entrada("concurso", "00-DIFF-*.md", "concurso-prep", False,
+            "relatório da reconciliação: lê-se no vault, ao lado da versão anterior"),
+    Entrada("concurso", "_COMUM/", "concurso-prep", True,
+            "escopo: o hub `comum/`"),
+    Entrada("concurso", "<CARGO>/", "concurso-prep", True,
+            "escopo: um hub por cargo"),
+    # ---- primeiro nível de um escopo (`_COMUM` ou um cargo) ----------------- #
+    Entrada("escopo", "00-INDICE.md", "concurso-prep", False,
+            "navegação do Obsidian: a do site é calculada"),
+    Entrada("escopo", "00-DIFF-*.md", "concurso-prep", False,
+            "relatório da reconciliação do cargo: lê-se no vault"),
+    # o edital é o que se CONSULTA ("o que a regra diz"), não o que se estuda hoje —
+    # fica no registro quieto, mas em primeiro lugar dentro dele
+    Entrada("escopo", "01-EDITAL/", "concurso-prep", True, "seção Edital",
+            ("01", "Edital", "edital", "consulta", "documentos")),
+    Entrada("escopo", "02-CRONOGRAMA/", "concurso-prep", True, "seção Cronograma",
+            ("02", "Cronograma", "cronograma", "estudo", "documentos")),
+    Entrada("escopo", "03-MAPAS-MATERIAS/", "concurso-prep", True,
+            "aba Plano de cada matéria",
+            ("03", "Mapas de matéria", "mapas", "estudo", "mapas")),
+    Entrada("escopo", "03-MAPAS-COMUNS/", "concurso-prep", True,
+            "aba Plano de cada matéria",
+            ("03", "Mapas comuns", "mapas", "estudo", "mapas")),
+    Entrada("escopo", "03-APROFUNDAMENTO/", "concurso-aprofunda", True,
+            "aba Estudo de cada matéria e as páginas de assunto",
+            ("03", "Aprofundamento", "aprofundamento", "estudo", "materias")),
+    Entrada("escopo", "04-MATERIAIS/", "concurso-prep", True, "seção Materiais",
+            ("04", "Materiais", "materiais", "consulta", "documentos")),
+    Entrada("escopo", "05-HISTORICO-CONCURSO/", "concurso-prep", True,
+            "seção Histórico do concurso",
+            ("05", "Histórico do concurso", "historico", "consulta", "documentos")),
+    Entrada("escopo", "06-SINERGIA/", "concurso-prep", True, "seção Sinergia",
+            ("06", "Sinergia", "sinergia", "consulta", "documentos")),
+    Entrada("escopo", "07-DISCURSIVA/", "concurso-prep", True, "seção Discursiva",
+            ("07", "Discursiva", "discursiva", "estudo", "documentos")),
+    Entrada("escopo", "08-TITULOS.md", "concurso-prep", True, "seção Títulos",
+            ("08", "Títulos", "titulos", "estudo", "documentos")),
+    # o radar é notícia: consulta-se, não se estuda — e por isso fica por último
+    Entrada("escopo", "09-RADAR/", "concurso-radar", True, "seção Radar",
+            ("09", "Radar", "radar", "consulta", "radar")),
+    Entrada("escopo", "99-Status.md", "concurso-prep", False,
+            "lido para a barra de tarefas do escopo; não vira página"),
+)
+
+
+def _chave_da_entrada(nome: str) -> str:
+    """`01-EDITAL/` e `08-TITULOS.md` → `01-EDITAL`, `08-TITULOS`: a chave casa
+    pasta OU arquivo solto de mesmo nome, como o laço do escopo sempre fez."""
+    return re.sub(r"(/|\.md)$", "", nome, flags=re.IGNORECASE).upper()
+
+
+# Derivada, nunca editada à mão: quem quer uma seção nova acrescenta a entrada na
+# `ARVORE` (e a linha no contrato — o teste cobra).
+SECOES = {_chave_da_entrada(e.nome): e.secao
+          for e in ARVORE if e.onde == "escopo" and e.secao}
+
+# Subpastas CONHECIDAS de uma seção, com o rótulo que agrupa os arquivos dela na
+# página. A varredura da seção é recursiva e publica qualquer subpasta — estas só
+# ganham nome legível; as outras aparecem com o nome que têm no vault. O agrupamento
+# existe porque a lista de anexos era uma só, plana, e mostrava apenas o nome do
+# arquivo: dois `edital.pdf` de subpastas diferentes viravam duas linhas idênticas.
+SUBPASTAS = {
+    ("01-EDITAL", "documentos-oficiais"): "Documentos oficiais",
+    ("04-MATERIAIS", "leis-baixadas"): "Leis baixadas",
+    ("05-HISTORICO-CONCURSO", "editais-anteriores"): "Editais anteriores",
+    ("05-HISTORICO-CONCURSO", "editais-de-referencia"): "Editais de referência",
+    ("05-HISTORICO-CONCURSO", "provas-anteriores"): "Provas anteriores",
+    ("06-SINERGIA", "provas-baixadas"): "Provas baixadas",
+    ("09-RADAR", "itens"): "Itens",
+}
+
+
+def rotulo_subpasta(secao: str, subpasta: str) -> str:
+    """Rótulo do grupo de arquivos de uma subpasta; vazio para a raiz da seção."""
+    if not subpasta:
+        return ""
+    return SUBPASTAS.get((secao.upper(), subpasta.lower()), subpasta)
+
+
 # Extensões que NUNCA viram anexo publicado. Backup é trabalho interno do vault:
 # os scripts que reescrevem material deixam `.md.bak` ao lado do arquivo, e a
 # varredura recursiva os transformava em anexo — os backups apareciam no site
@@ -1093,20 +1207,100 @@ def coletar_materia(materia_dir: Path) -> dict | None:
 # só, criando uma página de índice a mais.
 IGNORAR_EXT = {".bak", ".tmp", ".swp", ".orig", ".rej"}
 
-SECOES = {
-    # o edital é o que se CONSULTA ("o que a regra diz"), não o que se estuda hoje —
-    # fica no registro quieto, mas em primeiro lugar dentro dele
-    "01-EDITAL":             ("01", "Edital", "edital", "consulta", "documentos"),
-    "02-CRONOGRAMA":         ("02", "Cronograma", "cronograma", "estudo", "documentos"),
-    "03-MAPAS-MATERIAS":     ("03", "Mapas de matéria", "mapas", "estudo", "mapas"),
-    "03-MAPAS-COMUNS":       ("03", "Mapas comuns", "mapas", "estudo", "mapas"),
-    "03-APROFUNDAMENTO":     ("03", "Aprofundamento", "aprofundamento", "estudo", "materias"),
-    "04-MATERIAIS":          ("04", "Materiais", "materiais", "consulta", "documentos"),
-    "05-HISTORICO-CONCURSO": ("05", "Histórico do concurso", "historico", "consulta", "documentos"),
-    "06-SINERGIA":           ("06", "Sinergia", "sinergia", "consulta", "documentos"),
-    "07-DISCURSIVA":         ("07", "Discursiva", "discursiva", "estudo", "documentos"),
-    "08-TITULOS":            ("08", "Títulos", "titulos", "estudo", "documentos"),
-}
+# Backup ao lado do conteúdo, nas quatro formas que as skills produzem: `x.bak`,
+# `x.bak.md` (o `_fonte-notebooklm.bak.md`), `x.2.bak` e `x.2.bak.md`. Olhar só a
+# extensão deixava passar o `.bak.md`, que é um `.md` — numa seção ele viraria
+# página.
+BACKUP_RE = re.compile(r"\.bak(\.md)?$", re.IGNORECASE)
+
+# Dado de trabalho: o que um script leu ou escreveu para chegar ao conteúdo, não o
+# conteúdo. Numa seção, JSON é sempre isso — `base-composta.json`, `certos.json`,
+# `equivalencias.json`, os `*.parsed.json` ao lado dos editais de referência, o
+# `radar.json`. Medido na árvore do concurso inaugural da ANPD: 7 JSON saíam como
+# "arquivo para baixar" ao lado dos PDFs, e só o da base composta tinha 490 kB.
+EXT_DE_TRABALHO = {".json"}
+
+
+def eh_backup(nome: str) -> bool:
+    return bool(BACKUP_RE.search(nome))
+
+
+def _fora_da_publicacao(p: Path, raiz: Path) -> bool:
+    """Arquivo de uma seção que não é conteúdo: oculto (ele ou uma pasta acima,
+    dentro da seção), backup, temporário ou dado de trabalho."""
+    partes = p.relative_to(raiz).parts if raiz.is_dir() else (p.name,)
+    if any(parte.startswith(".") for parte in partes):
+        return True
+    sufixo = p.suffix.lower()
+    return eh_backup(p.name) or sufixo in IGNORAR_EXT or sufixo in EXT_DE_TRABALHO
+
+
+# O que há no primeiro nível e a `ARVORE` não conhece: caminho -> "pasta" |
+# "arquivo" | "raiz". Vira aviso no fim da coleta (`avisar_fora_da_arvore`).
+_FORA_DA_ARVORE: dict[Path, str] = {}
+
+
+def _entrada_de(filho: Path, onde: str) -> Entrada | None:
+    """A entrada da `ARVORE` que descreve este filho de primeiro nível, se houver."""
+    nome = filho.name.lower()
+    for e in ARVORE:
+        if e.onde != onde:
+            continue
+        padrao = e.nome.lower()
+        if padrao.endswith("/"):
+            if filho.is_dir() and (padrao.startswith("<") or nome == padrao[:-1]):
+                return e
+        elif filho.is_file() and fnmatch.fnmatchcase(nome, padrao):
+            return e
+    return None
+
+
+def _ignoravel(filho: Path) -> bool:
+    """Nome que não é conteúdo nem estrutura: oculto, backup ou temporário. Não
+    gera aviso — avisar de `.DS_Store` e de `.md.bak` ensinaria a ignorar avisos."""
+    return (filho.name.startswith(".") or eh_backup(filho.name)
+            or filho.suffix.lower() in IGNORAR_EXT)
+
+
+def _conhecido(filho: Path, onde: str) -> bool:
+    """Está na `ARVORE`, não é conteúdo, ou é variação de índice/status — que a
+    regra de não republicar (`DOCS_NAO_PUBLICAVEIS`) sempre casou por prefixo
+    (`00-INDICE-EDAS.md`, `99-Status-antigo.md`)."""
+    return bool(_entrada_de(filho, onde) or _ignoravel(filho)
+                or (filho.is_file() and filho.suffix.lower() in EXT_DOC
+                    and DOCS_NAO_PUBLICAVEIS.match(filho.stem)))
+
+
+def avisar_fora_da_arvore(base: Path | None = None) -> list[str]:
+    """O que está no primeiro nível e não é conhecido: um aviso por nome, dizendo
+    onde. O build segue — o aviso existe para a pasta não sumir calada."""
+    textos = {
+        "pasta": "pasta fora da árvore conhecida do concurso — não foi publicada",
+        "arquivo": "arquivo solto fora da árvore conhecida do concurso — não foi publicado",
+        "raiz": "pasta da raiz em que nada foi reconhecido como seção ou matéria — "
+                "não virou escopo no site",
+    }
+    avisos = [f"{_rel(caminho, base)}{'' if tipo == 'arquivo' else '/'}: {textos[tipo]}"
+              for caminho, tipo in sorted(_FORA_DA_ARVORE.items(),
+                                          key=lambda kv: str(kv[0]))]
+    if avisos:
+        sys.stderr.write(
+            f"AVISO: {len(avisos)} item(ns) fora da árvore conhecida do concurso "
+            f"(ver docs/CONTRATO-DE-DADOS.md, \"Árvore de um concurso\"): "
+            + " | ".join(avisos) + "\n")
+    return avisos
+
+
+def contar_backups(base: Path) -> dict:
+    """Backups ao lado do conteúdo: quantos arquivos e quantos bytes. O site já os
+    ignora; a contagem é para o dono saber quanto disso o vault carrega."""
+    total = {"arquivos": 0, "bytes": 0}
+    for p in base.rglob("*"):
+        if p.is_file() and eh_backup(p.name):
+            total["arquivos"] += 1
+            total["bytes"] += p.stat().st_size
+    return total
+
 
 # Artefatos que existem para navegar no Obsidian, não para ler na web: a navegação
 # do site É o índice, e republicá-lo cria uma segunda lista que envelhece. O
@@ -1192,6 +1386,62 @@ def coletar_documento(md: Path) -> dict | None:
     }
 
 
+# Evento crítico do radar = uma destas classes COM relevância alta. A regra é da
+# `concurso-radar` (`radar_comum.CLASSES_CRITICAS`, `radar_gravar.eh_critico`); aqui
+# é cópia, e há teste que a compara com a fonte quando a skill está ao lado.
+CLASSES_CRITICAS_RADAR = ("edital", "retificacao", "irregularidade")
+
+
+def _campo_json(cabeca: str, chave: str) -> str | None:
+    """Campo do frontmatter gravado como string JSON (`title: "…"`), decodificado.
+
+    O `ler_frontmatter` só tira as aspas das pontas, e manchete tem aspas dentro:
+    `title: "Banca diz \\"sem previsão\\""` chegava à página com as barras.
+    """
+    m = re.search(rf'^{re.escape(chave)}:\s*(".*")\s*$', cabeca, re.MULTILINE)
+    if not m:
+        return None
+    try:
+        valor = json.loads(m.group(1))
+    except ValueError:
+        return None
+    return valor if isinstance(valor, str) else None
+
+
+def dados_do_item_radar(md: Path, doc: dict) -> dict:
+    """O que a seção Radar mostra de um item, lido do FRONTMATTER da nota — que é o
+    contrato do `radar_gravar.py` —, nunca da prosa dela.
+
+    O endereço da fonte só passa se for `http(s)`: o gravador já garante isso, mas
+    o frontmatter também se edita à mão, e este vira `href` no site.
+    """
+    fm = ler_frontmatter(md)
+    try:
+        bruto = md.read_text(encoding="utf-8")
+    except OSError:
+        bruto = ""
+    m = re.match(r"^---\s*\n(.*?)\n---\s*\n", bruto, re.DOTALL)
+    cabeca = m.group(1) if m else ""
+    url = _campo_json(cabeca, "url") or fm.get("url") or ""
+    classe = (fm.get("classe") or "").strip()
+    relevancia = (fm.get("relevancia") or "").strip()
+    dia = next((v[:10] for v in (fm.get("publicado_em") or "", fm.get("data") or "")
+                if re.match(r"\d{4}-\d{2}-\d{2}", v)), "")
+    return {
+        "titulo": _campo_json(cabeca, "title") or doc["titulo"],
+        "radar": {
+            "data": dia,
+            "classe": classe,
+            "relevancia": relevancia,
+            "critico": classe in CLASSES_CRITICAS_RADAR and relevancia == "alta",
+            "confirmado": (fm.get("confirmado_em_fonte_oficial") or "").lower() == "true",
+            "origem": (fm.get("origem") or "").strip(),
+            "fonte": (fm.get("fonte") or "").strip(),
+            "url": url if re.match(r"https?://", url, re.IGNORECASE) else None,
+        },
+    }
+
+
 def primeiro_paragrafo_curto(corpo: str, limite: int = 160) -> str:
     """Resumo de uma linha para o índice da seção — ou nada.
 
@@ -1216,19 +1466,31 @@ def coletar_secao(secao_dir: Path, info: tuple) -> dict:
 
     Recursivo porque `04-MATERIAIS/leis-baixadas/` é subpasta — e é lá que estão as
     55 leis. Anexo guarda tamanho para a página poder avisar o peso antes do clique.
+
+    Documento e anexo guardam a `subpasta` de onde vieram e o `grupo` (o rótulo
+    dela), porque nome de arquivo repete entre subpastas: `01-EDITAL/` e
+    `01-EDITAL/documentos-oficiais/` podem ter cada uma o seu `edital.pdf`, e
+    `provas-anteriores/` e `editais-anteriores/` o seu `2019.md`.
     """
     ordinal, rotulo, slug, registro, modo = info
     documentos, anexos = [], []
+    nome_secao = secao_dir.name if secao_dir.is_dir() else secao_dir.stem
 
     alvos = [secao_dir] if secao_dir.is_file() else sorted(secao_dir.rglob("*"))
     for p in alvos:
-        if p.is_dir() or p.name.startswith(".") or p.suffix.lower() in IGNORAR_EXT:
+        if p.is_dir() or _fora_da_publicacao(p, secao_dir):
             continue
+        subpasta = (p.parent.relative_to(secao_dir).as_posix()
+                    if secao_dir.is_dir() and p.parent != secao_dir else "")
         if p.suffix.lower() in EXT_DOC:
             if DOCS_NAO_PUBLICAVEIS.match(p.stem):
                 continue
             doc = coletar_documento(p)
             if doc:
+                doc["subpasta"] = subpasta
+                doc["grupo"] = rotulo_subpasta(nome_secao, subpasta)
+                if modo == "radar" and subpasta.lower() == "itens":
+                    doc.update(dados_do_item_radar(p, doc))
                 documentos.append(doc)
         else:
             anexos.append({
@@ -1236,9 +1498,26 @@ def coletar_secao(secao_dir: Path, info: tuple) -> dict:
                 "caminho": str(p),
                 "extensao": p.suffix.lower().lstrip("."),
                 "bytes": p.stat().st_size,
-                "subpasta": (str(p.parent.relative_to(secao_dir))
-                             if secao_dir.is_dir() and p.parent != secao_dir else ""),
+                "subpasta": subpasta,
+                "grupo": rotulo_subpasta(nome_secao, subpasta),
             })
+
+    # Slug único dentro da seção. A rota do documento é `{seção}/{slug}/`, sem a
+    # subpasta — então dois `.md` de mesmo nome em subpastas diferentes caíam na
+    # MESMA rota e a página de um sobrescrevia a do outro, sem aviso. Quem está na
+    # raiz da seção fica com o slug limpo (as URLs que já existem não mudam); o
+    # homônimo da subpasta leva o nome dela na frente.
+    usados: set[str] = set()
+    for doc in sorted(documentos, key=lambda d: (d["subpasta"], d["arquivo"])):
+        candidato = doc["slug"]
+        if candidato in usados and doc["subpasta"]:
+            prefixo = re.sub(r"[^a-z0-9]+", "-", norm(doc["subpasta"])).strip("-")
+            candidato = f"{prefixo}-{doc['slug']}" if prefixo else candidato
+        unico, n = candidato, 2
+        while unico in usados:
+            unico, n = f"{candidato}-{n}", n + 1
+        doc["slug"] = unico
+        usados.add(unico)
 
     documentos.sort(key=lambda d: d["arquivo"])
     anexos.sort(key=lambda a: (a["subpasta"], a["arquivo"]))
@@ -1474,7 +1753,8 @@ def achar_mapas(escopo_dir: Path) -> dict[str, Path]:
         if not pasta.is_dir():
             continue
         for md in sorted(pasta.glob("*.md")):
-            if DOCS_NAO_PUBLICAVEIS.match(md.stem):
+            # `x.bak.md` é um `.md`: sem isto o backup de um mapa viraria matéria
+            if DOCS_NAO_PUBLICAVEIS.match(md.stem) or _ignoravel(md):
                 continue
             achados.setdefault(slug_doc(md.name), md)
     return achados
@@ -1492,10 +1772,16 @@ def coletar_escopo(escopo_dir: Path) -> dict:
     """Um escopo: `_COMUM` ou um cargo, com suas seções e suas matérias."""
     nome = escopo_dir.name
     secoes = []
+    desconhecidos: list[Path] = []
     for filho in sorted(escopo_dir.iterdir()):
         chave = filho.name if filho.is_dir() else filho.stem
         info = SECOES.get(chave.upper())
         if not info:
+            # Era um `continue` seco: tudo o que não fosse seção sumia do site sem
+            # uma linha. Conhecido-e-não-publicado (índice, status, diff) e o que
+            # não é conteúdo (oculto, backup) seguem calados; o resto é anotado.
+            if not _conhecido(filho, "escopo"):
+                desconhecidos.append(filho)
             continue
         if info[4] in ("materias", "mapas"):
             continue                    # têm páginas próprias, montadas fora daqui
@@ -1513,6 +1799,17 @@ def coletar_escopo(escopo_dir: Path) -> dict:
         if m:
             materias.append(m)
             por_slug[m["slug"]] = m
+
+    # Pasta de layout anterior (`{CARGO}/portugues/assuntos/…`) não é seção, mas foi
+    # publicada como matéria logo acima: não é "desconhecida".
+    # Vale nos dois sentidos — a pasta contém a matéria, ou está dentro dela (no
+    # layout achatado a matéria é a própria pasta da raiz, e `assuntos/` é filho).
+    com_materia = {Path(m["dir"]) for m in materias}
+    for filho in desconhecidos:
+        if filho.is_dir() and any(filho == d or filho in d.parents or d in filho.parents
+                                  for d in com_materia):
+            continue
+        _FORA_DA_ARVORE[filho] = "pasta" if filho.is_dir() else "arquivo"
 
     # Uma matéria, duas visões: o mapa (Plano) e o aprofundamento (Estudo) casam
     # pelo slug. Mapa sem aprofundamento vira matéria só com Plano — antes
@@ -1796,6 +2093,7 @@ def coletar_concurso(base: Path) -> dict:
     _BARALHOS_SEM_CARTAO.clear()
     _LINKS_RECUSADOS.clear()
     _MIDIA_LOCAL.clear()
+    _FORA_DA_ARVORE.clear()
     meta = {}
     meta_path = base / ".meta.json"
     if meta_path.exists():
@@ -1809,6 +2107,21 @@ def coletar_concurso(base: Path) -> dict:
         e = coletar_escopo(escopo_dir)
         if e["secoes"] or e["materias"]:
             escopos.append(e)
+            continue
+        # Pasta da raiz que não virou escopo. Se o que há nela é desconhecido, um
+        # aviso só, pela pasta — listar cada filho seria ruído sobre o mesmo fato.
+        # Pasta vazia, ou só com seções conhecidas ainda sem conteúdo (o `_COMUM`
+        # recém-criado), não perdeu nada: fica calada.
+        filhos_fora = [c for c in _FORA_DA_ARVORE if c.parent == escopo_dir]
+        for filho in filhos_fora:
+            del _FORA_DA_ARVORE[filho]
+        if filhos_fora:
+            _FORA_DA_ARVORE[escopo_dir] = "raiz"
+
+    # arquivo solto na raiz do concurso que a árvore não conhece
+    for filho in sorted(base.iterdir()):
+        if filho.is_file() and not _conhecido(filho, "concurso"):
+            _FORA_DA_ARVORE[filho] = "arquivo"
 
     # layout achatado: matéria direto na raiz do concurso, sem escopo. Vira um
     # escopo implícito, que o builder não rotula.
@@ -1842,7 +2155,7 @@ def coletar_concurso(base: Path) -> dict:
     avisar_rotulos_extras(escopos)
     descartados = avisar_placeholders()
     baralhos_sem_cartao = avisar_baralhos_sem_cartao()
-    avisos = avisar_links_recusados(base)
+    avisos = avisar_links_recusados(base) + avisar_fora_da_arvore(base)
     midia_ignorada = avisar_midia_local(base)
 
     return {
@@ -1861,10 +2174,14 @@ def coletar_concurso(base: Path) -> dict:
         # arquivo que sumiu da publicação precisa ser contável
         "descartados_placeholder": descartados,
         "baralhos_sem_cartao": baralhos_sem_cartao,
-        # endereço do NotebookLM que não passou na conferência: não virou botão
+        # o que ficou de fora e alguém precisa saber: endereço do NotebookLM que
+        # não passou na conferência (não virou botão) e pasta ou arquivo do
+        # primeiro nível que a `ARVORE` não conhece (não foi publicado)
         "avisos": avisos,
         # mídia baixada que ainda está nas pastas: não é publicada, só contada
         "midia_local_ignorada": midia_ignorada,
+        # backups ao lado do conteúdo: nunca publicados, só contados
+        "backups_no_conteudo": contar_backups(base),
         # alias de compatibilidade: `--modelo site-model.json` é contrato público e
         # documentado no SKILL.md. Sai numa versão futura, com aviso.
         "cargos": escopos,

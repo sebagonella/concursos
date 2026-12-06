@@ -331,9 +331,18 @@ def converter(md: str, wikilink_resolver=None, pular_frontmatter=True,
             while i < len(linhas) and linhas[i].strip().startswith(">"):
                 buf.append(re.sub(r"^\s*>\s?", "", linhas[i]))
                 i += 1
+            # Callout do Obsidian (`> [!warning] Título`): o marcador é sintaxe, não
+            # texto. Sem isto ele saía literal — `[!warning] edital · relevância
+            # alta` no topo de toda nota do radar, que abre com um callout. O tipo
+            # vira classe, e o título fica.
+            classe = ""
+            callout = re.match(r"\[!([A-Za-z]+)\][+-]?\s*(.*)$", buf[0]) if buf else None
+            if callout:
+                classe = f' class="callout callout-{callout.group(1).lower()}"'
+                buf = ([callout.group(2)] if callout.group(2).strip() else []) + buf[1:]
             corpo = _inline(html.escape("\n".join(buf)), wikilink_resolver)
             corpo = corpo.replace("\n", "<br>")
-            out.append(f"<blockquote>{corpo}</blockquote>")
+            out.append(f"<blockquote{classe}>{corpo}</blockquote>")
             continue
 
         # tabela (linha com | e próxima linha de separação)

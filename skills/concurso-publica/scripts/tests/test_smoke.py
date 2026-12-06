@@ -1773,7 +1773,15 @@ def test_exemplo_do_modelo_constroi_de_verdade():
     assert "midias" not in ap and "midias" not in assunto
     assert modelo["avisos"] == []
     assert modelo["midia_local_ignorada"] == {"arquivos": 0, "bytes": 0, "pastas": []}
+    assert modelo["backups_no_conteudo"] == {"arquivos": 0, "bytes": 0}
     assert "n_com_recurso" in materia["cobertura"] and "n_com_audio" in materia
+    # documento e anexo dizem de que subpasta vieram, com o rótulo do grupo
+    for secao in (s for e in modelo["escopos"] for s in e["secoes"]):
+        for item in secao["documentos"] + secao["anexos"]:
+            assert "subpasta" in item and "grupo" in item, \
+                f'exemplo do tempo da lista plana de anexos: regere-o ({item["arquivo"]})'
+    grupos = {a["grupo"] for e in modelo["escopos"] for s in e["secoes"] for a in s["anexos"]}
+    assert {"Leis baixadas", "Provas anteriores"} <= grupos, grupos
 
     h = sb.bloco_plano(materia, _RotasFalsas(), "c/e/materias/x/index.html")
     assert "Pegadinhas da Quadrix neste tópico" in h
@@ -4052,6 +4060,592 @@ def test_localizacao_unica_continua_dizendo_no_livro():
         _construir(base, out)
         html = (_dir_assunto(out, "teste_2026", "crase") / "index.html").read_text(encoding="utf-8")
         assert "No livro" in html and "Onde está" not in html, html[:400]
+
+
+# --------------------------------------------------------------------------- #
+# a árvore do concurso: o que é conhecido, o que é publicado, o que vira aviso
+# --------------------------------------------------------------------------- #
+from fixture_concurso import (  # noqa: E402
+    falta_para_a_base_composta, falta_para_o_radar, montar_base_composta, montar_radar,
+)
+
+CONTRATO = Path(__file__).resolve().parents[4] / "docs" / "CONTRATO-DE-DADOS.md"
+
+
+def _pulado(nome: str, motivo: str) -> None:
+    """Teste que se abstém diz por quê — abstenção muda é teste que parece cobrir."""
+    sys.stderr.write(f"  PULADO {nome}: {motivo}\n")
+
+
+def _avisos_de_arvore(avisos: list) -> list:
+    return [a for a in avisos if "fora da árvore" in a or "não virou escopo" in a]
+
+
+def test_pasta_desconhecida_vira_aviso_e_o_build_segue():
+    """Pasta de primeiro nível que não era seção caía num `continue` e sumia do
+    site sem uma linha — foi como o `09-RADAR` nasceu fora dele. Agora entra em
+    `avisos`, com nome e lugar, no modelo e no JSON do build."""
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026")
+        (base / "CARGO-X" / "10-SIMULADOS").mkdir()
+        (base / "CARGO-X" / "10-SIMULADOS" / "simulado-1.md").write_text(
+            "# Simulado\n", encoding="utf-8")
+        (base / "_COMUM" / "RASCUNHOS").mkdir()
+        (base / "_COMUM" / "RASCUNHOS" / "nota.md").write_text("# n\n", encoding="utf-8")
+        # nome de seção digitado errado: é o caso mais provável, e o mais caro
+        (base / "_COMUM" / "05-HISTORICO").mkdir()
+        (base / "_COMUM" / "05-HISTORICO" / "x.md").write_text("# x\n", encoding="utf-8")
+        (base / "CARGO-X" / "anotacoes-soltas.md").write_text("# a\n", encoding="utf-8")
+
+        r = _construir(base, Path(d) / "site")
+        assert r["paginas"] > 0, "o build tem de seguir"
+        avisos = _avisos_de_arvore(r["avisos"])
+        juntos = " | ".join(avisos)
+        for esperado in ("CARGO-X/10-SIMULADOS/", "_COMUM/RASCUNHOS/",
+                         "_COMUM/05-HISTORICO/", "CARGO-X/anotacoes-soltas.md"):
+            assert any(a.startswith(esperado + ":") for a in avisos), \
+                f"{esperado} não foi avisado: {juntos}"
+        assert len(avisos) == 4, juntos
+        # no modelo também: quem consome a coleta é o builder
+        assert _avisos_de_arvore(_rodar(base)["avisos"]) == avisos
+
+
+def test_pasta_conhecida_e_nao_publicada_nao_gera_aviso():
+    """Estado, configuração, índice, status, diff e backup são conhecidos: avisar
+    deles a cada build ensinaria a ignorar o aviso que importa."""
+    falta = falta_para_o_radar()
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026")
+        (base / ".notebooklm.json").write_text('{"contas": []}', encoding="utf-8")
+        (base / "00-DIFF-PREVISTO-VS-OFICIAL.md").write_text("# diff\n", encoding="utf-8")
+        (base / "CARGO-X" / "00-DIFF-RETIFICACAO.md").write_text("# diff\n", encoding="utf-8")
+        (base / "CARGO-X" / "00-INDICE.md").write_text("# índice\n", encoding="utf-8")
+        # variação de índice: a regra de não republicar sempre casou por prefixo
+        (base / "CARGO-X" / "00-INDICE-CARGO-X.md").write_text("# índice\n", encoding="utf-8")
+        (base / "CARGO-X" / "99-Status.md.bak").write_text("x", encoding="utf-8")
+        (base / "CARGO-X" / ".obsidian").mkdir()
+        (base / ".logs").mkdir()
+        if falta is None:
+            montar_radar(base)
+        r = _construir(base, Path(d) / "site")
+        assert _avisos_de_arvore(r["avisos"]) == [], r["avisos"]
+        # o fixture padrão, sozinho, é uma árvore inteira conhecida
+        limpo = _montar_concurso(Path(d) / "LIMPO_2026")
+        assert _rodar(limpo)["avisos"] == []
+
+
+def test_pasta_da_raiz_sem_nada_reconhecido_vira_um_aviso_so():
+    """Na raiz toda pasta é candidata a escopo; a que não tem seção nem matéria
+    era descartada calada. Um aviso pela pasta — não um por filho dela."""
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026")
+        (base / "ANOTACOES" / "sub").mkdir(parents=True)
+        (base / "ANOTACOES" / "a.md").write_text("# a\n", encoding="utf-8")
+        (base / "ANOTACOES" / "sub" / "b.md").write_text("# b\n", encoding="utf-8")
+        (base / "CARGO-VAZIO").mkdir()               # vazia: nada a dizer
+        (base / "leia-me.txt").write_text("x", encoding="utf-8")
+        avisos = _avisos_de_arvore(_rodar(base)["avisos"])
+        assert [a.split(":")[0] for a in avisos] == ["ANOTACOES/", "leia-me.txt"], avisos
+
+
+def test_layout_achatado_nao_e_pasta_desconhecida():
+    """Matéria solta na raiz (o `_GERAL`) e matéria em pasta de layout anterior
+    dentro do cargo são publicadas como matéria — não são 'fora da árvore'."""
+    with tempfile.TemporaryDirectory() as d:
+        base = Path(d) / "TESTE_2026"
+        for raiz in (base / "portugues", base / "CARGO-X" / "direito"):
+            p = raiz / "assuntos" / "crase" / "padrao--pestana"
+            p.mkdir(parents=True)
+            (p / "crase--padrao--pestana--TESTE_2026.md").write_text(
+                '---\ntitle: "Crase"\naprofundamento: "padrao--pestana"\n'
+                'nivel: padrao\nfontes: "Pestana"\nstatus: revisar\n---\nResumo.\n',
+                encoding="utf-8")
+        m = sc.coletar_concurso(base)
+        assert _avisos_de_arvore(m["avisos"]) == [], m["avisos"]
+
+
+def test_secoes_e_derivada_da_arvore():
+    """Um lugar só: `SECOES` sai da `ARVORE`. Seção publicada sem entrada na
+    árvore (ou o contrário) é a tabela voltando a morar em dois lugares."""
+    de_escopo = [e for e in sc.ARVORE if e.onde == "escopo"]
+    com_secao = {sc._chave_da_entrada(e.nome) for e in de_escopo if e.secao}
+    assert set(sc.SECOES) == com_secao
+    for e in sc.ARVORE:
+        assert e.onde in ("concurso", "escopo"), e
+        assert e.dona and e.porque, f"{e.nome}: toda entrada diz quem escreve e por quê"
+        assert not e.secao or e.publicada, f"{e.nome}: seção é sempre publicada"
+    nomes = [(e.onde, e.nome.lower()) for e in sc.ARVORE]
+    assert len(nomes) == len(set(nomes)), "entrada repetida na ARVORE"
+    assert sc.SECOES["09-RADAR"][:3] == ("09", "Radar", "radar")
+    slugs = [s[2] for s in sc.SECOES.values() if s[4] not in ("mapas",)]
+    assert len(slugs) == len(set(slugs)), f"duas seções com a mesma rota: {slugs}"
+
+
+def _tabela_do_contrato(marcador: str) -> list[dict]:
+    """As linhas da tabela que vem logo depois de `<!-- arvore:<marcador> -->`."""
+    txt = CONTRATO.read_text(encoding="utf-8")
+    assert f"<!-- arvore:{marcador} -->" in txt, f"marcador arvore:{marcador} sumiu do contrato"
+    bloco = txt.split(f"<!-- arvore:{marcador} -->", 1)[1].lstrip("\n")
+    linhas = []
+    for linha in bloco.split("\n"):
+        if not linha.startswith("|"):
+            break
+        cels = [c.strip() for c in linha.strip().strip("|").split("|")]
+        if set(cels[0]) <= set("-: ") or cels[0].lower().startswith("caminho"):
+            continue
+        nome = re.match(r"`([^`]+)`", cels[0])
+        assert nome, f"primeira coluna sem nome entre crases: {linha}"
+        assert re.match(r"\*\*(sim|não)\*\*", cels[3]), \
+            f"coluna 'No site' tem de começar com **sim** ou **não**: {linha}"
+        linhas.append({"nome": nome.group(1), "dona": cels[1].strip("`"),
+                       "publicada": cels[3].startswith("**sim**"), "site": cels[3]})
+    return linhas
+
+
+def test_tabela_do_contrato_e_a_arvore_do_codigo():
+    """A documentação não deriva do código: toda pasta de primeiro nível citada na
+    tabela do contrato existe na `ARVORE`, e vice-versa — com a mesma dona, o
+    mesmo sim/não e, quando é seção, o rótulo que o site mostra."""
+    if not CONTRATO.exists():
+        return _pulado("test_tabela_do_contrato_e_a_arvore_do_codigo",
+                       "skill instalada fora do repositório: não há docs/CONTRATO-DE-DADOS.md")
+    for onde in ("concurso", "escopo"):
+        tabela = {l["nome"]: l for l in _tabela_do_contrato(onde)}
+        arvore = {e.nome: e for e in sc.ARVORE if e.onde == onde}
+        assert set(tabela) == set(arvore), (
+            f"[{onde}] só no contrato: {sorted(set(tabela) - set(arvore))} · "
+            f"só no código: {sorted(set(arvore) - set(tabela))}")
+        for nome, e in arvore.items():
+            linha = tabela[nome]
+            assert linha["publicada"] == e.publicada, f"{nome}: sim/não diverge do código"
+            assert linha["dona"] == e.dona, f"{nome}: dona {linha['dona']!r} ≠ {e.dona!r}"
+            if e.secao and e.secao[4] in ("documentos", "radar"):
+                assert f"**{e.secao[1]}**" in linha["site"], \
+                    f"{nome}: o contrato não nomeia a seção {e.secao[1]!r}"
+
+
+def test_backups_sao_contados_no_json_do_build():
+    """O site já ignorava os backups; agora diz quantos são e quanto pesam, nas
+    quatro formas que as skills produzem — e nada além disso."""
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026")
+        zero = _construir(base, Path(d) / "antes")
+        assert zero["backups_no_conteudo"] == {"arquivos": 0, "bytes": 0}
+        aprof = dir_aprof_crase(base)
+        casos = {
+            base / "_COMUM" / "04-MATERIAIS" / "livros-recomendados.md.bak": b"12345",
+            base / "_COMUM" / "04-MATERIAIS" / "livros-recomendados.md.2.bak": b"123",
+            aprof / "_fonte-notebooklm.bak.md": b"1234567",
+            aprof / "_fonte-notebooklm.2.bak.md": b"12",
+            base / "_COMUM" / "01-EDITAL" / "edital-original.pdf.bak": b"1",
+        }
+        for arq, conteudo in casos.items():
+            arq.write_bytes(conteudo)
+        (base / "_COMUM" / "04-MATERIAIS" / "embake.md").write_text("# não é backup\n",
+                                                                     encoding="utf-8")
+        out = Path(d) / "site"
+        r = _construir(base, out)
+        assert r["backups_no_conteudo"] == {"arquivos": 5, "bytes": 18}, r["backups_no_conteudo"]
+        assert _rodar(base)["backups_no_conteudo"] == {"arquivos": 5, "bytes": 18}
+        publicados = [p.name for p in out.rglob("*") if ".bak" in p.name]
+        assert not publicados, f"backup publicado: {publicados}"
+        todo = "\n".join(p.read_text(encoding="utf-8") for p in out.rglob("*.html"))
+        assert ".bak" not in todo, "backup citado numa página"
+        assert _avisos_de_arvore(r["avisos"]) == []
+
+
+def test_backup_bak_md_numa_secao_nao_vira_pagina():
+    """`x.bak.md` é um `.md`: olhando só a extensão ele virava documento da seção
+    (e, num mapa, uma matéria a mais)."""
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026")
+        (base / "_COMUM" / "01-EDITAL" / "edital-resumo.bak.md").write_text(
+            "# Resumo antigo\n\nBACKUP-NAO-PUBLICAR\n", encoding="utf-8")
+        (base / "CARGO-X" / "03-MAPAS-MATERIAS" / "01-portugues.bak.md").write_text(
+            "---\nmateria: Backup\n---\n# Backup\n\n## 1. Tópico\n", encoding="utf-8")
+        m = _rodar(base)
+        docs = [doc["arquivo"] for e in _escopos(m) for s in e["secoes"]
+                for doc in s["documentos"]]
+        assert "edital-resumo.bak.md" not in docs, docs
+        assert not [mat["slug"] for mat in _materias(m) if "bak" in mat["slug"]]
+        out = Path(d) / "site"
+        _construir(base, out)
+        todo = "\n".join(p.read_text(encoding="utf-8") for p in out.rglob("*.html"))
+        assert "BACKUP-NAO-PUBLICAR" not in todo
+
+
+def test_json_de_trabalho_e_pasta_oculta_nao_viram_anexo():
+    """JSON numa seção é dado de trabalho (base composta, `.parsed.json`, estado),
+    nunca conteúdo — e o que está sob pasta oculta da seção também não."""
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026")
+        edital = base / "_COMUM" / "01-EDITAL"
+        (edital / "certos.json").write_text("{}", encoding="utf-8")
+        (edital / "documentos-oficiais").mkdir()
+        (edital / "documentos-oficiais" / "contrato.pdf").write_bytes(b"%PDF-1.4 c")
+        (edital / "documentos-oficiais" / "contrato.parsed.json").write_text("{}", encoding="utf-8")
+        (edital / ".trabalho").mkdir()
+        (edital / ".trabalho" / "rascunho.pdf").write_bytes(b"%PDF-1.4 r")
+        (edital / ".trabalho" / "rascunho.md").write_text("# OCULTO-NAO-PUBLICAR\n",
+                                                           encoding="utf-8")
+        out = Path(d) / "site"
+        _construir(base, out)
+        assert not list(out.rglob("*.json")) or \
+            [p.name for p in out.rglob("*.json")] == [".concurso.json"], \
+            [p.name for p in out.rglob("*.json")]
+        assert not list(out.rglob("rascunho*")), "arquivo de pasta oculta publicado"
+        assert (out / "teste_2026" / "comum" / "edital" / "arquivos"
+                / "documentos-oficiais" / "contrato.pdf").exists()
+        todo = "\n".join(p.read_text(encoding="utf-8") for p in out.rglob("*.html"))
+        assert "OCULTO-NAO-PUBLICAR" not in todo and "certos.json" not in todo
+        assert "parsed.json" not in todo
+
+
+# --------------------------------------------------------------------------- #
+# subpastas de seção: anexos agrupados e homônimos sem colisão
+# --------------------------------------------------------------------------- #
+def test_anexos_de_subpasta_saem_agrupados_e_homonimos_nao_colidem():
+    """`01-EDITAL/edital-original.pdf` e
+    `01-EDITAL/documentos-oficiais/edital-original.pdf` são dois arquivos. A cópia
+    já os separava pela subpasta; a página não: a lista era uma só e mostrava
+    apenas o nome, então saíam duas linhas idênticas — e um wikilink que DIZ a
+    subpasta caía no primeiro registrado."""
+    falta = falta_para_a_base_composta()
+    if falta:
+        return _pulado("test_anexos_de_subpasta_saem_agrupados_e_homonimos_nao_colidem", falta)
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026")
+        montar_base_composta(base)
+        (base / "_COMUM" / "01-EDITAL" / "edital-resumo.md").write_text(
+            "---\ntipo: documentacao\n---\n# Resumo do edital\n\n"
+            "- raiz: [[_COMUM/01-EDITAL/edital-original.pdf|o da raiz]]\n"
+            "- oficial: [[_COMUM/01-EDITAL/documentos-oficiais/edital-original.pdf|o oficial]]\n"
+            "- absoluto: [[30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/_COMUM/01-EDITAL/"
+            "documentos-oficiais/edital-original.pdf|pelo caminho do vault]]\n"
+            "- nu: [[termo-de-referencia.pdf|só o nome]]\n", encoding="utf-8")
+        out = Path(d) / "site"
+        _construir(base, out)
+        sec = out / "teste_2026" / "comum" / "edital"
+
+        # os dois arquivos existem, cada um com o seu conteúdo
+        raiz = sec / "arquivos" / "edital-original.pdf"
+        oficial = sec / "arquivos" / "documentos-oficiais" / "edital-original.pdf"
+        assert raiz.read_bytes() == b"%PDF-1.4 x"
+        assert oficial.read_bytes() == b"%PDF-1.4 OFICIAL da subpasta"
+
+        # o wikilink com caminho vai ao arquivo que ele nomeia — era aqui a colisão:
+        # o índice é por basename, e o da subpasta resolvia para o da raiz
+        r = (sec / "edital-resumo" / "index.html").read_text(encoding="utf-8")
+        alvo = {rot: href for href, rot in re.findall(r'<a[^>]*href="([^"]+)"[^>]*>([^<]+)</a>', r)}
+        assert alvo["o da raiz"] == "../arquivos/edital-original.pdf", alvo
+        assert alvo["o oficial"] == "../arquivos/documentos-oficiais/edital-original.pdf", \
+            f"o wikilink para o PDF da subpasta caiu no homônimo da raiz: {alvo['o oficial']}"
+        assert alvo["pelo caminho do vault"] == alvo["o oficial"], alvo
+        assert alvo["só o nome"] == "../arquivos/documentos-oficiais/termo-de-referencia.pdf"
+
+        # a página separa os grupos e dá nome ao da subpasta
+        h = (sec / "index.html").read_text(encoding="utf-8")
+        grupo = re.search(r'<h3 class="grupo-anexos" data-subpasta="documentos-oficiais">'
+                          r'Documentos oficiais<span class="meta">2 · [^<]+</span></h3>', h)
+        assert grupo, "os anexos da subpasta não ganharam grupo com rótulo"
+        antes, depois = h[:grupo.start()], h[grupo.end():]
+        assert 'href="arquivos/edital-original.pdf"' in antes
+        assert 'href="arquivos/documentos-oficiais/edital-original.pdf"' in depois
+        assert 'href="arquivos/documentos-oficiais/termo-de-referencia.pdf"' in depois
+        assert h.count("⤓ Baixar") == 3, "raiz + 2 da subpasta, e nenhum JSON"
+        quebrados, orfas = _auditar_links(out)
+        assert not quebrados and not orfas, (quebrados, orfas)
+
+
+def test_documentos_homonimos_em_subpastas_nao_se_sobrepoem():
+    """A rota do documento é `{seção}/{slug}/`, sem a subpasta: dois `.md` de mesmo
+    nome caíam na MESMA rota e a página de um sobrescrevia a do outro."""
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026")
+        hist = base / "_COMUM" / "05-HISTORICO-CONCURSO"
+        for sub, marca in (("provas-anteriores", "CONTEUDO-DAS-PROVAS"),
+                           ("editais-anteriores", "CONTEUDO-DOS-EDITAIS")):
+            (hist / sub).mkdir(exist_ok=True)
+            # a marca fica no corpo, fora do primeiro parágrafo — que o índice da
+            # seção exibe como resumo, e esconderia a página sobrescrita
+            (hist / sub / "2019.md").write_text(
+                f"# Ano 2019\n\nIntrodução.\n\n## Detalhe\n\n{marca}\n", encoding="utf-8")
+        # a prova, antes de qualquer chave do modelo: as duas páginas existem
+        antes = Path(d) / "site-antes"
+        _construir(base, antes)
+        publicado = "\n".join(p.read_text(encoding="utf-8") for p in
+                              (antes / "teste_2026" / "comum" / "historico").rglob("index.html"))
+        for marca in ("CONTEUDO-DAS-PROVAS", "CONTEUDO-DOS-EDITAIS"):
+            assert marca in publicado, f"um dos dois `2019.md` sobrescreveu o outro: falta {marca}"
+        m = _rodar(base)
+        sec = next(s for e in _escopos(m) for s in e["secoes"] if s["slug"] == "historico")
+        doc = {x["subpasta"]: x for x in sec["documentos"] if x["arquivo"] == "2019.md"}
+        assert len(doc) == 2 and doc["editais-anteriores"]["slug"] != doc["provas-anteriores"]["slug"]
+        assert doc["provas-anteriores"]["grupo"] == "Provas anteriores"
+        slugs = [x["slug"] for x in sec["documentos"]]
+        assert len(slugs) == len(set(slugs)), slugs
+
+        out = Path(d) / "site"
+        _construir(base, out)
+        pag = out / "teste_2026" / "comum" / "historico"
+        textos = {x["subpasta"]: (pag / x["slug"] / "index.html").read_text(encoding="utf-8")
+                  for x in doc.values()}
+        assert "CONTEUDO-DAS-PROVAS" in textos["provas-anteriores"]
+        assert "CONTEUDO-DOS-EDITAIS" in textos["editais-anteriores"]
+        # e o índice da seção diz de onde cada um veio
+        h = (pag / "index.html").read_text(encoding="utf-8")
+        assert "Provas anteriores" in h and "Editais anteriores" in h
+        quebrados, orfas = _auditar_links(out)
+        assert not quebrados and not orfas, (quebrados, orfas)
+
+
+def test_slug_de_documento_da_raiz_da_secao_nao_muda():
+    """As URLs que já existem ficam: quem está na raiz da seção guarda o slug limpo;
+    só o homônimo da subpasta leva o nome dela."""
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026")
+        mat = base / "_COMUM" / "04-MATERIAIS"
+        (mat / "leis-baixadas" / "livros-recomendados.md").write_text(
+            "# Homônimo da subpasta\n", encoding="utf-8")
+        m = _rodar(base)
+        sec = next(s for e in _escopos(m) for s in e["secoes"]
+                   if e["tipo"] == "comum" and s["slug"] == "materiais")
+        por_sub = {x["subpasta"]: x["slug"] for x in sec["documentos"]
+                   if x["arquivo"] == "livros-recomendados.md"}
+        assert por_sub == {"": "livros-recomendados",
+                           "leis-baixadas": "leis-baixadas-livros-recomendados"}, por_sub
+
+
+# --------------------------------------------------------------------------- #
+# base composta (concurso inaugural) e radar: pastas escritas por outras skills
+# --------------------------------------------------------------------------- #
+def test_base_composta_publica_o_dossie_e_os_pdfs_nunca_os_json():
+    """A árvore do concurso inaugural, gerada pelo `compor_base.py` e pelo template
+    reais: o dossiê vira documento, os PDFs de `documentos-oficiais/` e de
+    `editais-de-referencia/` viram anexo da seção — e a base composta, o
+    `certos.json` e os `.parsed.json` ficam no vault."""
+    falta = falta_para_a_base_composta()
+    if falta:
+        return _pulado("test_base_composta_publica_o_dossie_e_os_pdfs_nunca_os_json", falta)
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026")
+        composta = montar_base_composta(base)
+        assert composta["base_previsao"] == "composta", "o fixture é a saída do compor_base"
+        edital = base / "_COMUM" / "01-EDITAL"
+        refs = base / "_COMUM" / "05-HISTORICO-CONCURSO" / "editais-de-referencia"
+        assert (edital / "base-composta.json").exists()
+        assert len(list(refs.glob("*.parsed.json"))) == 2
+
+        out = Path(d) / "site"
+        r = _construir(base, out)
+        comum = out / "teste_2026" / "comum"
+        dossie = (comum / "edital" / "dossie-evidencias" / "index.html").read_text(encoding="utf-8")
+        assert "Dossiê de evidências" in dossie and "{{" not in dossie
+        for pdf in refs.glob("*.pdf"):
+            assert (comum / "historico" / "arquivos" / "editais-de-referencia"
+                    / pdf.name).exists(), pdf.name
+        hist = (comum / "historico" / "index.html").read_text(encoding="utf-8")
+        assert 'data-subpasta="editais-de-referencia">Editais de referência' in hist
+        assert 'data-subpasta="provas-anteriores">Provas anteriores' in hist
+
+        json_publicados = sorted(p.name for p in out.rglob("*.json"))
+        assert json_publicados == [".concurso.json"], json_publicados
+        todo = "\n".join(p.read_text(encoding="utf-8") for p in out.rglob("*.html"))
+        for nome in ("base-composta.json", "certos.json", ".parsed.json"):
+            assert nome not in todo, f"{nome} citado numa página"
+        m = _rodar(base)
+        anexos = [a["arquivo"] for e in _escopos(m) for s in e["secoes"] for a in s["anexos"]]
+        assert not [a for a in anexos if a.endswith(".json")], anexos
+        assert _avisos_de_arvore(r["avisos"]) == [], r["avisos"]
+        assert m["descartados_placeholder"] == [], "o dossiê preenchido não é arcabouço"
+        quebrados, orfas = _auditar_links(out)
+        assert not quebrados and not orfas, (quebrados, orfas)
+
+
+def test_radar_vira_secao_com_linha_do_tempo_e_itens():
+    """`_COMUM/09-RADAR/` (escrito pelo `radar_gravar.py` real) não era seção: a
+    pasta inteira ficava fora do site, calada. Vira a seção Radar — os itens lidos
+    do frontmatter, do mais novo para o mais antigo, e a linha do tempo a um clique
+    —, e nem a configuração nem o estado saem do vault."""
+    falta = falta_para_o_radar()
+    if falta:
+        return _pulado("test_radar_vira_secao_com_linha_do_tempo_e_itens", falta)
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026")
+        gravado = montar_radar(base)
+        notas = [Path(n).stem for n in gravado["notas_criadas"]]
+        assert len(notas) >= 2 and gravado["criticos"], "o fixture precisa de item crítico"
+        radar = base / "_COMUM" / "09-RADAR"
+        for interno in ("radar.json", ".radar-estado.json", ".radar-ultimo-resultado.json",
+                        ".radar-classificado.json"):
+            assert (radar / interno).exists(), f"o gravador real não deixou {interno}"
+
+        m = _rodar(base)
+        comum = next(e for e in _escopos(m) if e["tipo"] == "comum")
+        sec = next(s for s in comum["secoes"] if s["slug"] == "radar")
+        assert (sec["ordinal"], sec["rotulo"], sec["registro"], sec["modo"]) == \
+            ("09", "Radar", "consulta", "radar")
+        assert sec["anexos"] == [], sec["anexos"]
+        itens = [x for x in sec["documentos"] if x.get("radar")]
+        assert sorted(Path(x["arquivo"]).stem for x in itens) == sorted(notas)
+        critico = next(x for x in itens if x["radar"]["critico"])
+        assert critico["radar"]["classe"] == "edital" and critico["radar"]["relevancia"] == "alta"
+        assert critico["radar"]["confirmado"] is False
+        assert critico["radar"]["url"].startswith("https://")
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", critico["radar"]["data"])
+        assert [x["arquivo"] for x in sec["documentos"] if not x.get("radar")] == \
+            ["00-LINHA-DO-TEMPO.md"]
+
+        out = Path(d) / "site"
+        r = _construir(base, out)
+        pag = out / "teste_2026" / "comum" / "radar"
+        h = (pag / "index.html").read_text(encoding="utf-8")
+        assert "<h1>Radar</h1>" in h
+        linhas = re.findall(r'<li class="item-radar[^"]*">.*?</li>', h, re.S)
+        assert len(linhas) == len(itens)
+        datas = [re.search(r'radar-data">(\d\d)/(\d\d)/(\d{4})<', l).groups()[::-1] for l in linhas]
+        assert datas == sorted(datas, reverse=True), f"itens fora de ordem: {datas}"
+        do_critico = next(l for l in linhas if "item-radar critico" in l)
+        assert ">crítico<" in do_critico and ">edital<" in do_critico
+        assert "não confirmado em fonte oficial" in do_critico
+        fonte = re.search(r'<a href="(https://[^"]+)"[^>]*>', do_critico)
+        assert fonte and 'target="_blank"' in fonte.group(0) \
+            and 'rel="noopener noreferrer"' in fonte.group(0)
+        # cada item e a linha do tempo têm página; a linha do tempo NÃO é embutida
+        for x in sec["documentos"]:
+            assert (pag / x["slug"] / "index.html").exists(), x["slug"]
+        assert '<a class="botao" href="linha-do-tempo/index.html">Linha do tempo completa</a>' in h
+        assert "## Registros" not in h and "Uma linha por notícia" not in h
+        assert "relevância média" in h and "relevância media" not in h
+        # a nota abre com um callout do Obsidian: o marcador não vaza para a página
+        nota = (pag / critico["slug"] / "index.html").read_text(encoding="utf-8")
+        assert "[!" not in nota and 'class="callout callout-warning"' in nota
+        # da linha do tempo chega-se à nota de cada item (wikilink com caminho)
+        lt = (pag / "linha-do-tempo" / "index.html").read_text(encoding="utf-8")
+        for x in itens:
+            assert f'href="../{x["slug"]}/index.html"' in lt, x["slug"]
+        assert "wikilink-morto" not in lt, "wikilink da linha do tempo sem destino"
+        # o hub do comum leva à seção
+        hub = (out / "teste_2026" / "comum" / "index.html").read_text(encoding="utf-8")
+        assert 'href="radar/index.html"' in hub
+
+        # configuração e estado nunca saem do vault
+        nomes = [p.name for p in out.rglob("*")]
+        assert not [n for n in nomes if "radar" in n and n.endswith(".json")], nomes
+        todo = "\n".join(p.read_text(encoding="utf-8") for p in out.rglob("*.html"))
+        for interno in ("radar.json", "radar-estado", "radar-classificado", "file://"):
+            assert interno not in todo, f"{interno} vazou para uma página"
+        assert _avisos_de_arvore(r["avisos"]) == [], r["avisos"]
+        quebrados, orfas = _auditar_links(out)
+        assert not quebrados and not orfas, (quebrados, orfas)
+
+
+def test_callout_do_obsidian_nao_vaza_o_marcador():
+    """`> [!warning] Título` é sintaxe do Obsidian. O conversor a tratava como texto
+    e a página exibia `[!warning]` — no topo de toda nota do radar, que abre assim."""
+    h = md2html.converter("> [!warning] edital · relevância alta\n> Fonte: gran\n")
+    assert "[!" not in h, h
+    assert '<blockquote class="callout callout-warning">edital · relevância alta<br>Fonte: gran' in h
+    # sem título, some só o marcador; e citação comum segue como era
+    assert md2html.converter("> [!info]\n> Corpo.\n").strip() == \
+        '<blockquote class="callout callout-info">Corpo.</blockquote>'
+    assert md2html.converter("> Citação [comum].\n").strip() == \
+        "<blockquote>Citação [comum].</blockquote>"
+    css = (ROOT.parent / "assets" / "site.css").read_text(encoding="utf-8")
+    assert "blockquote.callout-warning" in css
+
+
+def test_radar_so_com_configuracao_nao_vira_secao():
+    """Radar configurado e ainda sem notícia: a pasta tem `radar.json` e estado,
+    nada publicável. Sem seção vazia, e sem aviso — a pasta é conhecida."""
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026")
+        radar = base / "_COMUM" / "09-RADAR"
+        radar.mkdir()
+        (radar / "radar.json").write_text('{"concurso": "TESTE_2026"}', encoding="utf-8")
+        (radar / ".radar-estado.json").write_text("{}", encoding="utf-8")
+        m = _rodar(base)
+        assert not [s for e in _escopos(m) for s in e["secoes"] if s["slug"] == "radar"]
+        assert m["avisos"] == []
+        out = Path(d) / "site"
+        _construir(base, out)
+        assert not (out / "teste_2026" / "comum" / "radar").exists()
+
+
+def test_item_do_radar_le_o_frontmatter_e_nao_confia_no_endereco():
+    """O título é string JSON (manchete tem aspas dentro) e o endereço da fonte
+    vira `href`: só passa se for http(s) — o frontmatter também se edita à mão."""
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026")
+        itens = base / "_COMUM" / "09-RADAR" / "itens"
+        itens.mkdir(parents=True)
+        cabeca = ('---\ntitle: "Banca diz \\"sem previsão\\" para o edital"\n'
+                  'tipo: noticia-concurso\nconcurso: TESTE_2026\nclasse: {classe}\n'
+                  'relevancia: {rel}\norigem: oficial\nconfirmado_em_fonte_oficial: true\n'
+                  'fonte: govbr\nurl: "{url}"\npublicado_em: 2026-11-30T10:00:00-03:00\n'
+                  'data: 2026-12-01\n---\n\n# t\n\n## Resumo\n\nTexto do resumo.\n')
+        (itens / "2026-11-30-a.md").write_text(cabeca.format(
+            classe="retificacao", rel="alta", url="https://www.gov.br/x?a=1&b=2"), encoding="utf-8")
+        (itens / "2026-11-30-b.md").write_text(cabeca.format(
+            classe="retificacao", rel="media", url="javascript:alert(1)"), encoding="utf-8")
+        m = sc.coletar_concurso(base)
+        sec = next(s for e in _escopos(m) for s in e["secoes"] if s["slug"] == "radar")
+        a, b = sorted(sec["documentos"], key=lambda x: x["arquivo"])
+        assert a["titulo"] == 'Banca diz "sem previsão" para o edital', a["titulo"]
+        assert a["radar"]["data"] == "2026-11-30" and a["radar"]["confirmado"] is True
+        assert a["radar"]["critico"] is True and b["radar"]["critico"] is False
+        assert a["radar"]["url"] == "https://www.gov.br/x?a=1&b=2"
+        assert b["radar"]["url"] is None
+        out = Path(d) / "site"
+        sb.construir(m, out)
+        h = (out / "teste_2026" / "comum" / "radar" / "index.html").read_text(encoding="utf-8")
+        assert "javascript:" not in h
+        assert 'href="https://www.gov.br/x?a=1&amp;b=2"' in h
+        assert "confirmado em fonte oficial" in h
+
+
+def test_regra_de_evento_critico_e_a_da_concurso_radar():
+    """`CLASSES_CRITICAS_RADAR` é cópia da regra da radar; divergir faria o site
+    marcar como crítico o que a linha do tempo não marca."""
+    falta = falta_para_o_radar()
+    if falta:
+        return _pulado("test_regra_de_evento_critico_e_a_da_concurso_radar", falta)
+    fonte = (Path(__file__).resolve().parents[3] / "concurso-radar" / "scripts"
+             / "radar_comum.py")
+    if not fonte.exists():
+        fonte = (Path(__file__).resolve().parents[4] / "skills" / "concurso-radar"
+                 / "scripts" / "radar_comum.py")
+    m = re.search(r"^CLASSES_CRITICAS\s*=\s*\(([^)]*)\)", fonte.read_text(encoding="utf-8"), re.M)
+    assert m, "a radar não define mais CLASSES_CRITICAS"
+    assert tuple(re.findall(r'"([^"]+)"', m.group(1))) == sc.CLASSES_CRITICAS_RADAR
+
+
+def test_site_com_radar_e_base_composta_continua_so_leitura():
+    """As páginas novas passam pela mesma varredura do resto: nada de formulário,
+    campo ou requisição, e link para fora só em outra aba, sem `opener`."""
+    falta = falta_para_o_radar() or falta_para_a_base_composta()
+    if falta:
+        return _pulado("test_site_com_radar_e_base_composta_continua_so_leitura", falta)
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026")
+        montar_radar(base)
+        montar_base_composta(base)
+        out = Path(d) / "site"
+        _construir(base, out)
+        for pag in out.rglob("*.html"):
+            h = pag.read_text(encoding="utf-8")
+            for proibido in ("<form", "<input", "<textarea", "<select", "fetch(",
+                             "XMLHttpRequest", "sendBeacon"):
+                assert proibido not in h, f"{pag.relative_to(out)}: {proibido}"
+        # o link da fonte, que a seção Radar monta, abre fora e sem `opener`
+        radar = (out / "teste_2026" / "comum" / "radar" / "index.html").read_text(encoding="utf-8")
+        fontes = re.findall(r'<a [^>]*href="https?://[^"]*"[^>]*>', radar)
+        assert fontes, "a seção Radar não trouxe o link de nenhuma fonte"
+        for tag in fontes:
+            assert 'target="_blank"' in tag and 'rel="noopener noreferrer"' in tag, tag
+        css = (ROOT.parent / "assets" / "site.css").read_text(encoding="utf-8")
+        for regra in re.findall(r"\.(?:lista-radar|radar-nota|grupo-anexos)[^{]*\{([^}]*)\}", css):
+            assert not re.search(r"#[0-9a-fA-F]{3,8}\b", regra), f"cor fixa: {regra}"
 
 
 def _run_standalone():

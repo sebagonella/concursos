@@ -1,7 +1,7 @@
 ---
 name: concurso-publica
-version: 0.27.0
-description: Use quando o usuário quiser transformar a estrutura de um concurso já gerada no vault (pelas skills concurso-prep e concurso-aprofunda) em um site estático navegável para uso local/rede doméstica. Publica TODO o conteúdo abaixo da pasta do concurso, espelhando a organização do vault (COMUM e um galho por cargo) - edital e análise da banca, cronograma, mapas de matéria, materiais e leis baixadas, histórico, sinergia, discursiva, títulos e o aprofundamento. Cada matéria tem duas visões (Plano, do mapa do edital, e Estudo, dos assuntos aprofundados); no Plano, cada tópico leva o literal do edital, os subtópicos derivados, o material recomendado, as pegadinhas da banca, a meta de questões e as seções que o mapa tiver além dessas. Cada assunto tem os seis recursos do NotebookLM (resumo em áudio, resumo em vídeo, mapa mental, cartões de estudo, teste e relatório) a um clique, por link para o notebook — nenhuma mídia é copiada para o site —, flashcards como quiz e uma página com os prompts do pacote NotebookLM prontos para copiar. O site é só leitura. Triggers - "publicar o concurso como site", "gerar páginas web do concurso", "site do vault", "ver o material no navegador", "montar o site de estudo", "levar os mapas de matéria para a web", "ver as pegadinhas da banca no site", "publicar o pacote do NotebookLM".
+version: 0.28.0
+description: Use quando o usuário quiser transformar a estrutura de um concurso já gerada no vault (pelas skills concurso-prep e concurso-aprofunda) em um site estático navegável para uso local/rede doméstica. Publica TODO o conteúdo abaixo da pasta do concurso, espelhando a organização do vault (COMUM e um galho por cargo) - edital e análise da banca, cronograma, mapas de matéria, materiais e leis baixadas, histórico, sinergia, discursiva, títulos, o radar de notícias e o aprofundamento. Cada matéria tem duas visões (Plano, do mapa do edital, e Estudo, dos assuntos aprofundados); no Plano, cada tópico leva o literal do edital, os subtópicos derivados, o material recomendado, as pegadinhas da banca, a meta de questões e as seções que o mapa tiver além dessas. Cada assunto tem os seis recursos do NotebookLM (resumo em áudio, resumo em vídeo, mapa mental, cartões de estudo, teste e relatório) a um clique, por link para o notebook — nenhuma mídia é copiada para o site —, flashcards como quiz e uma página com os prompts do pacote NotebookLM prontos para copiar. O site é só leitura. Triggers - "publicar o concurso como site", "gerar páginas web do concurso", "site do vault", "ver o material no navegador", "montar o site de estudo", "levar os mapas de matéria para a web", "ver as pegadinhas da banca no site", "publicar o pacote do NotebookLM".
 ---
 
 # concurso-publica
@@ -36,6 +36,7 @@ out/site/
     │   ├── materiais/{doc}/              livros · canais · plataformas · leis
     │   ├── materiais/arquivos/…          anexos copiados (PDF das leis)
     │   ├── historico/, sinergia/
+    │   ├── radar/                        itens (do mais novo) + linha do tempo
     │   └── materias/{materia}/
     │       ├── index.html                abas Plano | Estudo
     │       └── {assunto}/
@@ -46,6 +47,32 @@ out/site/
 
 O caminho espelha a organização do vault (`_COMUM` e um galho por cargo). Seção com
 um documento só e sem anexo **é** o documento — índice de um item é página inútil.
+
+**O que é espelhado está declarado num lugar só.** A `ARVORE` do `site_collector.py`
+lista cada pasta e arquivo do primeiro nível — da raiz do concurso e de um escopo —,
+com quem escreve, se é publicado e por quê; a tabela das seções (`SECOES`) é derivada
+dela. A mesma lista, para leitura, é a seção "Árvore de um concurso" do
+`docs/CONTRATO-DE-DADOS.md` do repositório (sem link de propósito: este arquivo
+também é lido de onde a skill foi instalada), e um teste trava as duas. Consequências:
+
+- **Pasta ou arquivo de primeiro nível que não está na árvore vira aviso**
+  (`avisos`, no JSON do build: nome e lugar) e não é publicado; o build segue. O
+  conhecido-e-não-publicado (`00-INDICE`, `99-Status`, `00-DIFF-*`, `.meta.json`,
+  `.notebooklm.json`), o oculto e o backup não avisam.
+- **Dentro de uma seção, tudo é publicado menos o que não é conteúdo**: `.json` (dado
+  de trabalho — `base-composta.json`, `*.parsed.json`, `radar.json`), backups,
+  temporários e o que estiver sob nome oculto ficam no vault.
+- **Subpasta de seção é grupo**: os anexos saem agrupados pela subpasta do vault, com
+  rótulo (`documentos-oficiais` → "Documentos oficiais", `editais-de-referencia` →
+  "Editais de referência"), e dois `.md` de mesmo nome em subpastas diferentes ganham
+  slugs distintos.
+
+**A seção Radar** (`_COMUM/09-RADAR/`, escrita pela `concurso-radar`) lista os itens
+do mais novo para o mais antigo, lidos do frontmatter de cada nota — data, classe,
+relevância, se foi confirmado em fonte oficial, e o selo de evento crítico —, com o
+link da fonte abrindo em outra aba. A linha do tempo fica a um clique, não embutida:
+ela só cresce, e documento longo no topo esconderia os itens. Cada nota e a linha do
+tempo têm página própria. `radar.json` e os arquivos de estado nunca são publicados.
 
 **Uma matéria, duas visões.** O mapa de matéria (`03-MAPAS-*`) e o aprofundamento
 (`03-APROFUNDAMENTO`) cobrem o mesmo recorte por ângulos diferentes: o mapa é o plano
@@ -158,7 +185,10 @@ Suíte de smoke completa (`bash scripts/test-all.sh`), com uma regressão por de
 1. Coletar o modelo
    scripts/site_collector.py --concurso-dir <.../CONCURSOS/SEDES_2026> --out site-model.json
    - Acha os ESCOPOS primeiro (_COMUM + cargos), depois o que há dentro de cada
-   - Seções numeradas por tabela SECOES: documentos (.md) e anexos (o resto)
+   - Seções numeradas pela ARVORE (de onde sai a SECOES): documentos (.md) e
+     anexos (o resto, menos JSON de trabalho, backup e oculto), por subpasta
+   - O que está no primeiro nível e a ARVORE não conhece entra em `avisos`
+   - Conta (sem publicar) os backups ao lado do conteúdo
    - Matérias: aprofundamento (assuntos/) unido ao mapa de matéria, pelo slug
    - Lê do pacote os links dos recursos do NotebookLM e confere cada endereço;
      a presença no assunto é a UNIÃO dos aprofundamentos
@@ -184,9 +214,11 @@ Suíte de smoke completa (`bash scripts/test-all.sh`), com uma regressão por de
 `site-model.json`: concurso → meta → **escopos[]** → { `tipo` (comum/cargo),
 `nome`, `slug`, `secoes[]`, `materias[]`, `progresso` }.
 
-- **`secoes[]`** — `ordinal`, `rotulo`, `slug`, `registro` (estudo/consulta),
-  `documentos[]` (título, slug, resumo, progresso) e `anexos[]` (arquivo, bytes,
-  subpasta).
+- **`secoes[]`** — `ordinal`, `rotulo`, `slug`, `registro` (estudo/consulta), `modo`,
+  `documentos[]` (título, slug, resumo, progresso, subpasta, grupo) e `anexos[]`
+  (arquivo, bytes, subpasta, grupo). O `slug` do documento é único na seção. Na
+  seção de `modo: "radar"`, cada documento de `itens/` traz `radar` (`data`,
+  `classe`, `relevancia`, `critico`, `confirmado`, `origem`, `fonte`, `url`).
 - **`materias[]`** — o de sempre (`assuntos[]` com `recursos`, `flashcards`,
   `progresso`, `aprofundamentos[]`) mais `mapa` (tópicos do edital) e, quando as
   duas metades vivem em escopos diferentes, `aprofundamento_em` / `mapa_em`.
@@ -203,9 +235,11 @@ Suíte de smoke completa (`bash scripts/test-all.sh`), com uma regressão por de
 - Cada aprofundamento traz `recursos` (os links do notebook dele), `midia_local`
   (mídia baixada ainda na pasta, só para contagem) e `pack_notebooklm` com os
   prompts extraídos, os `links` e o `status` do notebook.
-- No topo: `avisos[]` (endereço do NotebookLM recusado na leitura) e
-  `midia_local_ignorada` (`arquivos`, `bytes`, `pastas`). Os dois vão também no
-  JSON que o `site_builder.py` imprime ao terminar.
+- No topo: `avisos[]` (endereço do NotebookLM recusado na leitura; pasta ou arquivo
+  de primeiro nível fora da árvore conhecida), `midia_local_ignorada` (`arquivos`,
+  `bytes`, `pastas`) e `backups_no_conteudo` (`arquivos`, `bytes` — os `*.bak`,
+  `*.bak.md`, `*.N.bak` e `*.N.bak.md` de qualquer pasta do concurso). Os três vão
+  também no JSON que o `site_builder.py` imprime ao terminar.
 
 `cargos[]` continua presente como **alias** de `escopos[]`: `--modelo
 site-model.json` é contrato público e um `site-model.json` salvo antes não deve
@@ -230,7 +264,9 @@ Saída: capa do concurso → índice por matéria → página por assunto (resum
 os seis recursos do NotebookLM por link e o quiz de flashcards) → página do pacote
 (os prompts, cada um com botão de copiar).
 
-O JSON impresso ao terminar traz `paginas`, `avisos` e `midia_local_ignorada`.
+O JSON impresso ao terminar traz `paginas`, `avisos`, `midia_local_ignorada` e
+`backups_no_conteudo`. `avisos` vazio é o esperado; cada linha dele é algo que **não**
+foi publicado e alguém precisa olhar.
 
 ### Direção visual
 
