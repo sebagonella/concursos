@@ -310,7 +310,7 @@ citado no corpo do pacote não é recurso.
 | `notebooklm_url` | notebooklm, ou o usuário à mão | publica (botão do notebook) |
 | `notebooklm_status` | notebooklm; aprofunda (`registrar_recurso.py`, duas transições) | publica (exibe na página do pacote) |
 | `notebooklm_id` | notebooklm | notebooklm |
-| `notebooklm_midias_migradas` | a migração das mídias antigas (ainda não existe) — lista separada por vírgula, ex.: `"audio,video"` | aprofunda (`registrar_recurso.py`: quando todas têm link, `conferir` vira `criado`) |
+| `notebooklm_midias_migradas` | a migração das mídias antigas (`migrar_recursos_notebooklm.py`, aprofunda 0.20.0) — lista separada por vírgula, ex.: `"audio,video"`; só entram recursos da tabela, e o que já tinha link fica de fora | aprofunda (`registrar_recurso.py`: quando todas têm link, `conferir` vira `criado`) |
 | `notebooklm_midias_obsoletas` | aprofunda (`ampliar_aprofundamento.py`) — os recursos que tinham link quando a fonte foi acrescentada | ninguém por código: é aviso para quem abre o pacote |
 | `notebooklm_fontes_subidas` / `_faltando` | notebooklm | ninguém por código: é o registro, para quem abre o pacote, de com que fontes os recursos foram gerados |
 | `arquivo_podcast` / `_mapa_mental` / `_video` / `_report` | aprofunda | notebooklm 0.6.0 (nomeia o download). **A publica não lê mais** — saem do template quando a automação deixar de baixar |
