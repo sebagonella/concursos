@@ -87,7 +87,7 @@ Onde colocar os insumos (sugestão):
      Para compartilhar os notebooks com outras pessoas (como leitoras), crie
      `.notebooklm.json` na raiz da pasta do concurso, com
      `{"compartilhar_com": ["pessoa@example.com"]}` — ver o `SKILL.md` da skill.
-4. **Edital retificado / saiu o oficial** → rodar `concurso-prep --reconciliar` → nova versão lado a lado, com diff e progresso migrado.
+4. **Edital retificado / saiu o oficial** → rodar `concurso-prep --reconciliar` → versão nova em pasta ao lado (a anterior não é renomeada nem alterada), com o relatório do que mudou.
 5. **Publicar o site** → rodar `concurso-publica` (ou `./deploy/deploy.sh --concurso-dir <...>`) → site estático com os links dos recursos do NotebookLM, servido no servidor doméstico (nenhuma mídia é copiada).
 
 O site é **derivado e regenerável**: ele nunca escreve no vault. Republique quantas vezes quiser.

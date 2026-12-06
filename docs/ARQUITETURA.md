@@ -208,7 +208,7 @@ Como o gerador sempre emitiu **links relativos**, mudar de subpath para raiz nã
 
 ### Versões lado a lado, nunca sobrescrita
 
-Quando um edital previsto vira oficial, ou um oficial é retificado, a estrutura antiga é **arquivada**, não substituída: `V1-PREVISTO` → `V2-OFICIAL` → `V3-RETIFICADO`. O motivo é preservar o trabalho do estudante — se o diff errar, nada se perdeu. A migração de progresso é feita por arquivo de matéria, com aviso do que mudou.
+Quando um edital previsto vira oficial, ou um oficial é retificado, a estrutura antiga **fica onde está**, não é substituída **nem renomeada**: a versão nova nasce em pasta ao lado (`{ORGAO}_{ANO}`) e declara no `.meta.json` de quem veio (`versao`, `reconciliado_de`). `V1-PREVISTO` → `V2-OFICIAL` → `V3-RETIFICADO` são rótulos, e a versão viva é a que nenhuma irmã declara como antecessora (`versoes.py`). O motivo é preservar o trabalho do estudante — se o diff errar, nada se perdeu —, e `reconciliar.py` garante isso por construção: não escreve na pasta anterior e confere o hash da árvore dela. Renomear a pasta, como o desenho antigo fazia, quebrava tudo o que carrega o nome dela (links por caminho, `concurso:` das notas, nomes de arquivo do aprofundamento, tag dos baralhos, `nome_notebook`, radar). A migração de progresso é feita por arquivo de matéria, com aviso do que mudou.
 
 ### Modelo 2 (direitos autorais)
 

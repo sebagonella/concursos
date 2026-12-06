@@ -5,6 +5,44 @@ Todas as mudanças notáveis da skill `concurso-prep` são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.19.0] - 2026-12-06
+
+### Alterado
+- **A reconciliação não renomeia mais pasta.** O desenho antigo renomeava
+  `{ORGAO}_{ANO}_PREVISTO` para `…_V1-PREVISTO` e gerava `…_V2-OFICIAL`. O nome da
+  pasta está dentro do conteúdo — no BB, em 168 nomes de arquivo, 112 `concurso:`, 56
+  `nome_notebook`, 56 baralhos (tag `flashcards/<concurso>/`) e 36 links por caminho,
+  fora o radar —, e renomear quebrava tudo de uma vez. Agora a oficial nasce ao lado,
+  como `{ORGAO}_{ANO}`, a prevista fica onde está, e `V1-PREVISTO`/`V2-OFICIAL` são
+  rótulos no `.meta.json` (`versao`, `reconciliado_de`). Nunca chegou a haver
+  reconciliação real: nenhuma pasta do vault precisa migrar.
+- `diff-reconciliacao.md.tpl` vira a moldura do `00-DIFF`; quem preenche é o script.
+  O template antigo fixava `_V1-PREVISTO`/`_V2-OFICIAL` nos links e não tinha lugar
+  para confiança, cargos nem estimativas.
+- `config.yml`: saem `sufixo_v1`/`sufixo_v2` (nenhum script lia).
+
+### Adicionado
+- **`versoes.py`**: a cadeia de versões lida do `.meta.json` — `rotulo`,
+  `antecessora`, `sucessoras`, `viva`, `cadeia`, `propor_nome`. Bifurcação e ciclo são
+  erro nomeado.
+- **`reconciliar.py`**: com `--edital-parsed`, diagnóstico antes de gerar a pasta
+  (nome proposto, o que se confirmou, mapa de cargos, `materia_id` reaproveitados, o
+  estudo que existe e de quem é). Com `--nova`, copia o que é do concurso, grava os
+  campos de versão e rende o `00-DIFF-PREVISTO-VS-OFICIAL.md`. Simulação por padrão;
+  não escreve na pasta anterior (guarda no código + hash da árvore antes e depois);
+  backup fora do vault só do que altera; segunda passada sem mudança; o miolo do
+  `00-DIFF` é refeito e o que o usuário escreveu fora das marcas é preservado; saída
+  0/1/2. Retificação (CASO B) é recusada: segue em prosa.
+- Validador, check `versoes`: `reconciliado_de` que aponta para pasta inexistente,
+  prevista que declara antecessora, falta de `versao` ou de `00-DIFF`, cadeia que
+  bifurca; pasta substituída sai como INFO com o nome da viva.
+
+### Medido
+Ensaio fora do vault, ANPD prevista contra o edital da ANVISA 2024 como oficial
+fictício: 13 operações (11 cópias, meta, diff), anterior idêntica por hash, segunda
+passada com 13 `JA-OK`; no diagnóstico, 2 `materia_id` reaproveitados e 45 novos, 1
+cargo previsto para 4, total de questões confirmado (120).
+
 ## [1.18.0] - 2026-12-06
 
 ### Corrigido
