@@ -508,7 +508,7 @@ def mover_para_backup(origem: Path, rel: str, base: Path, manifesto: Manifesto, 
 class PlanoPasta:
     info: Pasta
     rel: str
-    pulo: str = ""                  # motivo; preenchido = NADA nesta pasta é tocado
+    pulo: str = ""                  # motivo; preenchido = pacote e mídia ficam como estão
     concurso: str = ""
     materia: str = ""
     leis_dir: Path | None = None
