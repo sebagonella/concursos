@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.20.1] - 2026-12-06
+
+### Corrigido
+- **Assunto com nome de mídia ficava sem pacote, calado.** `arquivo_principal` descartava a
+  nota de `teste-de-hipoteses` (prefixo `teste-`), `tabela-verdade` (`tabela-`) ou
+  `report-…` junto com a mídia baixada, devolvia `None`, e o gerador pulava a pasta pelo
+  único motivo que ele não reporta ("sem .md principal"). O nome canônico — que começa pelo
+  slug do assunto, a pasta de cima — passa a decidir antes da lista de exclusão. Nos dois
+  concursos reais conferidos (325 pastas) o resultado não muda: nenhum assunto caía no caso.
+- A migração deixa de reportar essas pastas em `pulados`: elas são migradas como as outras.
+
 ## [0.20.0] - 2026-12-06
 
 A 0.19.0 mudou o padrão — o recurso do NotebookLM é um link, nada é baixado — mas

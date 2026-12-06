@@ -4648,6 +4648,39 @@ def test_site_com_radar_e_base_composta_continua_so_leitura():
             assert not re.search(r"#[0-9a-fA-F]{3,8}\b", regra), f"cor fixa: {regra}"
 
 
+def _aprofundamento_com_nome_de_midia(d: Path, slug: str) -> Path:
+    """Assunto cujo slug começa como nome de mídia baixada (`teste-`, `tabela-`,
+    `report-`), com a nota, o baralho e duas mídias antigas em `.md` ao lado."""
+    pasta = d / "assuntos" / slug / "padrao--livro"
+    pasta.mkdir(parents=True)
+    nota = pasta / f"{slug}--padrao--livro--TESTE_2026.md"
+    nota.write_text(
+        '---\ntitle: "Assunto"\nmateria: "Estatística"\n'
+        'localizacao_livro: "Livro.pdf — págs. 10–20"\nstatus: concluido\n---\n'
+        'Resumo real do assunto, sem placeholders.\n', encoding="utf-8")
+    (pasta / f"flashcards-{slug}--padrao--livro--TESTE_2026.md").write_text(
+        "#flashcards\n", encoding="utf-8")
+    (pasta / f"report-{slug}--padrao--livro--TESTE_2026.md").write_text(
+        "relatório baixado\n", encoding="utf-8")
+    (pasta / f"teste-{slug}--padrao--livro--TESTE_2026.md").write_text(
+        "teste baixado\n", encoding="utf-8")
+    return nota
+
+
+def test_arquivo_principal_acha_a_nota_de_assunto_com_nome_de_midia():
+    """A nota de `teste-de-hipoteses` começa com `teste-`, o mesmo prefixo do teste
+    baixado do NotebookLM; a de `tabela-verdade`, com `tabela-`. A lista de exclusão
+    as descartava junto com a mídia, a função devolvia `None` e o assunto ficava sem
+    pacote, sem aviso. O nome canônico (slug do assunto, que é a pasta de cima)
+    decide antes da exclusão."""
+    from aprofundamento_id import arquivo_principal
+    for slug in ("teste-de-hipoteses", "tabela-verdade", "report-de-auditoria"):
+        with tempfile.TemporaryDirectory() as d:
+            nota = _aprofundamento_com_nome_de_midia(Path(d), slug)
+            achado = arquivo_principal(nota.parent)
+            assert achado == nota, (slug, achado and achado.name)
+
+
 def _run_standalone():
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     falhas = 0

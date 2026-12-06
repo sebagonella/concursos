@@ -90,9 +90,7 @@ def _montar(d: Path, assuntos=("Crase", "Regência", "Concordância"), *,
                    "--concurso", concurso, "--materia", "Português")
         assert r.returncode == 0, r.stderr
     for aprof in sorted(p for p in out.glob("*/*--*") if p.is_dir()):
-        # `arquivo_principal` não acha a nota de um assunto cujo slug começa com
-        # prefixo de mídia (`teste-de-hipoteses`): aí vale o nome que o gerador deu
-        md = nlp.arquivo_principal(aprof) or next(aprof.glob(f"{aprof.parent.name}--*.md"))
+        md = nlp.arquivo_principal(aprof)
         # o arcabouço vem com placeholders; o pacote pula quem não foi preenchido
         md.write_text(re.sub(r"\{[A-Z_]{3,}\}", "conteúdo real escrito à mão",
                              md.read_text(encoding="utf-8")), encoding="utf-8")
@@ -830,13 +828,13 @@ def test_so_a_midia_sai_da_pasta_e_tipo_sem_recurso_vai_como_outros():
                      *(aprof / n for n in fica)]
         antes = {p.name: p.read_bytes() for p in intocados}
         _por_midia(aprof, "podcast", "podcast-bak", "slides")
-        # o assunto de slug `teste-…`: `arquivo_principal` não acha a nota, a pasta
-        # é pulada — e a nota, que começa com prefixo de mídia, NÃO é levada
+        # o assunto de slug `teste-…`: a nota começa com prefixo de mídia. Ela é a
+        # nota principal (o nome canônico decide antes da lista de exclusão), a
+        # pasta é migrada como as outras — e a nota NÃO é levada como mídia
         th = _aprof(conc, "teste-de-hipoteses")
-        assert nlp.arquivo_principal(th) is None
         nota_th = th / "teste-de-hipoteses--padrao--alfa--X_2026.md"
-        assert nota_th.exists()
-        th_antes = _hash_da_arvore(th)
+        assert nlp.arquivo_principal(th) == nota_th
+        nota_th_antes = nota_th.read_bytes()
 
         bkp = Path(d) / "bkp"
         rel, rc = mig.migrar(conc, bkp, aplicar=True)
@@ -852,8 +850,9 @@ def test_so_a_midia_sai_da_pasta_e_tipo_sem_recurso_vai_como_outros():
         manifesto = json.loads((bkp / "manifesto.json").read_text(encoding="utf-8"))
         assert sorted(a["recurso"] for a in manifesto["arquivos"]) == ["audio", "audio", "outros"]
 
-        assert _hash_da_arvore(th) == th_antes, "mexeu na pasta sem .md principal"
-        assert [p["pasta"] for p in rel["pacotes"]["pulados"]] == [_rel(conc, th)]
+        assert nota_th.read_bytes() == nota_th_antes, "levou ou alterou a nota do assunto"
+        assert rel["pacotes"]["pulados"] == []
+        assert (th / "_fonte-notebooklm.md").exists(), "assunto de slug `teste-…` sem pacote"
 
 
 # --------------------------------------------------------------------------- #
