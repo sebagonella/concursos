@@ -164,7 +164,7 @@ Google e quebra sem aviso. Sem a biblioteca, o pacote gerado aqui continua compl
 O histórico de versões vive no [CHANGELOG.md](CHANGELOG.md) — antes havia um roadmap
 aqui que repetia e contradizia o changelog.
 
-Versão atual: **0.20.1** — assunto cujo nome começa como mídia (`teste-de-hipoteses`, `tabela-verdade`) deixa de ficar sem pacote; a 0.20.0 trouxe `migrar_recursos_notebooklm.py`, que leva um vault da 0.18.0 ao recurso por link.
+Versão atual: **0.21.0** — o pacote do NotebookLM deixa de trazer os `arquivo_*`: nada é baixado e ninguém mais os consome; a 0.20.x trouxe `migrar_recursos_notebooklm.py` (vault da 0.18.0 para o recurso por link) e o pacote de assunto com nome de mídia.
 `padrao--pestana` vira `padrao--pestana+rosenthal`, levando junto mídia, flashcards,
 wikilinks e o notebook já criado; e localização por fonte, com `localizacao_2:` para a
 segunda). Na 0.7.2: correção de documentação — o `SKILL.md` ainda afirmava que a
