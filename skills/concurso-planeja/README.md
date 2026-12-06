@@ -3,7 +3,7 @@
 Plano de estudo **por pessoa** para um concurso que já está no vault — a partir de um
 questionário de perfil que a própria pessoa responde.
 
-Versão atual: **0.1.0** — cadastra quem vai estudar (`10-ESTUDO/{PESSOA}/`) e cuida do questionário de perfil: nota no vault, texto para mensagem, transcrição com simulação e leitura com pendências. O plano do período chega na 0.2.0.
+Versão atual: **0.2.0** — monta o plano do período (`planejar.py`) a partir de um check-in curto: ciclo pesado pela matriz da prova e pelo nível da pessoa, revisões a +1/+7/+30, simulado e discursiva; o progresso vem das caixas do plano e do check-in. Na 0.1.0: cadastro da pessoa e questionário de perfil.
 
 ## Por que existe
 
@@ -20,12 +20,21 @@ fez — e guardar isso separado.
                                    perfil.py questionario ──> texto para mandar por mensagem
 resposta colada ──> agente transcreve (JSON) ──> perfil.py preencher ──> perfil.md respondido
                                                  perfil.py ler ──> respostas + pendências
+
+a cada período:
+checkin.py novo ──> checkins/<período>.md ──> (resposta: nota ou mensagem) ──> checkin.py preencher
+perfil + check-in + matriz da prova (.meta.json) + mapas + assuntos + planos anteriores
+    ──> planejar.py ──> planos/<período>.md (a pessoa marca) + planos/<período>.json (o que é cada item)
 ```
 
 | Peça | O que é |
 |---|---|
 | `scripts/perfil.py` | As perguntas (`CAMPOS`, fonte única), o texto para mensagem, o roteiro em JSON (`--json`), a leitura e o preenchimento |
 | `scripts/iniciar_pessoa.py` | Cria a pasta da pessoa e o perfil em branco; com `--copiar-respostas-de`, traz as respostas de outra versão do concurso |
+| `scripts/checkin.py` | O check-in do período: a nota (tempo de cada dia, o que foi feito do plano anterior, o que rever, o que mudou), o texto para mensagem, a leitura e o preenchimento |
+| `scripts/planejar.py` | O planejador: ciclo por matéria, revisões, simulado, discursiva; simula por padrão |
+| `scripts/conteudo.py` | O que o plano lê do concurso: matriz da prova, tópicos dos mapas (com o id da concurso-aprofunda), assuntos pelo `topico_id`, provas anteriores |
+| `scripts/progresso.py` | O que a pessoa fez: caixas dos planos dela e `feitos::` dos check-ins, seguindo a cadeia de versões do concurso |
 | `scripts/planeja_comum.py` | Leitura do `.meta.json`, matérias do cargo, versão viva, apelido → pasta, escrita atômica e backup fora do vault |
 | `assets/templates/perfil.md.tpl` | A moldura da nota (frontmatter e instruções); as perguntas vêm do `perfil.py` |
 
@@ -35,10 +44,12 @@ O que vai para o vault:
 {CONCURSO}/{CARGO}/10-ESTUDO/{PESSOA}/
     perfil.md        questionário respondido: uma resposta por linha `campo:: valor`
                      e a tabela de matérias com o nível (0 a 3) e se gosta
+    checkins/AAAA-MM-DD--AAAA-MM-DD.md   o check-in de cada período
+    planos/AAAA-MM-DD--AAAA-MM-DD.md     o plano: um item por linha, com caixa e id
+    planos/AAAA-MM-DD--AAAA-MM-DD.json   o que é cada item (tipo, matéria, unidade, etapa…)
 ```
 
-Os planos (`planos/`), o painel e os simulados da pessoa entram na mesma pasta nas
-próximas versões.
+O painel e os simulados da pessoa entram na mesma pasta nas próximas versões.
 
 ## Uso
 
@@ -47,6 +58,10 @@ python3 scripts/iniciar_pessoa.py --concurso-dir <CONCURSO> --cargo AGENTE-COMER
 python3 scripts/perfil.py questionario --concurso-dir <CONCURSO> --cargo AGENTE-COMERCIAL [--json]
 python3 scripts/perfil.py preencher <perfil.md> --respostas respostas.json [--aplicar] [--forcar]
 python3 scripts/perfil.py ler <perfil.md>
+python3 scripts/checkin.py novo --pessoa-dir <…/10-ESTUDO/APELIDO> --inicio AAAA-MM-DD --fim AAAA-MM-DD [--aplicar]
+python3 scripts/checkin.py mensagem <checkin.md>
+python3 scripts/checkin.py preencher <checkin.md> --respostas checkin.json [--aplicar] [--forcar]
+python3 scripts/planejar.py <checkin.md> [--aplicar] [--forcar]
 ```
 
 O formato do JSON de respostas está em [`examples/respostas-exemplo.json`](examples/respostas-exemplo.json).
@@ -56,7 +71,8 @@ as regras, no [`CONVENCOES.md`](CONVENCOES.md).
 ## Testes
 
 ```bash
-python3 scripts/tests/test_smoke.py
+python3 scripts/tests/test_smoke.py      # cadastro e questionário
+python3 scripts/tests/test_planejar.py   # check-in, plano e progresso
 ```
 
 Sem rede e sem pytest. As fixtures espelham o `.meta.json` real do BB_2027_PREVISTO e o da
