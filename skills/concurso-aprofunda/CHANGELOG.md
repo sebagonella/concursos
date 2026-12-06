@@ -68,13 +68,13 @@ migração.
   editar o frontmatter por fora. Quem não os passa vê o comportamento de antes.
 
 ### Testes
-- `tests/test_migrar_recursos_notebooklm.py`: 39 testes, sobre um vault misto montado
+- `tests/test_migrar_recursos_notebooklm.py`: 40 testes, sobre um vault misto montado
   pelos geradores reais com o pacote real da 0.18.0. Cada garantia tem o seu —
   simulação sem um byte alterado, JSON da aplicação igual ao da simulação, segunda
   passada sem mudança, recusas do `--backup-dir`, espaço, falha de cópia e de hash
   com retomada, manifesto antes do `unlink`, link simbólico, remoção byte a byte da
-  tarefa —, e 30 mutações do script foram conferidas contra a suíte. A
-  `test_smoke.py` segue com 174.
+  tarefa, e o pacote em `conferir` fechando com o `registrar_recurso.py` real —, e 30
+  mutações do script foram conferidas contra a suíte. A `test_smoke.py` segue com 174.
 
 ## [0.19.0] - 2026-12-05
 
