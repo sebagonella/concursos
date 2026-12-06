@@ -46,7 +46,7 @@ mesmo nos dois lugares, então dá para saltar direto.
 
 - **Metadata em `.meta.json`** (não YAML). Deve conter o **conteúdo programático integral** (`materias[].topicos`) — o motor de diff depende disso — e o `edital_hash` (SHA-256) para detectar edital alterado.
 
-- **Nunca sobrescrever versão anterior** numa reconciliação. Gera-se `V1-PREVISTO` → `V2-OFICIAL` → `V3-RETIFICADO`, lado a lado, preservando o progresso do usuário.
+- **Nunca sobrescrever versão anterior** numa reconciliação — **nem renomear a pasta dela**. A versão oficial nasce ao lado, como `{ORGAO}_{ANO}`, e a anterior fica onde está, byte a byte (`reconciliar.py` prova por hash). `V1-PREVISTO` → `V2-OFICIAL` → `V3-RETIFICADO` são **rótulos no `.meta.json`** (`versao`, `reconciliado_de`), não nomes de pasta; a versão viva é a que nenhuma irmã declara em `reconciliado_de` (`versoes.py`), nunca a que o sufixo sugere. O desenho antigo renomeava a prevista para `…_V1-PREVISTO`, e o nome da pasta está dentro do conteúdo: no BB, em 168 nomes de arquivo, 112 `concurso:`, 56 `nome_notebook`, 56 baralhos (a tag `flashcards/<concurso>/`) e 36 links por caminho, fora o radar. Renomear quebrava tudo isso de uma vez, em silêncio.
 
 - **Direitos autorais (Modelo 2)**: a Etapa 2 **não** extrai o texto integral de livros protegidos. Do livro entram apenas localização (páginas) e **trechos curtos citados**. O resumo é sempre original, escrito do zero. Não relaxar isso.
 

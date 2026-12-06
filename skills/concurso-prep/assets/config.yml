@@ -38,8 +38,8 @@ previsto:
 
 # Reconciliação (quando o edital oficial sai)
 reconciliacao:
-  sufixo_v1: "_V1-PREVISTO"     # versão prevista, arquivada
-  sufixo_v2: "_V2-OFICIAL"      # versão oficial, ativa
+  # A pasta NUNCA é renomeada: a oficial nasce ao lado, como {ORGAO}_{ANO}, e a versão
+  # (V1-PREVISTO, V2-OFICIAL...) é rótulo no .meta.json — ver scripts/versoes.py.
   limiar_similaridade: 0.72     # acima disso = "alterado"; abaixo = removido/novo
   migrar_progresso_automatico: true   # copia "Meu resumo" e checkboxes de tópicos idênticos
   arquivo_diff: "00-DIFF-PREVISTO-VS-OFICIAL.md"

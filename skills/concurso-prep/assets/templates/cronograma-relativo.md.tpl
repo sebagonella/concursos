@@ -55,4 +55,4 @@ Sem data de prova definida. Avance no seu próprio ritmo, seguindo a ordem de pr
 
 1. Baixe o edital oficial para `99_INBOX/OUTROS/`
 2. Rode: `concurso-prep --reconciliar --edital "99_INBOX/OUTROS/{edital-oficial}.pdf" --cargo "{CARGO_NOME}" --modo oficial`
-3. A skill preserva todo o seu progresso (V1-PREVISTO) e gera a V2-OFICIAL com datas + relatório de diferenças.
+3. A skill não toca nesta versão (seu progresso fica onde está) e gera a versão oficial em pasta ao lado, com datas e o relatório do que mudou.

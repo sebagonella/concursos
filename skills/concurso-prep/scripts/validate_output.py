@@ -19,6 +19,8 @@ Checks executados:
     radar tem de falar da PASTA em que estao — copia de outro concurso que nao
     trocou o identificador
 11. Link por caminho que passa por uma pasta de concurso tem de existir COMO caminho
+12. Cadeia de versoes (`versoes.py`): `reconciliado_de` aponta para uma irma que
+    existe, a versao nova tem o `00-DIFF`, e a cadeia e' uma linha (sem bifurcar)
 
 Metadata lida de .meta.json (JSON nativo, preferido). Fallback legado: .meta.yml.  [item 11]
 
@@ -833,6 +835,42 @@ def aplicar_versao_leve(root: Path, meta: dict, results: dict) -> list[str]:
     return issues
 
 
+def check_versoes(root: Path, meta: dict) -> list[str]:
+    """A cadeia de versoes fecha? (a pasta nunca e' renomeada: versao e' metadado.)
+
+    Quem amarra a versao oficial 'a prevista e' o `reconciliado_de` do `.meta.json`.
+    Campo que aponta para pasta que nao existe, duas versoes dizendo que substituem
+    a mesma, ou versao nova sem o relatorio do que mudou sao estados que so' aparecem
+    quando a reconciliacao parou no meio — e radar e site decidem qual versao esta'
+    viva lendo exatamente isso.
+    """
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import versoes
+    d = versoes.descrever(root)
+    issues = []
+    if d["erro"]:
+        issues.append(f"VERSÕES: {d['erro']}")
+    if d["reconciliado_de"]:
+        if not d["antecessora_existe"]:
+            issues.append(f"VERSÕES: `reconciliado_de: {d['reconciliado_de']}` aponta para "
+                          "uma pasta que não existe ao lado desta")
+        if d["prevista"]:
+            issues.append("VERSÕES: versão PREVISTA declarando `reconciliado_de` — quem "
+                          "substitui é a oficial")
+        if not meta.get("versao"):
+            issues.append("VERSÕES: `reconciliado_de` sem `versao` no .meta.json")
+        if not list(root.glob("00-DIFF-*.md")):
+            issues.append("VERSÕES: `reconciliado_de` declarado e nenhum `00-DIFF-*.md` na "
+                          "raiz — a reconciliação não terminou (rode `reconciliar.py`)")
+    elif meta.get("reconciliado_de"):
+        issues.append(f"VERSÕES: `reconciliado_de: {meta['reconciliado_de']!r}` não é o nome "
+                      "de uma pasta irmã")
+    if d["substituida_por"] and not d["erro"]:
+        issues.append(f"INFO: esta versão foi substituída por {', '.join(d['substituida_por'])}"
+                      f" — a versão viva é {d['viva']}")
+    return issues
+
+
 def problemas_novos(results: dict, base: dict) -> tuple[dict, list[str]]:
     """({check: [problemas que a base não tinha]}, [problemas da base que sumiram])."""
     def reais(issues):
@@ -902,6 +940,7 @@ def main():
     else:
         results["cronograma"] = check_cronograma_oficial(args.path, meta)
     results["identidade"] = check_identidade(args.path, meta)
+    results["versoes"] = check_versoes(args.path, meta)
     if meta.get("gerado_sem") or str(meta.get("base_previsao", "")).lower() == "composta":
         results["versao_leve"] = aplicar_versao_leve(args.path, meta, results)
 

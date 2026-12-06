@@ -117,7 +117,7 @@ flowchart TB
     E5 --> afout["🎯 <b>Aferição no vault</b><br/>nota por nível e por prova · lacunas nomeadas<br/><i>⬜ sem material fica FORA do denominador</i>"]
     afout -.->|"o que corrigir"| E2
 
-    ret["♻️ <b>Edital saiu ou foi retificado</b><br/><code>concurso-prep --reconciliar</code> · diff_editais compara o programa<br/>V1-PREVISTO → V2-OFICIAL → V3-RETIFICADO, <b>lado a lado</b><br/><i>nunca sobrescreve: preserva o progresso já marcado</i>"]
+    ret["♻️ <b>Edital saiu ou foi retificado</b><br/><code>concurso-prep --reconciliar</code> · diff_editais compara o programa<br/>versão nova <b>ao lado</b> da anterior, que não é renomeada<br/><i>nunca sobrescreve: preserva o progresso já marcado</i>"]
     vaultA -.-> ret
     ret -.-> vaultA
 
@@ -145,7 +145,7 @@ Mermaid não renderiza. Por que este desenho e não outro está em
 ### Destaques
 
 - **Modo previsto**: começa a estudar antes do edital sair, usando o edital anterior como proxy (cronograma sem datas, tudo marcado como provisório).
-- **Reconciliação e retificação**: quando o edital sai (ou é retificado), gera nova versão lado a lado (`V1-PREVISTO` → `V2-OFICIAL` → `V3-RETIFICADO`), com diff de conteúdo programático e de estrutura da prova (vagas, salário, nº de questões), preservando o progresso já feito.
+- **Reconciliação e retificação**: quando o edital sai (ou é retificado), gera nova versão em pasta ao lado — a anterior não é renomeada nem alterada; `V1-PREVISTO` → `V2-OFICIAL` → `V3-RETIFICADO` são rótulos no `.meta.json` —, com diff de conteúdo programático e de estrutura da prova (vagas, salário, nº de questões), preservando o progresso já feito.
 - **Reaproveitamento entre concursos**: se um assunto já foi aprofundado com o mesmo livro em outro concurso, a skill detecta e reaproveita em vez de refazer.
 - **Localização automática no livro**: casa cada assunto do edital com as páginas do livro (via sumário ou densidade de termos), com score de confiança — e marca como pendência o que não achou com segurança.
 - **Vários aprofundamentos por assunto**: o mesmo assunto pode ter versões de fontes diferentes e em dois níveis (padrão para revisão, detalhado para domínio), selecionáveis no site.

@@ -125,7 +125,7 @@ diferentes ganham slugs distintos — nome de arquivo repete entre subpastas.
 | `01-EDITAL/dossie-evidencias.md` | `concurso-prep` (o agente, do template `dossie-base-composta.md.tpl`) | Dossiê do concurso inaugural: certo, provável, especulativo | sim — documento |
 | `01-EDITAL/base-composta.json` | `concurso-prep` (`compor_base.py --out`) | A base composta, no contrato da Etapa 2 | não — dado de trabalho |
 | `01-EDITAL/certos.json` · `equivalencias.json` | o agente da `concurso-prep` | Entradas do `compor_base.py` (`--certos`, `--equivalencias`). O `equivalencias.json` é lido também pelo `diff_editais.py` na reconciliação: com a V1 dada como pasta, ele procura `*/01-EDITAL/equivalencias.json` e usa se houver exatamente um. *Não confirmado* para o `certos.json`: o `SKILL.md` dá o nome, mas a pasta não é fixada por código — é onde a árvore do ensaio da ANPD o tem | não — dado de trabalho |
-| `01-EDITAL/documentos-oficiais/*.pdf` | *não confirmado:* nenhuma skill escreve nem cita esta pasta; existe na árvore do ensaio da ANPD, posta por script avulso | Atos do próprio concurso (portaria de autorização, contrato da banca, termo de referência) | sim — anexos, no grupo **Documentos oficiais** |
+| `01-EDITAL/documentos-oficiais/*.pdf` | posta à mão (ou por script avulso) na versão prevista; na reconciliação, `concurso-prep` (`reconciliar.py`) a copia para a versão oficial | Atos do próprio concurso (portaria de autorização, contrato da banca, termo de referência) | sim — anexos, no grupo **Documentos oficiais** |
 | `02-CRONOGRAMA/cronograma-macro.md` · `cronograma-semanal.md` · `cronograma-relativo.md` | `concurso-prep` | O relativo substitui os de data no modo previsto | sim — documentos |
 | `03-MAPAS-*/{NN}-{materia}.md` | `concurso-prep` (agente `materia-mapper`) | O mapa de uma matéria (§2) | sim — aba Plano; os itens entram nas tarefas |
 | `03-MAPAS-*/00-INDICE.md` | `concurso-prep` | Índice dos mapas, para o Obsidian | não |
@@ -207,7 +207,23 @@ profundidade é frágil de editar à mão.
 | `base_composta_sha256` | string SHA-256 dos bytes de `01-EDITAL/base-composta.json` | prep (versão leve) | prep (validador) |
 | `gerado_sem[]` | lista de rótulo: `mapas de matéria`, `cronograma`, `análise de banca`, `pasta do cargo`, `sinergia` | prep (versão leve) | prep (validador: não cobra o declarado, e confere a declaração) |
 | `estrutura_prova.estimada` | bool | prep (`compor_base.py`) | prep (diff: divergência vira "estimativa não confirmada") |
+| `versao` | rótulo: `V1-PREVISTO`, `V2-OFICIAL`, `V3-RETIFICADO` | prep (`reconciliar.py`; a versão leve já nasce com `V1-PREVISTO`) | prep (`versoes.py`, validador) |
+| `reconciliado_de` | nome da pasta **irmã** que esta versão substitui | prep (`reconciliar.py`) | prep (`versoes.py`: a versão viva é a que nenhuma irmã declara aqui; validador) |
+| `data_reconciliacao` · `reconciliacao` | `YYYY-MM-DD` · contagem do diff (matérias, confirmadas, tópicos mantidos/alterados/…) | prep (`reconciliar.py`) | — (registro) |
 | `datas_previstas` | `{chave: YYYY-MM-DD}` — `edital`, `prova_objetiva_e_discursivas` ou as chaves de `datas_chave` | prep (versão leve) | prep (diff: estimativas conferidas) |
+
+**A pasta nunca é renomeada; a versão é metadado.** Na reconciliação a versão oficial
+nasce em pasta nova, ao lado (`{ORGAO}_{ANO}`), e a prevista fica onde está. Quem liga as
+duas é `reconciliado_de`, e quem responde "qual é a versão viva?" é `versoes.py` — nunca
+o sufixo do nome. `reconciliar.py` é o único que grava esses campos, e o que ele faz com
+cada parte da pasta anterior é fixo:
+
+| Da pasta anterior | Na reconciliação |
+|---|---|
+| `.notebooklm.json`, `01-EDITAL/documentos-oficiais/`, `04-MATERIAIS/leis-baixadas/`, `05-HISTORICO-CONCURSO/provas-anteriores/` | **copiado** como está (é do concurso e continua valendo). Copia se ausente; igual = nada; diferente = conflito, e fica o da pasta nova. Os `00-INDICE.md` não são copiados: a skill os regera |
+| `01-EDITAL/dossie-evidencias.md`, `base-composta.json`, `certos.json`, `equivalencias.json`, `edital-proxy.pdf`, `05-HISTORICO-CONCURSO/editais-de-referencia/`, `editais-anteriores/` | **fica só na anterior** (é a base da previsão); o `00-DIFF` da nova aponta para lá |
+| mapas, cronograma, índices, sinergia, discursiva, títulos, `99-Status.md` | **regerado** do edital oficial pela skill, na pasta nova |
+| `03-APROFUNDAMENTO/`, `09-RADAR/` | **não é desta skill**: continua na anterior até a skill dona levar; o relatório lista como pendência |
 
 **`cargos_ids`, não `cargos`.** Rotear pelo nome do cargo cria pastas como
 `EDAS Serviço Social/`. O schema (`skills/concurso-prep/assets/schema-edital.json`)
