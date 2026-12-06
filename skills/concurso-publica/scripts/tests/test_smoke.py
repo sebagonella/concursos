@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from html import escape as _escapar_html
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,9 +52,22 @@ def _dir_assunto(out: Path, concurso: str, assunto: str,
 # usa os MESMOS, em vez de inventar um concurso próprio.
 from fixture_concurso import (  # noqa: E402
     _mat_vault, _montar_concurso, _montar_secoes,
-    _pack_como_a_aprofunda_gera, _template_pack,
-    APROF_CRASE, NOME_BASE_CRASE, dir_aprof_crase,
+    _pack_como_a_aprofunda_gera, _registrar_recurso, _template_pack,
+    APROF_CRASE, CONCURSO_FIX, NOME_BASE_CRASE, dir_aprof_crase,
+    LINK_AUDIO_CRASE, LINK_MAPA_CRASE,
 )
+
+# Pacote REAL do gerador da concurso-aprofunda 0.18.0, congelado: quatro seções de
+# prompt, chaves `arquivo_*`, seção "Arquivos gerados" e checklist. É o que o vault
+# ainda tem enquanto não for migrado, e o site lê o vault como ele está.
+PACOTE_V1 = Path(__file__).resolve().parent / "fixture-pacote-0.18.0.md"
+
+
+def _linhas_do_recurso(h: str, chave: str) -> list[str]:
+    """Os `<li>` de um recurso nos blocos "Recursos no NotebookLM" da página de um
+    assunto — um por aprofundamento, na ordem das abas."""
+    return re.findall(rf'<li class="recurso[^"]*" data-recurso="{chave}">.*?</li>',
+                      h, re.S)
 
 
 
@@ -132,17 +146,32 @@ def test_coleta_estrutura_completa():
         assert [e["tipo"] for e in _escopos(m)] == ["comum", "cargo"]
 
 
-def test_midias_por_presenca():
+def test_recursos_vem_dos_links_do_pacote():
+    """O recurso existe quando o pacote tem o LINK dele. Sem link é `None`, sem
+    quebrar — e arquivo de mídia na pasta não cria recurso nenhum."""
+    import recursos_notebooklm as rnb
     with tempfile.TemporaryDirectory() as d:
-        base = _montar_concurso(Path(d) / "TESTE_2026", com_midias=True)
+        base = _montar_concurso(Path(d) / "TESTE_2026", com_midia_local=True)
         m = _rodar(base)
         assuntos = {a["slug"]: a for a in _materias(m)[0]["assuntos"]}
         crase = assuntos["crase"]
-        assert crase["midias"]["podcast"] == f"podcast-{NOME_BASE_CRASE}.m4a"
-        assert crase["midias"]["mapa_mental"] == f"mapa-mental-{NOME_BASE_CRASE}.png"
-        assert crase["midias"]["video"] is None      # ausente = None, sem quebrar
+        assert list(crase["recursos"]) == list(rnb.CHAVES), "os seis, na ordem da tabela"
+        assert crase["recursos"]["audio"] == LINK_AUDIO_CRASE
+        assert crase["recursos"]["mapa_mental"] == LINK_MAPA_CRASE
+        for chave in ("video", "cartoes", "teste", "relatorio"):
+            assert crase["recursos"][chave] is None, chave     # sem link = None
+        ap = crase["aprofundamentos"][0]
+        assert ap["recursos"] == crase["recursos"]
+        assert "midias" not in crase and "midias" not in ap
         reg = assuntos["regencia-verbal-e-nominal"]
-        assert all(v is None for v in reg["midias"].values())
+        assert all(v is None for v in reg["recursos"].values())
+    # sem link, a mídia baixada que estiver na pasta NÃO vira recurso
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026", com_recursos=False,
+                                com_midia_local=True)
+        crase = next(a for a in _materias(_rodar(base))[0]["assuntos"]
+                     if a["slug"] == "crase")
+        assert all(v is None for v in crase["recursos"].values()), crase["recursos"]
 
 
 def test_flashcards_nome_divergente_tolerado():
@@ -467,7 +496,7 @@ def test_build_nao_escreve_no_vault():
     `write_text` que gravasse o mesmo conteúdo passaria por um diff de hash só.
     """
     with tempfile.TemporaryDirectory() as d:
-        base = _montar_concurso(Path(d) / "TESTE_2026", com_midias=True)
+        base = _montar_concurso(Path(d) / "TESTE_2026", com_midia_local=True)
         antes = _impressao_da_arvore(base)
         assert antes, "fixture vazia não prova nada"
         _construir(base, Path(d) / "site")
@@ -524,17 +553,43 @@ def test_builder_gera_paginas_e_assets():
         assert (_dir_assunto(out, "teste_2026", "crase") / "index.html").exists()
 
 
-def test_builder_embute_midia_presente_e_omite_ausente():
+def test_recurso_com_link_vira_botao_abrir_e_sem_link_aponta_o_prompt():
+    """Em cada aprofundamento, o bloco "Recursos no NotebookLM" traz os SEIS
+    recursos: com link, "Abrir" leva ao NotebookLM em outra aba; sem link, "ver
+    prompt" leva ao cartão daquele prompt na página do pacote. Nada é embutido —
+    nem quando a mídia baixada ainda está na pasta."""
+    import recursos_notebooklm as rnb
     with tempfile.TemporaryDirectory() as d:
-        base = _montar_concurso(Path(d) / "TESTE_2026", com_midias=True)
+        base = _montar_concurso(Path(d) / "TESTE_2026", com_midia_local=True)
         out = Path(d) / "site"
         _construir(base, out)
-        crase = (_dir_assunto(out, "teste_2026", "crase") / "index.html").read_text(encoding="utf-8")
-        assert "<audio controls" in crase          # tem podcast
-        assert f"media/{APROF_CRASE}/podcast-{NOME_BASE_CRASE}.m4a" in crase
-        assert "<video" not in crase               # não tem vídeo -> seção ausente
-        assert (_dir_assunto(out, "teste_2026", "crase")
-                / "media" / APROF_CRASE / f"podcast-{NOME_BASE_CRASE}.m4a").exists()
+        pasta = _dir_assunto(out, "teste_2026", "crase")
+        crase = (pasta / "index.html").read_text(encoding="utf-8")
+        assert "Recursos no NotebookLM" in crase
+        # os seis, na ordem da tabela, uma vez cada (há um aprofundamento só)
+        assert re.findall(r'data-recurso="([a-z_]+)"', crase) == list(rnb.CHAVES)
+
+        audio = _linhas_do_recurso(crase, "audio")[0]
+        assert f'href="{_escapar_html(LINK_AUDIO_CRASE)}"' in audio, audio
+        assert 'target="_blank"' in audio and 'rel="noopener noreferrer"' in audio
+        assert ">Abrir</a>" in audio and "ver prompt" not in audio
+        assert 'class="recurso"' in audio                  # não é pendência
+
+        video = _linhas_do_recurso(crase, "video")[0]       # sem link
+        assert "pendente" in video and ">Abrir</a>" not in video
+        ancora = f"prompt-video--{APROF_CRASE}"
+        assert f'href="notebooklm/index.html#{ancora}"' in video, video
+        assert "ver prompt" in video
+        pacote = (pasta / "notebooklm" / "index.html").read_text(encoding="utf-8")
+        assert f'id="{ancora}"' in pacote, "o prompt apontado tem de existir no pacote"
+
+        # o link sai do site; a mídia não entra nele
+        for tag in ("<audio", "<video", "<img", "<iframe", "<embed", "<object"):
+            assert tag not in crase, f"{tag} na página do assunto"
+        assert not (pasta / "media").exists()
+        quebrados, orfas = _auditar_links(out)
+        assert not quebrados, quebrados
+        assert not orfas, orfas
 
 
 
@@ -749,10 +804,10 @@ def test_resolvedor_global_atravessa_materia():
 
 def test_rotas_tem_tres_classes_de_alvo():
     """Nem todo alvo de wikilink é página: flashcards são artefato embutido (viram
-    âncora) e mídia é arquivo copiado. Sem essa distinção os wikilinks de mídia dos
-    pacotes NotebookLM viram parede de link morto."""
+    âncora) e anexo de seção é arquivo copiado. Mídia do NotebookLM NÃO é alvo: o
+    site não a copia, então não há rota — nem com o arquivo ainda na pasta."""
     with tempfile.TemporaryDirectory() as d:
-        base = _montar_concurso(Path(d) / "TESTE_2026", com_midias=True)
+        base = _montar_concurso(Path(d) / "TESTE_2026", com_midia_local=True)
         m = sc.coletar_concurso(base)
         rotas, plano = sb.montar_rotas(m, "teste_2026")
 
@@ -761,12 +816,14 @@ def test_rotas_tem_tres_classes_de_alvo():
         assert rotas.rota_de("crase") == f"{raiz_a}/index.html"
         # artefato embutido -> âncora na página que o hospeda
         assert rotas.rota_de(f"flashcards-{NOME_BASE_CRASE}") == f"{raiz_a}/index.html#flashcards"
-        # arquivo copiado -> caminho da mídia dentro do site
-        assert rotas.rota_de(f"podcast-{NOME_BASE_CRASE}.m4a") \
-            == f"{raiz_a}/media/{APROF_CRASE}/podcast-{NOME_BASE_CRASE}.m4a"
         # anexo de seção -> caminho do arquivo dentro do site
         assert rotas.rota_de("lei-1234-1990.pdf") \
             == "teste_2026/comum/materiais/arquivos/leis-baixadas/lei-1234-1990.pdf"
+        # mídia baixada -> sem rota: nada é copiado, nada há para apontar
+        assert (dir_aprof_crase(base) / f"podcast-{NOME_BASE_CRASE}.m4a").exists()
+        assert rotas.rota_de(f"podcast-{NOME_BASE_CRASE}.m4a") is None
+        assert rotas.rota_de(f"mapa-mental-{NOME_BASE_CRASE}.png") is None
+        assert not [r for r in rotas._por_nome.values() if "/media/" in r]
         # o plano cobre capa, os dois escopos, suas seções, documentos e assuntos
         tipos = [p["tipo"] for p in plano]
         assert tipos[0] == "capa"
@@ -813,35 +870,36 @@ def test_escopo_vem_do_primeiro_componente_do_caminho():
     assert sc.cargo_de(Path("/outro/lugar"), base) == "_GERAL"
 
 
-def test_midia_do_assunto_e_uniao_dos_aprofundamentos():
-    """Regressão: `midias` era herdada do aprofundamento PRINCIPAL, então um assunto
-    cuja mídia estivesse no aprofundamento secundário aparecia sem mídia. No vault
-    real era o caso do único assunto com podcast, vídeo e mapa mental — o site
-    anunciava "0 com áudio" na matéria inteira.
+def test_recurso_do_assunto_e_uniao_dos_aprofundamentos():
+    """Regressão: a presença era herdada do aprofundamento PRINCIPAL, então um
+    assunto cujo recurso estivesse no aprofundamento secundário aparecia sem nada.
+    No vault real era o caso do único assunto com podcast, vídeo e mapa mental — o
+    site anunciava "0 com áudio" na matéria inteira.
 
     A união não pode depender da ordem, e este teste tem de continuar exercitando o
-    caso difícil: a mídia fica no aprofundamento que NÃO é o principal. Como hoje o
-    principal é o `padrao`, é o `detalhado` que carrega o arquivo — o inverso do
-    arranjo original, mesma propriedade.
+    caso difícil: o link fica no aprofundamento que NÃO é o principal. Como hoje o
+    principal é o `padrao`, é o `detalhado` que o carrega.
     """
     with tempfile.TemporaryDirectory() as d:
-        base = _montar_concurso(Path(d) / "TESTE_2026", com_midias=False)
+        base = _montar_concurso(Path(d) / "TESTE_2026", com_recursos=False)
         alvo = _mat_vault(base) / "assuntos" / "crase"
-        # o `padrao--pestana` da fixture ordena primeiro e está SEM mídia
-        # (`com_midias=False`); o detalhado, criado aqui, é quem a carrega
+        # o `padrao--pestana` da fixture ordena primeiro e está SEM link
+        # (`com_recursos=False`); o detalhado, criado aqui, é quem o carrega
         p = alvo / "detalhado--pestana"
         p.mkdir(parents=True)
-        (p / "crase--detalhado--pestana.md").write_text(
+        (p / f"crase--detalhado--pestana--{CONCURSO_FIX}.md").write_text(
             '---\ntitle: "Crase"\nfontes: "Pestana"\n---\nx\n', encoding="utf-8")
-        (p / "podcast-crase--detalhado--pestana.m4a").write_bytes(b"A")
+        _pack_como_a_aprofunda_gera(p)
+        _registrar_recurso(p, "audio", LINK_AUDIO_CRASE)
 
         a = sc.coletar_assunto(alvo)
         assert a["aprofundamentos"][0]["nivel"] == "padrao"         # principal
-        assert a["aprofundamentos"][0]["midias"]["podcast"] is None
-        assert a["midias"]["podcast"], "presença deve ser a UNIÃO, não a do principal"
+        assert a["aprofundamentos"][0]["recursos"]["audio"] is None
+        assert a["recursos"]["audio"] == LINK_AUDIO_CRASE, \
+            "presença deve ser a UNIÃO, não a do principal"
 
         m = sc.coletar_materia(alvo.parent.parent)
-        assert m["n_com_podcast"] == 1
+        assert m["n_com_audio"] == 1
 
 
 def test_rebuild_nao_deixa_pasta_do_layout_antigo():
@@ -1142,7 +1200,7 @@ def test_agrupamento_por_topico_usa_o_vinculo_gravado_nao_o_slug():
     agora existe dado gravado pela Etapa 2 — e dado gravado não é inferência."""
     def _assunto(slug, titulo, topicos):
         return {"slug": slug, "titulo": titulo, "topico_id": topicos,
-                "progresso": {"total": 0, "feitos": 0}, "midias": {},
+                "progresso": {"total": 0, "feitos": 0}, "recursos": {},
                 "flashcards": {}, "niveis": [], "n_fontes": 0,
                 "n_aprofundamentos": 1, "fontes": []}
 
@@ -1323,7 +1381,7 @@ def test_todo_card_aprofundado_diz_quantas_fontes():
     # e a linha de contexto não repete o que o selo já disse. Conta só o texto
     # VISÍVEL: o `title=` é tooltip, e lá o nome da fonte é legítimo.
     card = sb.card_assunto({**proprio, "titulo": "Copywriting", "slug": "copywriting",
-                            "progresso": {"total": 0, "feitos": 0}, "midias": {},
+                            "progresso": {"total": 0, "feitos": 0}, "recursos": {},
                             "flashcards": {}, "sinais": {}}, "x/index.html")
     visivel = re.sub(r'\s\w+="[^"]*"', "", card)
     assert visivel.lower().count("aterial próprio") == 1, \
@@ -1351,7 +1409,7 @@ def test_agrupamento_por_topico_nao_vira_moldura_sem_conteudo():
     para o card — a mesma informação do edital, sem a moldura."""
     def _a(slug, tid, titulo=None):
         return {"slug": slug, "titulo": titulo or slug, "topico_id": [tid],
-                "progresso": {"total": 0, "feitos": 0}, "midias": {},
+                "progresso": {"total": 0, "feitos": 0}, "recursos": {},
                 "flashcards": {}, "niveis": [], "n_fontes": 0,
                 "n_aprofundamentos": 1, "fontes": []}
 
@@ -1698,11 +1756,24 @@ def test_exemplo_do_modelo_constroi_de_verdade():
 
     # o pacote é a outra metade do contrato, e era onde o exemplo estava velho:
     # trazia `roteiro: []` congelado em mapa mental e report
-    pack = _materias(modelo)[0]["assuntos"][0]["aprofundamentos"][0]["pack_notebooklm"]
+    import recursos_notebooklm as rnb
+    assunto = _materias(modelo)[0]["assuntos"][0]
+    ap = assunto["aprofundamentos"][0]
+    pack = ap["pack_notebooklm"]
     assert pack["nome_notebook"], "exemplo sem nome do notebook: regere-o"
+    assert [q["chave"] for q in pack["prompts"]] == list(rnb.CHAVES), \
+        "exemplo sem os seis recursos: regere-o"
     for q in pack["prompts"]:
         assert q["roteiro"], f'exemplo com roteiro vazio em {q["chave"]}'
-        assert q["arquivo_saida"], f'exemplo sem arquivo de saída em {q["chave"]}'
+        assert "arquivo_saida" not in q, "exemplo do tempo da mídia baixada: regere-o"
+    # o recurso é link — e o exemplo mostra os dois casos, com e sem
+    assert list(ap["recursos"]) == list(rnb.CHAVES) == list(assunto["recursos"])
+    assert ap["recursos"]["audio"] == pack["links"]["audio"] == LINK_AUDIO_CRASE
+    assert ap["recursos"]["video"] is None
+    assert "midias" not in ap and "midias" not in assunto
+    assert modelo["avisos"] == []
+    assert modelo["midia_local_ignorada"] == {"arquivos": 0, "bytes": 0, "pastas": []}
+    assert "n_com_recurso" in materia["cobertura"] and "n_com_audio" in materia
 
     h = sb.bloco_plano(materia, _RotasFalsas(), "c/e/materias/x/index.html")
     assert "Pegadinhas da Quadrix neste tópico" in h
@@ -2463,81 +2534,210 @@ def test_roteiro_le_instrucao_que_nao_e_bullet():
     assert "P" not in r, "conteúdo do prompt não vaza para o roteiro"
 
 
-def test_todo_geravel_tem_roteiro_e_nome_de_arquivo():
+def test_todo_recurso_tem_prompt_e_roteiro():
     """Contra a falha silenciosa: roteiro vazio passou por versões porque nada
-    afirmava que roteiro vazio é defeito."""
+    afirmava que roteiro vazio é defeito. Vale para os SEIS recursos, na ordem da
+    tabela — que é a ordem em que o site os mostra."""
+    import recursos_notebooklm as rnb
     with tempfile.TemporaryDirectory() as d:
         base = _montar_concurso(Path(d) / "TESTE_2026")
         pack = sc.coletar_pack_notebooklm(dir_aprof_crase(base))
         assert pack is not None
-        for p in pack["prompts"]:
+        # seis e só seis: a seção "Como registrar um recurso gerado" não tem bloco
+        # cercado justamente para não virar um sétimo prompt
+        assert [p["chave"] for p in pack["prompts"]] == list(rnb.CHAVES)
+        for p, r in zip(pack["prompts"], rnb.RECURSOS):
+            assert (p["rotulo"], p["icone"]) == (r.rotulo, r.icone)
+            assert p["prompt"].strip(), f'{p["chave"]}: prompt vazio'
             assert p["roteiro"], f'{p["chave"]}: roteiro vazio'
-            assert p["arquivo_saida"], f'{p["chave"]}: sem nome de arquivo'
+            assert "arquivo_saida" not in p, "não há mais arquivo a salvar"
+        assert pack["formato_anterior"] is False
 
 
-def test_pack_nomeia_o_notebook_e_os_arquivos():
+def test_pack_nomeia_o_notebook_e_traz_os_links():
     with tempfile.TemporaryDirectory() as d:
         base = _montar_concurso(Path(d) / "TESTE_2026")
         pack = sc.coletar_pack_notebooklm(dir_aprof_crase(base))
-        assert pack["nome_notebook"] == "TESTE_2026 — Crase", "nome do notebook"
-        por_chave = {p["chave"]: p["arquivo_saida"] for p in pack["prompts"]}
-        # o nome do arquivo repete o identificador do aprofundamento: dois `crase`
-        # em pastas diferentes seriam wikilink ambíguo no Obsidian
-        assert por_chave.get("podcast") == f"podcast-{NOME_BASE_CRASE}.m4a", "arquivo do podcast"
-        assert por_chave.get("mapa_mental") == f"mapa-mental-{NOME_BASE_CRASE}.png", "arquivo do mapa mental"
-        assert por_chave.get("video") == f"video-{NOME_BASE_CRASE}.mp4", "arquivo do vídeo"
-        assert por_chave.get("report") == f"report-{NOME_BASE_CRASE}.md", "arquivo do report"
+        # o nome é POR APROFUNDAMENTO: dois aprofundamentos do mesmo assunto são
+        # dois notebooks, e nome igual seria notebook sobrescrito
+        assert pack["nome_notebook"] == f"TESTE_2026 — Crase — {APROF_CRASE}", \
+            pack["nome_notebook"]
+        assert pack["links"] == {"audio": LINK_AUDIO_CRASE, "video": None,
+                                 "mapa_mental": LINK_MAPA_CRASE, "cartoes": None,
+                                 "teste": None, "relatorio": None}
+        assert pack["status"] == "criado", "registrar o 1º link passa o notebook a `criado`"
+        # o checklist saiu do pacote e do modelo: não há o que marcar
+        assert "checklist" not in pack and "progresso" not in pack
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "SEM_2026", com_recursos=False)
+        pack = sc.coletar_pack_notebooklm(dir_aprof_crase(base))
+        assert all(v is None for v in pack["links"].values())
+        assert pack["status"] == "nao-criado"
 
 
 def test_frontmatter_do_pack_vence_a_prosa():
     """As chaves são CONTRATO; a regex de prosa é só o fallback dos packs antigos.
-    Extrair nome de arquivo de texto corrido foi a causa-raiz do roteiro vazio."""
+    Extrair identificador de texto corrido foi a causa-raiz do roteiro vazio — e
+    vale em dobro para o link: endereço citado no corpo do pacote não é recurso."""
     with tempfile.TemporaryDirectory() as d:
-        base = _montar_concurso(Path(d) / "TESTE_2026")
-        p = _mat_vault(base) / "assuntos" / "crase" / "_fonte-notebooklm.md"
-        p.write_text(
-            '---\ntipo: fonte-notebooklm\nnome_notebook: "DO FRONTMATTER"\n'
-            'arquivo_podcast: "audio-oficial.m4a"\n---\n'
-            + _pack_como_a_aprofunda_gera("crase"), encoding="utf-8")
+        base = _montar_concurso(Path(d) / "TESTE_2026", com_recursos=False)
+        p = dir_aprof_crase(base) / "_fonte-notebooklm.md"
+        txt = p.read_text(encoding="utf-8")
+        linha = next(l for l in txt.splitlines() if l.startswith("nome_notebook:"))
+        txt = txt.replace(linha, 'nome_notebook: "DO FRONTMATTER"')
+        txt += ("\n## Anotação minha\n\nO áudio ficou em "
+                "https://notebooklm.google.com/notebook/da-prosa — conferir.\n")
+        p.write_text(txt, encoding="utf-8")
         pack = sc.coletar_pack_notebooklm(p.parent)
         assert pack["nome_notebook"] == "DO FRONTMATTER"
-        assert {q["chave"]: q["arquivo_saida"] for q in pack["prompts"]}["podcast"] \
-            == "audio-oficial.m4a"
+        assert all(v is None for v in pack["links"].values()), \
+            "link de recurso só vem da chave do frontmatter"
 
 
 def test_pack_antigo_sem_as_chaves_novas_nao_quebra():
     """Os pacotes do vault só ganham as chaves quando forem regerados, e o site lê
-    o vault como ele está hoje."""
+    o vault como ele está hoje. Sem a chave não há link; e sem prompt para um
+    recurso o site diz que falta — não inventa um, nem aponta para âncora que não
+    existe."""
     with tempfile.TemporaryDirectory() as d:
         base = _montar_concurso(Path(d) / "TESTE_2026")
-        p = _mat_vault(base) / "assuntos" / "crase" / "_fonte-notebooklm.md"
+        # na pasta do APROFUNDAMENTO, que é onde o coletor procura o pacote. Este
+        # teste escrevia na pasta do assunto, e a página que ele conferia depois era
+        # a do pacote da fixture — o assert final passava sem olhar para o antigo.
+        p = dir_aprof_crase(base) / "_fonte-notebooklm.md"
         p.write_text("---\ntipo: fonte-notebooklm\n---\n"
                      "## 2. 🎧 Podcast (Audio Overview)\n\n```\nP\n```\n",
                      encoding="utf-8")
         pack = sc.coletar_pack_notebooklm(p.parent)
         assert pack["nome_notebook"] is None, "sem a chave e sem a prosa, não inventa"
-        assert pack["prompts"][0]["arquivo_saida"] is None
+        assert [q["chave"] for q in pack["prompts"]] == ["audio"], \
+            "título de ontem, recurso de hoje"
+        assert all(v is None for v in pack["links"].values())
+        assert pack["status"] == "nao-criado" and pack["formato_anterior"] is True
         out = Path(d) / "site"
         _construir(base, out)
-        h = (_dir_assunto(out, "teste_2026", "crase") / "notebooklm"
-             / "index.html").read_text(encoding="utf-8")
-        assert 'class="nome-notebook"' not in h, "sem dado, sem linha vazia"
+        pasta = _dir_assunto(out, "teste_2026", "crase")
+        h = (pasta / "notebooklm" / "index.html").read_text(encoding="utf-8")
+        assert "nome-notebook" not in h, "sem dado, sem linha vazia"
+        assert ("Este pacote não traz prompt para: Resumo em vídeo, Mapa mental, "
+                "Cartões de estudo, Teste, Relatório.") in h
+        ha = (pasta / "index.html").read_text(encoding="utf-8")
+        assert "ver prompt" in _linhas_do_recurso(ha, "audio")[0]
+        for chave in ("video", "mapa_mental", "cartoes", "teste", "relatorio"):
+            linha = _linhas_do_recurso(ha, chave)[0]
+            assert "sem prompt neste pacote" in linha and "href=" not in linha, linha
+        quebrados, _ = _auditar_links(out)
+        assert not quebrados, quebrados
 
 
-def test_pagina_notebooklm_mostra_nome_do_notebook_e_arquivo_por_geravel():
+def test_pacote_do_formato_anterior_e_lido_sem_quebrar():
+    """O vault ainda tem pacotes da 0.18.0: quatro seções de prompt, chaves
+    `arquivo_*`, seção "Arquivos gerados" com wikilink para mídia e checklist de
+    seis caixas. O arquivo usado aqui é saída REAL daquele gerador, congelada.
+
+    O site publica os quatro prompts que ele tem, diz quais faltam, avisa que o
+    roteiro de baixar não vale mais — e não leva para a página nem os wikilinks de
+    mídia nem as caixas de marcar."""
+    v1 = PACOTE_V1.read_text(encoding="utf-8")
+    # o que faz dele o formato anterior — se isto falhar, o arquivo foi trocado
+    assert "arquivo_podcast:" in v1 and "Arquivos gerados" in v1 and "- [ ]" in v1
+    assert "notebooklm_link_" not in v1
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026")
+        (dir_aprof_crase(base) / "_fonte-notebooklm.md").write_text(v1, encoding="utf-8")
+        pack = sc.coletar_pack_notebooklm(dir_aprof_crase(base))
+        assert [q["chave"] for q in pack["prompts"]] == \
+            ["audio", "video", "mapa_mental", "relatorio"], "na ordem da tabela de hoje"
+        for q in pack["prompts"]:
+            assert q["prompt"] and q["roteiro"], q["chave"]
+        assert all(v is None for v in pack["links"].values())
+        assert pack["nome_notebook"] and pack["formato_anterior"] is True
+
+        out = Path(d) / "site"
+        r = _construir(base, out)
+        assert r["avisos"] == []
+        pasta = _dir_assunto(out, "teste_2026", "crase")
+        h = (pasta / "notebooklm" / "index.html").read_text(encoding="utf-8")
+        assert h.count('class="cartao prompt"') == 4
+        assert "Pacote do formato anterior" in h and "não baixe" in h
+        assert "Este pacote não traz prompt para: Cartões de estudo, Teste." in h
+        for resto in ("Arquivos gerados", "[[", "Salvar como", 'class="tarefa',
+                      "arquivo-saida", 'id="checklist"'):
+            assert resto not in h, resto
+        ha = (pasta / "index.html").read_text(encoding="utf-8")
+        for chave in ("audio", "video", "mapa_mental", "relatorio"):
+            assert "ver prompt" in _linhas_do_recurso(ha, chave)[0], chave
+        for chave in ("cartoes", "teste"):
+            assert "sem prompt neste pacote" in _linhas_do_recurso(ha, chave)[0], chave
+        quebrados, orfas = _auditar_links(out)
+        assert not quebrados, quebrados
+        assert not orfas, orfas
+
+
+def test_estado_antigo_do_notebook_e_tolerado():
+    """`notebooklm_status` é gravado hoje como `nao-criado`, `criado`, `gerando` ou
+    `conferir`; o vault ainda traz `completo` e `parcial`, com e sem aspas, do
+    tempo da mídia baixada. O site mostra o que está gravado — não quebra e não
+    traduz um estado antigo num de hoje."""
+    casos = (('"completo"', "completo", "completo (estado gravado no modelo anterior"),
+             ("parcial", "parcial", "parcial (estado gravado no modelo anterior"),
+             ("conferir", "conferir", "a conferir — havia mídia baixada"),
+             ("gerando", "gerando", "geração em andamento"),
+             ('""', "nao-criado", "notebook ainda não criado"))
+    for gravado, lido, na_pagina in casos:
+        with tempfile.TemporaryDirectory() as d:
+            base = _montar_concurso(Path(d) / "TESTE_2026", com_recursos=False)
+            p = dir_aprof_crase(base) / "_fonte-notebooklm.md"
+            txt = p.read_text(encoding="utf-8")
+            linha = next(l for l in txt.splitlines() if l.startswith("notebooklm_status:"))
+            p.write_text(txt.replace(linha, f"notebooklm_status: {gravado}"),
+                         encoding="utf-8")
+            assert sc.coletar_pack_notebooklm(p.parent)["status"] == lido, gravado
+            out = Path(d) / "site"
+            _construir(base, out)
+            h = (_dir_assunto(out, "teste_2026", "crase") / "notebooklm"
+                 / "index.html").read_text(encoding="utf-8")
+            assert f"Estado no vault: {na_pagina}" in h, gravado
+
+
+def test_pagina_notebooklm_mostra_os_seis_recursos_sem_mandar_baixar():
+    """A página do pacote: os seis prompts, um botão de copiar em cada, o link do
+    que já foi gerado — e nenhuma instrução de salvar arquivo nem caixa de marcar."""
+    import recursos_notebooklm as rnb
+    if _template_pack() is None:
+        return                      # o roteiro conferido aqui é o do template real
     with tempfile.TemporaryDirectory() as d:
         base = _montar_concurso(Path(d) / "TESTE_2026")
         out = Path(d) / "site"
         _construir(base, out)
         h = (_dir_assunto(out, "teste_2026", "crase") / "notebooklm"
              / "index.html").read_text(encoding="utf-8")
-        assert "TESTE_2026 — Crase" in h, "nome do notebook na página"
-        assert f"podcast-{NOME_BASE_CRASE}.m4a" in h, "arquivo do podcast"
-        assert f"mapa-mental-{NOME_BASE_CRASE}.png" in h, "arquivo do mapa mental"
-        assert f"video-{NOME_BASE_CRASE}.mp4" in h, "arquivo do vídeo"
-        assert f"report-{NOME_BASE_CRASE}.md" in h, "arquivo do report"
-        assert h.count('class="arquivo-saida"') == 4, "um por gerável"
-        assert "Salve nesta pasta como" in h, "roteiro completo, não só os bullets"
+        assert f"TESTE_2026 — Crase — {APROF_CRASE}" in h, "nome do notebook na página"
+        assert h.count('class="cartao prompt"') == 6
+        assert h.count('class="baixar copiar"') == 6, "um botão de copiar por prompt"
+        for r in rnb.RECURSOS:
+            assert f'id="prompt-{r.chave}--{APROF_CRASE}"' in h, r.chave
+            assert f"<h3>{r.icone} {r.rotulo}</h3>" in h, r.rotulo
+        # o que já tem link aparece com o link; o resto, não
+        assert "Com link registrado: Resumo em áudio, Mapa mental." in h
+        assert h.count('class="recurso-gerado"') == 2
+        assert f'href="{_escapar_html(LINK_AUDIO_CRASE)}"' in h
+        assert "Estado no vault: notebook criado." in h
+        # nada manda salvar arquivo, e não há o que marcar
+        for resto in ("Salvar como", "arquivo-saida", "Salve nesta pasta", "→ Download",
+                      'id="checklist"', 'class="tarefa', "formato anterior",
+                      "não traz prompt"):
+            assert resto not in h, resto
+        assert "Aqui nada se marca" in h
+    # sem link nenhum, a página não afirma que nada foi gerado: diz o que sabe
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "SEM_2026", com_recursos=False)
+        out = Path(d) / "site"
+        _construir(base, out)
+        h = (_dir_assunto(out, "sem_2026", "crase") / "notebooklm"
+             / "index.html").read_text(encoding="utf-8")
+        assert "Nenhum link de recurso registrado ainda" in h
+        assert "recurso-gerado" not in h and "Nada gerado" not in h
 
 
 def test_botao_de_copiar_alcanca_o_nome_do_notebook():
@@ -2553,15 +2753,28 @@ def test_o_que_o_coletor_espera_do_pack_existe_no_template_real():
     """Fixture divergente é teste que se autoconfirma. As âncoras que o coletor usa
     vivem em OUTRA skill; se o template mudar de forma, quebra aqui em vez de
     esvaziar a página em silêncio."""
+    import recursos_notebooklm as rnb
     tpl = _template_pack()
     if tpl is None:
         return
     for ancora in ('chamado **"{CONCURSO} — {ASSUNTO}"**',
                    "## 1. Fontes para subir no notebook",
-                   "Salve nesta pasta como **`podcast-{SLUG_ASSUNTO}.m4a`**",
-                   "nome_notebook:", "arquivo_podcast:", "arquivo_mapa_mental:",
-                   "arquivo_video:", "arquivo_report:"):
+                   "nome_notebook:", "notebooklm_status:", "notebooklm_url:",
+                   "{NOTEBOOKLM_LINKS}"):
         assert ancora in tpl, ancora
+    for r in rnb.RECURSOS:
+        assert "{TITULO_%s}" % r.chave.upper() in tpl, r.chave
+        assert "{PROMPT_%s}" % r.chave.upper() in tpl, r.chave
+    # e no pacote GERADO: as seis chaves de link no frontmatter, e cada título de
+    # seção reconhecido como o SEU recurso — nem a mais, nem trocado
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026", com_recursos=False)
+        txt = (dir_aprof_crase(base) / "_fonte-notebooklm.md").read_text(encoding="utf-8")
+        fm = txt.split("---\n")[1]
+        for r in rnb.RECURSOS:
+            assert f'{rnb.chave_link(r.chave)}: ""' in fm, r.chave
+        achados = [rnb.recurso_da_secao(tit) for tit in re.findall(r"^## \d+\. (.+)$", txt, re.M)]
+        assert sorted(a.chave for a in achados if a) == sorted(rnb.CHAVES), achados
 
 
 def test_pacote_notebooklm_vira_pagina_com_prompts():
@@ -2581,7 +2794,7 @@ def test_pacote_notebooklm_vira_pagina_com_prompts():
             "- Formato: Deep Dive\n\n```\nFoque em Crase para concurso.\n```\n\n"
             "## 3. 🧠 Mapa Mental (Mind Map)\n\n```\nConstrua o mapa mental.\n```\n\n"
             "## 7. 💬 Perguntas úteis no chat\n\n- O que mais cai?\n\n"
-            "## ✅ Checklist\n\n- [ ] Criar notebook\n- [x] Subir fontes\n",
+            "## ✅ Checklist\n\n- [ ] Criar o caderno\n- [x] Subir fontes\n",
             encoding="utf-8")
         out = Path(d) / "site"
         _construir(base, out)
@@ -2589,12 +2802,15 @@ def test_pacote_notebooklm_vira_pagina_com_prompts():
         p = _dir_assunto(out, "teste_2026", "crase") / "notebooklm" / "index.html"
         assert p.exists()
         h = p.read_text(encoding="utf-8")
-        assert h.count('class="cartao prompt"') == 2      # podcast e mapa mental
+        assert h.count('class="cartao prompt"') == 2      # áudio e mapa mental
         assert h.count("data-copiar") == 2
         assert "Foque em Crase para concurso." in h
         assert "Studio → Audio Overview → Customize." in h   # roteiro de cliques
         assert "O que mais cai?" in h
-        assert 'class="tarefa feito"' in h and 'class="tarefa aberto"' in h
+        # o checklist do pacote antigo não vai para a página: o site não tem o que
+        # marcar, e "gerado e salvo" deixou de ser o que diz que um recurso existe
+        assert "Criar o caderno" not in h and "Subir fontes" not in h
+        assert 'class="tarefa' not in h
         # sem URL salva, orienta em vez de oferecer botão morto
         assert "Abrir no NotebookLM" not in h
         assert "notebooklm_url" in h
@@ -2609,8 +2825,9 @@ def test_pacote_notebooklm_vira_pagina_com_prompts():
 
 
 def test_pacote_notebooklm_e_por_assunto_com_abas():
-    """Uma página por ASSUNTO, não por pacote: entre `padrao--X` e `detalhado--X` só
-    o prompt de áudio difere, e 92 páginas com ~95% de repetição não se justificam."""
+    """Uma página por ASSUNTO, não por pacote, com uma aba por aprofundamento. Os
+    prompts diferem entre os níveis, então cada aba tem os seus — e a âncora de cada
+    prompt leva o aprofundamento, ou haveria dois `prompt-audio` na mesma página."""
     with tempfile.TemporaryDirectory() as d:
         base = _montar_concurso(Path(d) / "TESTE_2026")
         alvo = _mat_vault(base) / "assuntos" / "crase"
@@ -2632,26 +2849,51 @@ def test_pacote_notebooklm_e_por_assunto_com_abas():
         assert f'data-alvo="{APROF_CRASE}"' in h
         assert 'data-alvo="detalhado--pestana"' in h
         assert "prompt detalhado--pestana" in h
+        # cada aba com a sua âncora, e o "ver prompt" de cada aprofundamento na
+        # página do assunto cai no cartão DELE
+        assert f'id="prompt-audio--{APROF_CRASE}"' in h
+        assert 'id="prompt-audio--detalhado--pestana"' in h
+        ids = re.findall(r'id="(prompt-[^"]+)"', h)
+        assert len(ids) == len(set(ids)), "âncora de prompt repetida na página"
+        ha = (_dir_assunto(out, "teste_2026", "crase") / "index.html").read_text(
+            encoding="utf-8")
+        linhas = _linhas_do_recurso(ha, "video") + _linhas_do_recurso(ha, "audio")
+        alvos = re.findall(r'href="notebooklm/index\.html#(prompt-[^"]+)"', "".join(linhas))
+        assert "prompt-audio--detalhado--pestana" in alvos, alvos
+        assert set(alvos) <= set(ids), "ver prompt apontando para âncora que não existe"
         # uma página só para o assunto, não uma por pacote
         assert len(list((_dir_assunto(out, "teste_2026", "crase")
                          / "notebooklm").glob("**/index.html"))) == 1
 
 
-def test_card_mostra_so_midia_presente_e_pagina_mostra_todas():
-    """Numa matéria de 11 assuntos, os 8 tipos com os ausentes em cinza são 88 ícones
-    que afogam o título. No card só entra o que existe; a grade completa fica na
-    página do assunto, onde "falta gerar" é acionável — é de lá que se chega ao
-    prompt do NotebookLM."""
+def test_card_mostra_so_recurso_com_link_e_pagina_mostra_todos():
+    """Numa matéria de 11 assuntos, seis recursos com os ausentes em cinza são 66
+    ícones que afogam o título. No card só entra o que existe — isto é, o que tem
+    LINK; a grade completa fica na página do assunto, onde "falta gerar" é
+    acionável: é de lá que se chega ao prompt."""
     with tempfile.TemporaryDirectory() as d:
-        base = _montar_concurso(Path(d) / "TESTE_2026", com_midias=True)
+        base = _montar_concurso(Path(d) / "TESTE_2026")
         out = Path(d) / "site"
         _construir(base, out)
         materia = (_dir_materia(out, "teste_2026") / "index.html").read_text(encoding="utf-8")
         assunto = (_dir_assunto(out, "teste_2026", "crase")
                    / "index.html").read_text(encoding="utf-8")
         assert "selo ausente" not in materia
-        assert 'class="selo"' in materia            # o que existe continua sinalizado
+        # o que existe continua sinalizado, e só isso
+        assert '<span class="selo" title="Resumo em áudio">' in materia
+        assert '<span class="selo" title="Mapa mental">' in materia
+        assert "Resumo em vídeo" not in materia and "Relatório" not in materia
         assert "selo ausente" in assunto            # na página, o que falta é visível
+        assert 'title="Resumo em vídeo — sem link"' in assunto
+        assert "1 com áudio" in materia
+    # arquivo de mídia na pasta não acende selo: selo é para o que tem link
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026", com_recursos=False,
+                                com_midia_local=True)
+        out = Path(d) / "site"
+        _construir(base, out)
+        materia = (_dir_materia(out, "teste_2026") / "index.html").read_text(encoding="utf-8")
+        assert 'title="Resumo em áudio"' not in materia and "com áudio" not in materia
 
 
 def test_card_nao_repete_a_mesma_informacao_em_tres_selos():
@@ -2793,18 +3035,133 @@ def test_prioridade_do_frontmatter_tem_precedencia():
         assert a["prioridade"] == "base"
 
 
-def test_detecta_todas_as_midias_do_notebooklm():
+def test_midia_baixada_e_ignorada_e_contada():
+    """Nenhuma mídia vai para o build. O que ainda estiver na pasta do
+    aprofundamento — qualquer tipo que o site antes embutia, inclusive o
+    `report-*.md` — é ignorado e CONTADO no resultado do build, em arquivos e em
+    bytes, para se saber que há o que migrar para link."""
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026", com_midia_local=True)
+        crase = dir_aprof_crase(base)
+        # a fixture já deixou podcast (.m4a, 3 bytes) e mapa mental (.png, 3 bytes)
+        extras = (("video", "mp4", b"VVVVV"), ("slides", "pdf", b"SS"),
+                  ("infografico", "png", b"I"), ("report", "md", b"CONTEUDO-DO-REPORT"),
+                  ("teste", "md", b"TTTT"), ("tabela", "csv", b"a;b"))
+        for prefixo, ext, conteudo in extras:
+            (crase / f"{prefixo}-{NOME_BASE_CRASE}.{ext}").write_bytes(conteudo)
+        total = 6 + sum(len(c) for _p, _e, c in extras)
+
+        out = Path(d) / "site"
+        r = subprocess.run(
+            [sys.executable, str(ROOT / "site_builder.py"),
+             "--concurso-dir", str(base), "--out", str(out)],
+            capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        ignorada = json.loads(r.stdout)["midia_local_ignorada"]
+        assert ignorada == {
+            "arquivos": 8, "bytes": total,
+            "pastas": [f"CARGO-X/03-APROFUNDAMENTO/portugues/assuntos/crase/{APROF_CRASE}"]}
+        assert "AVISO" in r.stderr and "mídia baixada" in r.stderr, "e também no stderr"
+
+        # nada dela no site: nem arquivo, nem pasta, nem o texto do relatório
+        publicados = [p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()]
+        for p in publicados:
+            assert "/media/" not in p, p
+            assert not p.endswith((".m4a", ".mp4", ".png", ".csv", ".mp3", ".webm")), p
+            assert NOME_BASE_CRASE not in p, p
+        for pagina in out.rglob("*.html"):
+            h = pagina.read_text(encoding="utf-8")
+            assert "CONTEUDO-DO-REPORT" not in h, pagina
+            assert f"podcast-{NOME_BASE_CRASE}" not in h, pagina
+
+        # flashcards e a nota do assunto não são mídia, e o link registrado é o que vale
+        m = sc.coletar_concurso(base)
+        ap = next(a for a in _materias(m)[0]["assuntos"]
+                  if a["slug"] == "crase")["aprofundamentos"][0]
+        nomes = [x["arquivo"] for x in ap["midia_local"]]
+        assert len(nomes) == 8 and not [n for n in nomes if n.startswith("flashcards-")]
+        assert f"{NOME_BASE_CRASE}.md" not in nomes
+        assert ap["recursos"]["audio"] == LINK_AUDIO_CRASE
+        assert ap["recursos"]["video"] is None, "vídeo baixado não é vídeo com link"
+    # sem mídia na pasta, o resultado diz zero — a chave não some
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "LIMPO_2026")
+        r = _construir(base, Path(d) / "site")
+        assert r["midia_local_ignorada"] == {"arquivos": 0, "bytes": 0, "pastas": []}
+        assert r["avisos"] == []
+
+
+def test_link_invalido_nao_vira_botao_e_entra_nos_avisos():
+    """O endereço é conferido NA LEITURA: o frontmatter se edita à mão, e um `href`
+    não pode depender de quem digitou ter acertado. Só `https` e só os dois hosts do
+    NotebookLM, exatos. O que não passa não vira botão — e não some calado: entra
+    em `avisos`, no modelo e no resultado do build."""
+    ruins = {
+        "notebooklm_link_video": "http://notebooklm.google.com/notebook/v",
+        "notebooklm_link_teste": "https://notebooklm.google.com.evil.example/t",
+        "notebooklm_link_relatorio": "javascript:alert(1)",
+        "notebooklm_link_cartoes": "https://user@notebooklm.google.com/c",
+        "notebooklm_url": "https://evil.example/notebook/x",
+    }
     with tempfile.TemporaryDirectory() as d:
         base = _montar_concurso(Path(d) / "TESTE_2026")
-        crase = dir_aprof_crase(base)
-        for gab, ext in (("video", "mp4"), ("slides", "pdf"), ("infografico", "png"),
-                         ("report", "md"), ("teste", "md"), ("tabela", "csv")):
-            (crase / f"{gab}-{NOME_BASE_CRASE}.{ext}").write_bytes(b"x")
-        m = _rodar(base)
-        a = next(x for x in _materias(m)[0]["assuntos"] if x["slug"] == "crase")
-        for chave in ("podcast", "video", "slides", "mapa_mental",
-                      "infografico", "report", "teste", "tabela"):
-            assert a["midias"][chave], f"não detectou {chave}"
+        p = dir_aprof_crase(base) / "_fonte-notebooklm.md"
+        linhas = p.read_text(encoding="utf-8").split("\n")
+        for chave, valor in ruins.items():
+            i = next(n for n, l in enumerate(linhas) if l.startswith(chave + ":"))
+            linhas[i] = f'{chave}: "{valor}"'
+        p.write_text("\n".join(linhas), encoding="utf-8")
+
+        m = sc.coletar_concurso(base)
+        ap = next(a for a in _materias(m)[0]["assuntos"]
+                  if a["slug"] == "crase")["aprofundamentos"][0]
+        for chave in ("video", "teste", "relatorio", "cartoes"):
+            assert ap["recursos"][chave] is None, chave
+        assert ap["notebooklm_url"] is None
+        assert ap["recursos"]["audio"] == LINK_AUDIO_CRASE, "o válido continua valendo"
+        assert len(m["avisos"]) == len(ruins), m["avisos"]
+        for chave in ruins:
+            aviso = next(a for a in m["avisos"] if f"`{chave}`" in a)
+            assert f"{APROF_CRASE}/_fonte-notebooklm.md" in aviso, aviso
+
+        out = Path(d) / "site"
+        r = subprocess.run(
+            [sys.executable, str(ROOT / "site_builder.py"),
+             "--concurso-dir", str(base), "--out", str(out)],
+            capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        assert len(json.loads(r.stdout)["avisos"]) == len(ruins)
+        assert "recusado" in r.stderr
+        for pagina in out.rglob("*.html"):
+            h = pagina.read_text(encoding="utf-8")
+            for veneno in ("evil.example", "javascript:", "user@", "http://notebooklm"):
+                assert veneno not in h, f"{veneno} em {pagina.relative_to(out)}"
+        ha = (_dir_assunto(out, "teste_2026", "crase") / "index.html").read_text(
+            encoding="utf-8")
+        assert "Abrir no NotebookLM" not in ha
+        video = _linhas_do_recurso(ha, "video")[0]
+        assert "ver prompt" in video and ">Abrir</a>" not in video, video
+
+
+def test_secao_avulsa_com_nome_de_recurso_nao_recebe_o_link():
+    """Seção do usuário com bloco de código continua virando cartão de prompt — nada
+    escrito se perde. Mas a chave dela não pode coincidir com a de um recurso: uma
+    seção chamada "Audio" receberia o link (e o "ver prompt") do resumo em áudio."""
+    import recursos_notebooklm as rnb
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026")
+        p = dir_aprof_crase(base) / "_fonte-notebooklm.md"
+        p.write_text(p.read_text(encoding="utf-8")
+                     + "\n## 10. Audio\n\n```\nprompt meu\n```\n", encoding="utf-8")
+        pack = sc.coletar_pack_notebooklm(p.parent)
+        chaves = [q["chave"] for q in pack["prompts"]]
+        assert chaves[:6] == list(rnb.CHAVES) and chaves[6] == "extra-audio", chaves
+        out = Path(d) / "site"
+        _construir(base, out)
+        h = (_dir_assunto(out, "teste_2026", "crase") / "notebooklm"
+             / "index.html").read_text(encoding="utf-8")
+        assert "prompt meu" in h
+        assert h.count('class="recurso-gerado"') == 2, "só áudio e mapa mental têm link"
 
 
 def test_doc_da_banca_detectado_e_renderizado_antes_dos_assuntos():
@@ -2972,15 +3329,20 @@ def test_indice_raiz_acumula_concursos():
         assert "aaa_2026/index.html" in raiz and "bbb_2027/index.html" in raiz
 
 
-def test_downloads_e_tema_presentes():
+def test_tema_presente_e_nenhum_download_de_midia():
     with tempfile.TemporaryDirectory() as d:
-        base = _montar_concurso(Path(d) / "TESTE_2026", com_midias=True)
+        base = _montar_concurso(Path(d) / "TESTE_2026", com_midia_local=True)
         out = Path(d) / "site"
         _construir(base, out)
         h = (_dir_assunto(out, "teste_2026", "crase") / "index.html").read_text(encoding="utf-8")
-        assert 'class="baixar"' in h and f'download="podcast-{NOME_BASE_CRASE}.m4a"' in h
         assert "tema-troca" in h           # botão de tema
         assert "data-tema" in h            # script anti-flash
+        # a página do assunto não oferece mais arquivo para baixar: o que havia para
+        # baixar era a mídia. Download, agora, só o de anexo de seção (lei, edital).
+        assert "download=" not in h and 'class="baixar"' not in h
+        leis = (out / "teste_2026" / "comum" / "materiais" / "index.html").read_text(
+            encoding="utf-8")
+        assert 'download="lei-1234-1990.pdf"' in leis
 
 
 
@@ -3082,18 +3444,36 @@ def test_site_gera_seletor_quando_ha_varios():
         assert "seletor-aprof" not in h2
 
 
-def test_midias_de_aprofundamentos_nao_colidem():
+def test_recursos_de_aprofundamentos_nao_se_misturam():
+    """Cada aprofundamento tem o seu notebook, e portanto os seus links. Antes eram
+    as pastas `media/<id>/` que não podiam colidir; agora é o link de um que não
+    pode aparecer no botão do outro, nem a âncora de um prompt servir aos dois."""
     with tempfile.TemporaryDirectory() as d:
-        base = _montar_concurso(Path(d) / "TESTE_2026")
+        base = _montar_concurso(Path(d) / "TESTE_2026", com_recursos=False)
         d1 = _add_aprof(base, "crase", "padrao--aaa", "padrao", "A")
         d2 = _add_aprof(base, "crase", "detalhado--bbb", "detalhado", "B")
-        (d1 / "podcast-crase--aaa--padrao.m4a").write_bytes(b"1")
-        (d2 / "podcast-crase--bbb--detalhado.m4a").write_bytes(b"2")
+        for pasta, link in ((d1, "https://notebooklm.google.com/notebook/aaa"),
+                            (d2, "https://notebooklm.google.com/notebook/bbb")):
+            (pasta / "_fonte-notebooklm.md").write_text(
+                f'---\ntipo: fonte-notebooklm\nnotebooklm_link_audio: "{link}"\n---\n'
+                "## 2. 🎧 Resumo em áudio (Audio Overview)\n\n```\nP\n```\n\n"
+                "## 4. 🎬 Resumo em vídeo (Video Overview)\n\n```\nV\n```\n",
+                encoding="utf-8")
         out = Path(d) / "site"
         _construir(base, out)
-        media = (_dir_assunto(out, "teste_2026", "crase") / "media")
-        assert (media / "padrao--aaa").is_dir()
-        assert (media / "detalhado--bbb").is_dir()
+        pasta = _dir_assunto(out, "teste_2026", "crase")
+        h = (pasta / "index.html").read_text(encoding="utf-8")
+        blocos = {ident: bloco for ident, bloco in re.findall(
+            r'<div class="aprof[^"]*" data-aprof="([^"]+)">(.*?)</section></div>', h, re.S)}
+        assert "notebook/aaa" in blocos["padrao--aaa"]
+        assert "notebook/bbb" not in blocos["padrao--aaa"]
+        assert "notebook/bbb" in blocos["detalhado--bbb"]
+        assert "notebook/aaa" not in blocos["detalhado--bbb"]
+        # e o "ver prompt" do vídeo de cada um vai ao cartão do próprio pacote
+        assert "#prompt-video--padrao--aaa" in blocos["padrao--aaa"]
+        assert "#prompt-video--detalhado--bbb" in blocos["detalhado--bbb"]
+        quebrados, _ = _auditar_links(out)
+        assert not quebrados, quebrados
 
 
 def test_indice_raiz_agrupa_por_orgao():
@@ -3462,6 +3842,103 @@ def test_pasta_que_nao_e_aprofundamento_e_ignorada():
         (lixo / "rascunho.md").write_text("---\ntitle: x\n---\nnada\n", encoding="utf-8")
         a = _assunto_do_modelo(_rodar(base), "crase")
         assert a["n_aprofundamentos"] == 2   # o aprofundamento + o legado; a pasta solta é ignorada
+
+
+def test_copia_dos_recursos_notebooklm_nao_divergiu():
+    """A tabela de recursos e a regra do endereço são compartilhadas por cópia: se
+    divergirem, o site passa a ler chaves que a outra skill não grava, ou a aceitar
+    endereço que ela recusa. A comparação começa no fim do docstring (imports
+    incluídos), porque a cópia tem cabeçalho próprio dizendo que é cópia."""
+    aqui = Path(__file__).resolve()
+    copia = aqui.parents[1] / "recursos_notebooklm.py"
+    assert "CÓPIA SINCRONIZADA" in copia.read_text(encoding="utf-8")
+    candidatos = [aqui.parents[3] / "concurso-aprofunda" / "scripts" / "recursos_notebooklm.py",
+                  aqui.parents[4] / "skills" / "concurso-aprofunda" / "scripts" / "recursos_notebooklm.py"]
+    fonte = next((c for c in candidatos if c.exists()), None)
+    if fonte is None:
+        return                      # skill instalada sem a irmã: nada a comparar
+
+    def corpo(p):
+        txt = p.read_text(encoding="utf-8")
+        return txt[txt.index('"""\nimport re\n'):]
+
+    assert "RECURSOS = (" in corpo(copia) and "def link_invalido" in corpo(copia)
+    assert corpo(copia) == corpo(fonte), (
+        "recursos_notebooklm.py divergiu entre concurso-aprofunda e concurso-publica; "
+        "edite o original e copie por cima")
+
+
+def test_site_e_so_leitura():
+    """O site mostra; quem marca é o vault. Não há no HTML nem no JS gerados nada
+    com que se possa digitar, marcar ou enviar: sem formulário, sem campo, sem
+    requisição. E a única coisa guardada no navegador é a escolha do tema.
+
+    Varre o site INTEIRO de um concurso com tudo ligado — recursos com link,
+    endereço do notebook, dois aprofundamentos, pacote, plano, quiz — e o JS
+    publicado, não o fonte: é o que chega ao navegador que conta."""
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026", com_url_nb=True,
+                                com_midia_local=True)
+        # conteúdo do vault não cria campo: HTML cru numa nota sai escapado
+        nota = dir_aprof_crase(base) / f"{NOME_BASE_CRASE}.md"
+        nota.write_text(nota.read_text(encoding="utf-8")
+                        + '\n<form action="/x"><input name="q"><textarea></textarea>'
+                          '<select></select></form>\n', encoding="utf-8")
+        alvo = _mat_vault(base) / "assuntos" / "crase" / "detalhado--pestana"
+        alvo.mkdir(parents=True)
+        (alvo / f"crase--detalhado--pestana--{CONCURSO_FIX}.md").write_text(
+            '---\ntitle: "Crase"\nfontes: "Pestana"\n---\nx\n- [ ] Revisar\n',
+            encoding="utf-8")
+        _pack_como_a_aprofunda_gera(alvo)
+        out = Path(d) / "site"
+        _construir(base, out)
+
+        paginas = sorted(out.rglob("*.html"))
+        assert len(paginas) > 10, "site pequeno demais para provar alguma coisa"
+        js = (out / "assets" / "site.js").read_text(encoding="utf-8")
+        textos = {p.relative_to(out).as_posix(): p.read_text(encoding="utf-8")
+                  for p in paginas}
+        textos["assets/site.js"] = js
+
+        proibido = ("<form", "<input", "<textarea", "<select", "fetch(",
+                    "XMLHttpRequest", "sendBeacon", "contenteditable",
+                    "sessionStorage", "indexedDB", "document.cookie", "WebSocket")
+        for onde, txt in textos.items():
+            baixo = txt.lower()
+            for p in proibido:
+                assert p.lower() not in baixo, f"`{p}` em {onde}"
+
+        # localStorage: só a chave do tema, em todo lugar onde aparece
+        assert js.count('CHAVE_TEMA = "concursos:tema"') == 1
+        usos = 0
+        for onde, txt in textos.items():
+            for m in re.finditer(r"localStorage(.{0,40})", txt):
+                usos += 1
+                assert re.match(r'\.(getItem|setItem)\((CHAVE_TEMA|"concursos:tema")[,)]',
+                                m.group(1)), f"localStorage fora do tema em {onde}: {m.group(0)}"
+        assert usos >= 3, "o tema deixou de ser guardado? (leitura e escrita no JS, leitura na página)"
+
+        # e tudo o que sai do site para o NotebookLM abre em outra aba, sem `opener`
+        externos = 0
+        for onde, txt in textos.items():
+            for tag in re.findall(r"<a\b[^>]*notebook(?:lm)?\.google\.com[^>]*>", txt):
+                externos += 1
+                assert 'target="_blank"' in tag and 'rel="noopener noreferrer"' in tag, \
+                    f"{onde}: {tag}"
+        assert externos >= 5, externos
+
+
+def test_ancora_em_aba_fechada_abre_a_aba():
+    """"ver prompt" aponta para um cartão que pode estar numa aba fechada da página
+    do pacote — e âncora em painel com `display: none` não rola a lugar nenhum. O
+    JS abre a aba do alvo, e tem de fazê-lo DEPOIS de ligar o clique das abas."""
+    js = (ROOT.parent / "assets" / "site.js").read_text(encoding="utf-8")
+    assert "function iniciarAncoraEmAba()" in js
+    inicio = js[js.index('document.addEventListener("DOMContentLoaded"'):]
+    assert inicio.index("iniciarSeletorAprof();") < inicio.index("iniciarAncoraEmAba();")
+    # o que não existe mais não fica como código morto
+    for resto in ("iniciarLightbox", ".mapa-mental", "audio", "video"):
+        assert resto not in js, resto
 
 
 def test_copia_do_aprofundamento_id_nao_divergiu():

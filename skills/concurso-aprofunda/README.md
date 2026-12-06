@@ -7,8 +7,11 @@ Segunda etapa do fluxo de preparação para concursos. Consome a saída da skill
 1. **Localiza no livro** cada assunto já mapeado da matéria — por sumário (TOC) ou, na falta dele, por densidade de termos. Saída: página exata + score de confiança.
 2. **Gera um `.md` por assunto** no vault, no **Modelo 2**: resumo completo próprio + ponteiros de página + trechos-âncora curtos citados. Não copia a obra.
 3. **Flashcards nativos** por assunto (Obsidian + Anki), sem depender do NotebookLM.
-4. **Prepara a ponte NotebookLM** (podcast/mapa mental) para a etapa seguinte — o
-   pacote é executável à mão ou pela `concurso-notebooklm`.
+4. **Prepara a ponte NotebookLM** — um pacote por aprofundamento, nos dois níveis,
+   com prompt e roteiro para **seis recursos**: resumo em áudio, resumo em vídeo,
+   mapa mental, cartões de estudo, teste e relatório. Nada é baixado: o que fica no
+   vault é o **link** de cada recurso, gravado com `registrar_recurso.py`. O pacote é
+   executável à mão ou pela `concurso-notebooklm`.
 
 ## Níveis e múltiplos aprofundamentos
 
@@ -114,13 +117,20 @@ python scripts/reuse_finder.py --help
 # Migrar aprofundamentos de uma convenção de pasta anterior
 python scripts/migrar_aprofundamentos.py --help
 
+# Registrar o link de um recurso gerado no NotebookLM (áudio, vídeo, mapa mental,
+# cartões, teste, relatório) — o recurso não é baixado, fica o endereço
+python scripts/registrar_recurso.py --pasta assuntos/crase/padrao--pestana/ \
+  --recurso audio --link "https://notebooklm.google.com/notebook/..."
+
 # Ampliar/derivar: todas as flags de exceção (--posicao, --fonte-slug,
-# --permitir-permutacao, --copiar-midias, --manter-status, --raiz-links)
+# --permitir-permutacao, --manter-status, --raiz-links; --copiar-midias não tem
+# mais efeito)
 python scripts/ampliar_aprofundamento.py --help
 ```
 
-Todos os scripts têm `--help`. O `aprofundamento_id.py` não é executável: é o módulo
-com a convenção de nomes, importado pelos outros.
+Todos os scripts têm `--help`. O `aprofundamento_id.py` e o `recursos_notebooklm.py`
+não são executáveis: são os módulos com a convenção de nomes e com a tabela dos
+recursos do NotebookLM, importados pelos outros.
 
 ## Direitos autorais (Modelo 2)
 
@@ -137,15 +147,17 @@ com as fontes e os prompts, e a `concurso-publica` publica isso como página com
 de copiar.
 
 Quem quiser pular os cliques usa a [`concurso-notebooklm`](../concurso-notebooklm/README.md),
-que executa o mesmo pacote — cria o notebook, sobe as fontes, gera as mídias e salva os
-arquivos com o nome que o site reconhece. Ela é camada **opcional por cima**, nunca em
+que executa o mesmo pacote — cria o notebook, sobe as fontes e dispara as gerações.
+Até a 0.6.0 ela ainda baixa os arquivos e não grava o link de cada recurso; o site
+não publica arquivo de mídia, então o link segue sendo registrado com
+`registrar_recurso.py`. Ela é camada **opcional por cima**, nunca em
 substituição: depende da `notebooklm-py`, que usa endpoints internos não-documentados do
 Google e quebra sem aviso. Sem a biblioteca, o pacote gerado aqui continua completo.
 
 O histórico de versões vive no [CHANGELOG.md](CHANGELOG.md) — antes havia um roadmap
 aqui que repetia e contradizia o changelog.
 
-Versão atual: **0.18.0** — regravar deixa de destruir trabalho: backup nunca apaga backup (`.bak`, `.2.bak`…), `book_index.py --out` não sobrescreve mapa corrigido à mão (`--forcar` grava com backup), `validar_assuntos.py --corrigir` não duplica a seção de tarefas e regerar o pacote NotebookLM preserva o checklist marcado. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
+Versão atual: **0.19.0** — o pacote NotebookLM traz prompt e roteiro para **seis recursos** nos dois níveis, e nada é baixado: fica no vault o **link** de cada recurso, gravado por `registrar_recurso.py` (endereço conferido; sem `--forcar` não troca link). Saem o checklist e a seção "Arquivos gerados". O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
 `padrao--pestana` vira `padrao--pestana+rosenthal`, levando junto mídia, flashcards,
 wikilinks e o notebook já criado; e localização por fonte, com `localizacao_2:` para a
 segunda). Na 0.7.2: correção de documentação — o `SKILL.md` ainda afirmava que a

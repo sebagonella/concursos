@@ -4,12 +4,14 @@ site_builder.py - Subsistema B da skill concurso-publica.
 
 Consome o modelo produzido pelo site_collector.py e gera o site estático:
   - capa do concurso (ficha da prova + matérias)
-  - índice por matéria (assuntos com selos de mídia e progresso)
-  - página por assunto (resumo + mídias embutidas + quiz de flashcards)
+  - índice por matéria (assuntos com selos de recurso e progresso)
+  - página por assunto (resumo + recursos do NotebookLM por link + quiz de flashcards)
 
 Princípios (decisões aprovadas):
-  - Site SÓ LEITURA: o progresso vem do vault e é exibido, nunca editado.
-  - Mídia ausente = seção ausente, sem quebrar.
+  - Site SÓ LEITURA: o progresso vem do vault e é exibido, nunca editado. Nada
+    se marca, se digita nem se envia daqui.
+  - Nenhuma mídia é publicada: o recurso do NotebookLM é um LINK para fora.
+    Recurso sem link = sem botão, sem quebrar.
   - Assets locais (sem CDN): o site funciona offline / na rede doméstica.
   - Botão "Abrir no NotebookLM" só se notebooklm_url estiver preenchida.
 
@@ -32,7 +34,8 @@ sys.path.insert(0, str(AQUI))
 
 import md2html  # noqa: E402
 from aprofundamento_id import FONTE_PROPRIA  # noqa: E402
-from site_collector import coletar_concurso, ler_baralho, CATALOGO_MIDIAS, PRIORIDADES  # noqa: E402
+from site_collector import coletar_concurso, ler_baralho, PRIORIDADES  # noqa: E402
+from recursos_notebooklm import RECURSOS  # noqa: E402
 
 ASSETS = AQUI.parent / "assets"
 
@@ -94,9 +97,11 @@ class Rotas:
     Três classes de alvo, porque nem todo alvo é página:
       - **página**       → rota da página;
       - **artefato embutido** (flashcards) → rota da página que o hospeda + âncora;
-      - **arquivo copiado** (mídia, anexo) → rota do arquivo dentro do site.
-    Sem essa distinção, os 368 wikilinks de mídia dos pacotes NotebookLM viravam
-    parede de link morto.
+      - **arquivo copiado** (anexo) → rota do arquivo dentro do site.
+
+    Mídia do NotebookLM NÃO é alvo: o site não a publica — o recurso é um link para
+    fora, guardado no pacote. Um `[[podcast-x.m4a]]` que tenha sobrado numa nota
+    fica sem destino, como qualquer wikilink para o que não foi publicado.
     """
 
     EXTENSOES = re.compile(
@@ -208,10 +213,10 @@ def rota_anexo(rota_secao: str, anexo: dict) -> str:
 
 
 def ident_aprof(ap: dict, indice: int = 0) -> str:
-    """Identificador do aprofundamento usado em pasta de mídia e em `data-aprof`.
-    Vive numa função só porque o builder o calculava em dois lugares — e os dois
-    tinham de continuar concordando, ou a mídia ia para uma pasta e o HTML
-    apontava para outra."""
+    """Identificador do aprofundamento usado em `data-aprof` e na âncora de cada
+    prompt. Vive numa função só porque a página do assunto e a do pacote o calculam
+    — e as duas têm de concordar, ou o "ver prompt" de uma aponta para uma âncora
+    que a outra não escreveu."""
     return re.sub(r"[^A-Za-z0-9_+-]+", "-",
                   ap.get("aprofundamento") or f"a{indice}")
 
@@ -289,7 +294,6 @@ document.documentElement.setAttribute("data-tema",t);}}catch(e){{}}}})();
 <main class="folha">
 {corpo}
 </main>
-<div class="lightbox" role="dialog" aria-label="Mapa mental ampliado"><img alt="Mapa mental ampliado"></div>
 <footer class="rodape">
   Gerado a partir do vault em {ano}. Conteúdo de estudo — confira sempre o edital oficial.
 </footer>
@@ -444,16 +448,22 @@ def barra_de_tarefas(progresso: dict) -> str:
                      **(progresso or {})}], compacto=True)
 
 
-def selos_midia(assunto: dict, so_presentes: bool = False) -> str:
-    """Selos das mídias. Por padrão mostra também as ausentes (em cinza),
-    o que ajuda a ver o que ainda falta gerar no NotebookLM."""
+def selos_recursos(assunto: dict, so_presentes: bool = False) -> str:
+    """Selos dos recursos do NotebookLM: aceso quando o recurso tem LINK.
+
+    Por padrão mostra também os que faltam (em cinza), o que ajuda a ver o que
+    ainda não foi gerado. No card vai `so_presentes`: selo só para o que existe.
+    O 🃏 é outra coisa — o baralho nativo do vault, com a contagem de cartões.
+    """
     partes = []
-    for chave, (_pref, _ext, icone, rotulo) in CATALOGO_MIDIAS.items():
-        tem = bool(assunto["midias"].get(chave))
+    recursos = assunto.get("recursos") or {}
+    for r in RECURSOS:
+        tem = bool(recursos.get(r.chave))
         if so_presentes and not tem:
             continue
         cls = "selo" if tem else "selo ausente"
-        partes.append(f'<span class="{cls}" title="{esc(rotulo)}">{icone}</span>')
+        titulo = r.rotulo if tem else f"{r.rotulo} — sem link"
+        partes.append(f'<span class="{cls}" title="{esc(titulo)}">{r.icone}</span>')
     n = assunto["flashcards"].get("n_cards", 0)
     if n or not so_presentes:
         cls = "selo" if n else "selo ausente"
@@ -568,71 +578,82 @@ def rotulo_aprof(ap: dict) -> str:
     return f"{ident} · {nivel}"
 
 
-def bloco_aprofundamento(ap: dict, materia: dict, assunto: dict, destino_dir: Path,
-                         indice: int, ativo: bool,
-                         rotas: "Rotas", rota: str) -> tuple[str, str]:
-    """Renderiza UM aprofundamento: corpo (coluna esquerda) + cartões (lateral)."""
+def ancora_prompt(chave: str, ident: str) -> str:
+    """Id do cartão de um prompt na página do pacote.
+
+    A página do pacote tem uma aba por aprofundamento e os níveis têm prompt para
+    os MESMOS recursos: sem o aprofundamento no id haveria dois `prompt-audio` na
+    mesma página. É função porque dois lugares precisam concordar — quem escreve o
+    id (a página do pacote) e quem aponta para ele ("ver prompt", na do assunto).
+    """
+    return "prompt-" + re.sub(r"[^A-Za-z0-9_-]", "-", f"{chave}--{ident}")
+
+
+def bloco_recursos(ap: dict, ident: str, rota: str,
+                   rota_notebooklm: str | None) -> str:
+    """"Recursos no NotebookLM" de UM aprofundamento: os seis recursos, cada um
+    com o que dá para fazer com ele agora.
+
+      - tem link   → "Abrir": leva ao recurso no NotebookLM, em outra aba;
+      - não tem    → "ver prompt": leva ao prompt dele na página do pacote;
+      - nem prompt → dito por extenso (o pacote do formato anterior não traz prompt
+                     de cartões nem de teste).
+
+    O site não guarda nem toca mídia: quem toca o áudio é o NotebookLM. E não é
+    aqui que o link se registra — o site mostra; quem marca é o vault.
+    """
+    pack = ap.get("pack_notebooklm")
+    if not pack:
+        return ""
+    links = ap.get("recursos") or {}
+    com_prompt = {p["chave"] for p in pack.get("prompts") or []}
+    itens = []
+    for r in RECURSOS:
+        link = links.get(r.chave)
+        if link:
+            acao = (f'<a class="botao abrir-recurso" target="_blank" '
+                    f'rel="noopener noreferrer" href="{esc(link)}" '
+                    f'aria-label="Abrir {esc(r.rotulo)} no NotebookLM">Abrir</a>')
+        elif r.chave in com_prompt and rota_notebooklm:
+            href = relativo(f"{rota_notebooklm}#{ancora_prompt(r.chave, ident)}", rota)
+            acao = (f'<a class="ver-prompt" href="{esc(href)}" '
+                    f'aria-label="Ver o prompt de {esc(r.rotulo)}">ver prompt</a>')
+        else:
+            acao = '<span class="sem-prompt">sem prompt neste pacote</span>'
+        cls = "recurso" + ("" if link else " pendente")
+        itens.append(f'<li class="{cls}" data-recurso="{r.chave}">'
+                     f'<span class="rot"><span aria-hidden="true">{r.icone}</span> '
+                     f'{esc(r.rotulo)}</span>{acao}</li>')
+    notebook = ""
+    if ap.get("notebooklm_url"):
+        notebook = (f'<p class="nota-notebook">Mapa interativo e chat com as fontes.</p>'
+                    f'<a class="botao secundario" target="_blank" rel="noopener noreferrer" '
+                    f'href="{esc(ap["notebooklm_url"])}">Abrir no NotebookLM</a>')
+    return (f'<section class="cartao recursos-nb"><h3>Recursos no NotebookLM</h3>'
+            f'<ul class="recursos">{"".join(itens)}</ul>{notebook}</section>')
+
+
+def bloco_aprofundamento(ap: dict, materia: dict, assunto: dict,
+                         indice: int, ativo: bool, rotas: "Rotas", rota: str,
+                         rota_notebooklm: str | None = None) -> tuple[str, str]:
+    """Renderiza UM aprofundamento: corpo (coluna esquerda) + cartões (lateral).
+
+    Não escreve nada em disco. Antes copiava cada mídia para `media/<id>/` e a
+    embutia (áudio, vídeo, imagem do mapa, relatório); hoje o recurso é um link
+    para o NotebookLM, e mídia baixada que ainda esteja na pasta não é publicada.
+    """
     origem_dir = Path(ap["resumo_md"]).parent
 
     corpo_md = Path(ap["resumo_md"]).read_text(encoding="utf-8")
     corpo_html = md2html.converter(corpo_md,
                                    wikilink_resolver=rotas.resolvedor(rota))
 
-    # mídias deste aprofundamento vão para media/<id>/ (não colidem entre si)
     ident = ident_aprof(ap, indice)
-    midia_dir = destino_dir / "media" / ident
     blocos = []
 
-    def copiar(nome: str) -> str:
-        midia_dir.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(origem_dir / nome, midia_dir / nome)
-        return f"media/{ident}/{nome}"
-
-    def baixar(src: str, rotulo: str = "Baixar") -> str:
-        nome = src.split("/")[-1]
-        return (f'<a class="baixar" href="{esc(src)}" download="{esc(nome)}">'
-                f'⤓ {esc(rotulo)}</a>')
-
-    def cabecalho(rotulo: str, src: str) -> str:
-        return f'<div class="titulo-linha"><h3>{esc(rotulo)}</h3>{baixar(src)}</div>'
-
-    m = ap["midias"]
-    if m.get("podcast"):
-        src = copiar(m["podcast"])
-        blocos.append(f'<section class="cartao">{cabecalho("Resumo em áudio", src)}'
-                      f'<audio controls preload="none" src="{esc(src)}"></audio></section>')
-    if m.get("video"):
-        src = copiar(m["video"])
-        blocos.append(f'<section class="cartao">{cabecalho("Resumo em vídeo", src)}'
-                      f'<video controls preload="none" src="{esc(src)}"></video></section>')
-    if m.get("mapa_mental"):
-        src = copiar(m["mapa_mental"])
-        blocos.append(f'<section class="cartao mapa-mental">{cabecalho("Mapa mental", src)}'
-                      f'<img src="{esc(src)}" alt="Mapa mental" loading="lazy"></section>')
-    if m.get("infografico"):
-        src = copiar(m["infografico"])
-        if src.lower().endswith(".pdf"):
-            blocos.append(f'<section class="cartao">{cabecalho("Infográfico", src)}'
-                          f'<a class="botao secundario" href="{esc(src)}" target="_blank" '
-                          f'rel="noopener">Abrir infográfico</a></section>')
-        else:
-            blocos.append(f'<section class="cartao mapa-mental">{cabecalho("Infográfico", src)}'
-                          f'<img src="{esc(src)}" alt="Infográfico" loading="lazy"></section>')
-    if m.get("slides"):
-        src = copiar(m["slides"])
-        blocos.append(f'<section class="cartao">{cabecalho("Apresentação de slides", src)}'
-                      f'<a class="botao secundario" href="{esc(src)}" target="_blank" '
-                      f'rel="noopener">Abrir slides</a></section>')
-
-    extras = []
-    for chave in ("teste", "tabela"):
-        if m.get(chave):
-            src = copiar(m[chave])
-            _p, _e, icone, rotulo = CATALOGO_MIDIAS[chave]
-            extras.append(f'<li><span class="rot">{icone} {esc(rotulo)}</span>{baixar(src)}</li>')
-    if extras:
-        blocos.append(f'<section class="cartao"><h3>Outros materiais</h3>'
-                      f'<ul class="midias-extra">{"".join(extras)}</ul></section>')
+    recursos = bloco_recursos(ap, ident, rota, rota_notebooklm)
+    if recursos:
+        blocos.append(recursos)
 
     fc = ap["flashcards"].get("obsidian")
     if fc:
@@ -640,26 +661,6 @@ def bloco_aprofundamento(ap: dict, materia: dict, assunto: dict, destino_dir: Pa
         b = bloco_quiz(cards, None)
         if b:
             blocos.append(b)
-
-    if ap.get("notebooklm_url"):
-        blocos.append(f'<section class="cartao"><h3>NotebookLM</h3>'
-                      f'<p style="font-size:.88rem;margin:0 0 .6rem">Mapa interativo e chat com as fontes.</p>'
-                      f'<a class="botao secundario" target="_blank" rel="noopener" '
-                      f'href="{esc(ap["notebooklm_url"])}">Abrir no NotebookLM</a></section>')
-
-    if m.get("report"):
-        rep = m["report"]
-        if rep.lower().endswith((".md", ".txt")):
-            src = copiar(rep)
-            corpo_html += (f'\n<h2 id="relatorio">Relatório {baixar(src, "baixar")}</h2>\n'
-                           + md2html.converter(
-                               (origem_dir / rep).read_text(encoding="utf-8"),
-                               wikilink_resolver=rotas.resolvedor(rota)))
-        else:
-            src = copiar(rep)
-            blocos.append(f'<section class="cartao">{cabecalho("Relatório", src)}'
-                          f'<a class="botao secundario" href="{esc(src)}" target="_blank" '
-                          f'rel="noopener">Abrir relatório</a></section>')
 
     cls = "aprof" + (" ativo" if ativo else "")
     pag = ap.get("paginas_livro")
@@ -720,7 +721,7 @@ def bloco_aprofundamento(ap: dict, materia: dict, assunto: dict, destino_dir: Pa
 
 
 def pagina_assunto(assunto: dict, materia: dict, concurso: str,
-                   destino_dir: Path, rotas: "Rotas", rota: str,
+                   rotas: "Rotas", rota: str,
                    rota_materia: str, rota_capa: str,
                    rota_notebooklm: str | None = None) -> str:
     titulo = assunto["titulo"]
@@ -729,8 +730,8 @@ def pagina_assunto(assunto: dict, materia: dict, concurso: str,
     corpos, laterais, abas = [], [], []
     for i, ap in enumerate(aprofs):
         ativo = (i == 0)
-        c, l = bloco_aprofundamento(ap, materia, assunto, destino_dir, i, ativo,
-                                    rotas, rota)
+        c, l = bloco_aprofundamento(ap, materia, assunto, i, ativo,
+                                    rotas, rota, rota_notebooklm)
         corpos.append(c)
         laterais.append(l)
         ident = ident_aprof(ap, i)
@@ -753,7 +754,7 @@ def pagina_assunto(assunto: dict, materia: dict, concurso: str,
   <aside class="lateral">
     <section class="cartao">
       <h3>Este assunto</h3>
-      {selos_midia(assunto)}
+      {selos_recursos(assunto)}
       {f'<a class="botao secundario" style="margin-top:.7rem" '
        f'href="{esc(relativo(rota_notebooklm, rota))}">Pacote NotebookLM</a>'
        if rota_notebooklm else ''}
@@ -776,56 +777,89 @@ def pagina_assunto(assunto: dict, materia: dict, concurso: str,
                   descricao)
 
 
+# `notebooklm_status` como o vault o tem, em palavras. Os dois últimos são do
+# modelo anterior, em que a mídia era baixada: o vault ainda os traz, e o site os
+# mostra como são — não os traduz para um estado de hoje.
+ROTULO_ESTADO_NB = {
+    "nao-criado": "notebook ainda não criado",
+    "criado": "notebook criado",
+    "gerando": "geração em andamento",
+    "conferir": ("a conferir — havia mídia baixada: confirme o recurso no notebook "
+                 "e registre o link"),
+    "completo": "completo (estado gravado no modelo anterior, de mídia baixada)",
+    "parcial": "parcial (estado gravado no modelo anterior, de mídia baixada)",
+}
+
+
 def bloco_pack(pack: dict, ap: dict, ativo: bool, ident: str) -> str:
-    """Um pacote NotebookLM: as fontes a subir e os prompts a colar.
+    """Um pacote NotebookLM: as fontes a subir, os prompts a colar e o link do que
+    já foi gerado.
 
     Esta é a única página do site cuja razão de existir é uma **ação**, não leitura —
-    daí o prompt vir com botão de copiar e o roteiro de cliques ao lado. O vault tem
-    92 pacotes prontos e um único assunto com mídia de verdade: o gargalo não é ter o
-    roteiro, é executá-lo 92 vezes.
+    daí o prompt vir com botão de copiar e o roteiro de cliques ao lado. A ação
+    acontece FORA do site: copia-se o prompt daqui, gera-se no NotebookLM, e o link
+    do recurso é registrado no vault. Nada se marca nesta página.
     """
     fontes = "".join(
         f'<li>{md2html.converter(f, pular_frontmatter=False)}</li>'
         for f in pack["fontes"])
 
+    links = ap.get("recursos") or {}
     prompts = []
     for p in pack["prompts"]:
         roteiro = "".join(f"<li>{esc(l)}</li>" for l in p["roteiro"])
-        # com que nome salvar: sem isto o arquivo baixado não casa com o que o site
-        # procura para detectar a mídia, e o gerável fica invisível na página
-        arq = ""
-        if p.get("arquivo_saida"):
-            arq = (f'<p class="arquivo-saida">Salvar como '
-                   f'<code>{esc(p["arquivo_saida"])}</code></p>')
-        prompts.append(f"""<section class="cartao prompt">
+        gerado = ""
+        if links.get(p["chave"]):
+            gerado = (f'<p class="recurso-gerado">Com link registrado · '
+                      f'<a target="_blank" rel="noopener noreferrer" '
+                      f'href="{esc(links[p["chave"]])}">Abrir</a></p>')
+        prompts.append(f"""<section class="cartao prompt" id="{ancora_prompt(p["chave"], ident)}">
   <div class="titulo-linha">
     <h3>{p["icone"]} {esc(p["rotulo"])}</h3>
     <button class="baixar copiar" type="button" data-copiar>⧉ Copiar</button>
   </div>
   <pre class="texto-prompt">{esc(p["prompt"])}</pre>
-  {arq}
+  {gerado}
   {f'<ul class="roteiro">{roteiro}</ul>' if roteiro else ''}
 </section>""")
 
     perguntas = "".join(f"<li>{esc(q)}</li>" for q in pack["perguntas"])
-    checklist = "".join(
-        f'<li class="tarefa {"feito" if c["feito"] else "aberto"}">'
-        f'<span class="bolha" aria-hidden="true"></span><span>{esc(c["texto"])}</span></li>'
-        for c in pack["checklist"])
 
     botao = ""
     if pack["url"]:
-        botao = (f'<a class="botao" target="_blank" rel="noopener" '
+        botao = (f'<a class="botao" target="_blank" rel="noopener noreferrer" '
                  f'href="{esc(pack["url"])}">Abrir no NotebookLM</a>')
     else:
-        botao = ('<p class="meta">Sem link salvo. Depois de criar o notebook, '
+        botao = ('<p class="meta">Sem link do notebook salvo. Depois de criá-lo, '
                  'preencha <code>notebooklm_url:</code> no pacote, no vault.</p>')
 
-    midias_prontas = [rot for chave, (_p, _e, ic, rot) in CATALOGO_MIDIAS.items()
-                      if ap["midias"].get(chave)]
-    estado = (f'<p class="meta">Já gerado: {esc(", ".join(midias_prontas))}.</p>'
-              if midias_prontas
-              else '<p class="meta">Nada gerado ainda para este aprofundamento.</p>')
+    # Link registrado é o que se sabe. Sem link não se afirma "nada foi gerado":
+    # o recurso pode existir no notebook e só não ter sido registrado.
+    com_link = [r.rotulo for r in RECURSOS if links.get(r.chave)]
+    estado = (f'<p class="meta">Com link registrado: {esc(", ".join(com_link))}.</p>'
+              if com_link
+              else '<p class="meta">Nenhum link de recurso registrado ainda para '
+                   'este aprofundamento.</p>')
+    situacao = pack.get("status") or "nao-criado"
+    estado += (f'<p class="meta estado-nb">Estado no vault: '
+               f'{esc(ROTULO_ESTADO_NB.get(situacao, situacao))}.</p>')
+
+    # Pacote do formato anterior: o roteiro dele ainda manda baixar e salvar o
+    # arquivo, e há prompt para quatro recursos. O texto do vault não é reescrito
+    # nem filtrado aqui — avisa-se o que mudou; e prompt que falta não é inventado.
+    notas = []
+    if pack.get("formato_anterior"):
+        notas.append("Pacote do formato anterior: onde o roteiro mandar baixar e salvar "
+                     "o arquivo, não baixe — o recurso fica no NotebookLM e o que se "
+                     "registra é o link.")
+    tem = {p["chave"] for p in pack["prompts"]}
+    faltam = [r.rotulo for r in RECURSOS if r.chave not in tem]
+    if faltam:
+        notas.append(f'Este pacote não traz prompt para: {", ".join(faltam)}.')
+    sem_prompt = ""
+    if notas:
+        sem_prompt = (f'<p class="meta sem-prompt">{esc(" ".join(notas))} '
+                      f'Regere o pacote no vault para ter o roteiro e os prompts atuais.</p>')
 
     # o nome vem ANTES das fontes porque é essa a ordem da ação: criar o notebook,
     # depois subir. E é por APROFUNDAMENTO — dois aprofundamentos do mesmo assunto
@@ -847,12 +881,14 @@ def bloco_pack(pack: dict, ap: dict, ativo: bool, ident: str) -> str:
     {botao}
   </section>
   <div class="grade-prompts">{"".join(prompts)}</div>
+  {sem_prompt}
   <section class="papel" style="margin-top:1.25rem">
     <h2 id="perguntas">Perguntas úteis no chat</h2>
     <ul>{perguntas}</ul>
-    <h2 id="checklist">Checklist</h2>
-    <ul class="tarefas">{checklist}</ul>
-    <p class="meta">O progresso vem do vault e é só leitura — marque no Obsidian.</p>
+    <h2>Depois de gerar</h2>
+    <p class="meta">O recurso fica no NotebookLM — não baixe. Registre o link dele no
+    pacote, no vault (seção “Como registrar um recurso gerado”): no próximo build o
+    site mostra o botão “Abrir”. Aqui nada se marca — o site só mostra.</p>
   </section>
 </div>"""
 
@@ -861,20 +897,25 @@ def pagina_notebooklm(assunto: dict, materia: dict, concurso: str, rotas: "Rotas
                       rota: str, rota_assunto: str, rota_capa: str) -> str:
     """Uma página por ASSUNTO, com abas por aprofundamento.
 
-    Não uma por pacote: entre `padrao--X` e `detalhado--X` só o prompt de áudio
-    difere — o resto é nome de arquivo. Página por aprofundamento daria 92 páginas com
-    ~95% de conteúdo repetido, e o seletor em abas já existe.
+    Não uma por pacote: página por aprofundamento daria uma centena de páginas com
+    a mesma moldura, e o seletor em abas já existe. Os prompts, esses, diferem
+    entre `padrao` e `detalhado` em TODOS os recursos — por isso cada aba tem os
+    seus, e a âncora de cada prompt leva o aprofundamento (`ancora_prompt`).
     """
-    packs = [(ap, ap.get("pack_notebooklm")) for ap in assunto["aprofundamentos"]]
-    packs = [(ap, p) for ap, p in packs if p]
+    # O índice é o da lista COMPLETA de aprofundamentos, não o dos que têm pacote:
+    # é o mesmo que a página do assunto usa, e os dois idents têm de coincidir para
+    # o "ver prompt" de lá cair no cartão daqui.
+    packs = [(i, ap, ap.get("pack_notebooklm"))
+             for i, ap in enumerate(assunto["aprofundamentos"])]
+    packs = [(i, ap, p) for i, ap, p in packs if p]
     if not packs:
         return ""
 
     corpos, abas = [], []
-    for i, (ap, p) in enumerate(packs):
+    for n, (i, ap, p) in enumerate(packs):
         ident = ident_aprof(ap, i)
-        corpos.append(bloco_pack(p, ap, i == 0, ident))
-        abas.append(botao_aba("aprof", ident, rotulo_aprof(ap), i == 0, "data-alvo"))
+        corpos.append(bloco_pack(p, ap, n == 0, ident))
+        abas.append(botao_aba("aprof", ident, rotulo_aprof(ap), n == 0, "data-alvo"))
 
     seletor = ""
     if len(packs) > 1:
@@ -885,7 +926,7 @@ def pagina_notebooklm(assunto: dict, materia: dict, concurso: str, rotas: "Rotas
     corpo = f"""<div class="papel cabecalho-assunto">
   <div class="sobrancelha">NotebookLM · {esc(materia["nome"])}</div>
   <h1>{esc(assunto["titulo"])}</h1>
-  <p class="meta">Roteiro e prompts para gerar as mídias no Estúdio do NotebookLM.</p>
+  <p class="meta">Roteiro e prompts para gerar os recursos no Estúdio do NotebookLM. O que for gerado fica lá; aqui entra o link.</p>
   {seletor}
 </div>
 {"".join(corpos)}"""
@@ -1003,7 +1044,7 @@ def card_assunto(a: dict, href: str, selo_topico: dict | None = None) -> str:
   {pag}
   {sinais}
   {selos_aprofundamento(a)}
-  {selos_midia(a, so_presentes=True)}
+  {selos_recursos(a, so_presentes=True)}
   {barra_de_tarefas(a["progresso"])}
 </a>"""
 
@@ -1360,8 +1401,8 @@ def bloco_cobertura_edital(materia: dict) -> str:
     prof = []
     if cb["n_detalhado"]:
         prof.append(f'{cb["n_detalhado"]} em nível detalhado')
-    if cb["n_com_midia"]:
-        prof.append(f'{cb["n_com_midia"]} com mídia')
+    if cb.get("n_com_recurso"):
+        prof.append(f'{cb["n_com_recurso"]} com recurso no NotebookLM')
     return f"""<section class="papel cobertura-edital">
   <h2 id="cobertura-do-edital">Cobertura do edital</h2>
   <div class="barra-cobertura" role="img"
@@ -1642,8 +1683,8 @@ def pagina_materia(materia: dict, concurso: str, materia_dir: Path,
     linha_resumo = []
     if materia["assuntos"]:
         linha_resumo.append(f'{materia["n_assuntos"]} assuntos aprofundados')
-        if materia["n_com_podcast"]:
-            linha_resumo.append(f'{materia["n_com_podcast"]} com áudio')
+        if materia.get("n_com_audio"):
+            linha_resumo.append(f'{materia["n_com_audio"]} com áudio')
         if materia["n_com_flashcards"]:
             linha_resumo.append(f'{materia["n_com_flashcards"]} com flashcards')
     elif herdado:
@@ -1734,8 +1775,8 @@ def pagina_escopo(escopo: dict, concurso: str, rotas: "Rotas", rota: str,
             partes = []
             if mat["n_assuntos"]:
                 partes.append(f'{mat["n_assuntos"]} assuntos')
-                if mat["n_com_podcast"]:
-                    partes.append(f'{mat["n_com_podcast"]} com áudio')
+                if mat.get("n_com_audio"):
+                    partes.append(f'{mat["n_com_audio"]} com áudio')
             if mat.get("mapa"):
                 partes.append(f'{mat["mapa"]["n_topicos"]} tópicos do edital')
             if mat.get("aprofundamento_em"):
@@ -2166,23 +2207,16 @@ def montar_rotas(modelo: dict, slug_conc: str) -> tuple[Rotas, list[dict]]:
                 nomes = [assunto["slug"]] + [Path(a["resumo_md"]).stem for a in aprofs]
                 rotas.registrar(rota_a, *nomes)
 
-                for i, ap in enumerate(aprofs):
-                    ident = ident_aprof(ap, i)
+                for ap in aprofs:
                     # 2ª classe — artefato embutido: flashcards não são página,
                     # então o wikilink do baralho vai para a âncora do quiz
                     for chave in ("obsidian", "anki"):
                         fc = (ap.get("flashcards") or {}).get(chave)
                         if fc:
                             rotas.registrar(rota_a, fc, ancora="flashcards")
-                    # 3ª classe — arquivo copiado: mídia vive em media/<ident>/.
-                    # A rota é determinística, então dá para registrar aqui, antes
-                    # da cópia — e é o que impede os 368 wikilinks de mídia dos
-                    # pacotes NotebookLM de virarem parede de link morto.
-                    for nome in (ap.get("midias") or {}).values():
-                        if nome:
-                            rotas.registrar(
-                                f'{slug_conc}/{esc_slug}/materias/{materia["slug"]}'
-                                f'/{assunto["slug"]}/media/{ident}/{nome}', nome)
+                    # Mídia NÃO entra: o site não a copia, então não há rota a
+                    # registrar. A 3ª classe (arquivo copiado) é só a dos anexos
+                    # das seções, registrados acima.
 
                 rota_nb = (f'{slug_conc}/{esc_slug}/materias/{materia["slug"]}'
                            f'/{assunto["slug"]}/notebooklm/index.html')
@@ -2214,12 +2248,9 @@ def construir(modelo: dict, destino: Path, com_raiz: bool = True) -> dict:
     # O escopo é deliberado: apagar `destino` mataria os concursos irmãos e o
     # assets/ compartilhado, e o índice raiz é remontado dos manifestos.
     #
-    # Custo conhecido: a mídia é recopiada a cada build (um podcast passa de
-    # 70 MB). O deploy não sofre — `copy2` preserva o mtime, então o rsync
-    # continua incremental — mas o disco local reescreve tudo. A correção certa é
-    # varrer por diferença contra o conjunto de arquivos efetivamente escritos, o
-    # que fica natural quando a tabela de rotas existir; guarda de mtime aqui não
-    # resolveria nada, porque o rmtree apaga a mídia antes da comparação.
+    # O que se recopia a cada build são só os anexos das seções (PDF de lei, de
+    # edital). Mídia do NotebookLM não entra no build: o recurso é um link — e era
+    # ela o custo desta limpeza, com podcast de mais de 70 MB reescrito toda vez.
     if base.exists():
         shutil.rmtree(base)
     base.mkdir(parents=True, exist_ok=True)
@@ -2276,7 +2307,7 @@ def construir(modelo: dict, destino: Path, com_raiz: bool = True) -> dict:
                                          rotas, rota, item["rota_assunto"], rota_capa)
         else:
             html_pag = pagina_assunto(item["assunto"], item["materia"], concurso,
-                                      alvo.parent, rotas, rota,
+                                      rotas, rota,
                                       item["rota_materia"], rota_capa,
                                       item.get("rota_notebooklm"))
         alvo.write_text(html_pag, encoding="utf-8")
@@ -2310,8 +2341,17 @@ def construir(modelo: dict, destino: Path, com_raiz: bool = True) -> dict:
         n_paginas += 1
         n_concursos = len(manifestos)
 
+    # O que a coleta deixou de fora vai no resultado, não só no stderr: quem roda
+    # o build (o deploy, um agente) lê este JSON.
+    ignorada = modelo.get("midia_local_ignorada") or {}
     return {"paginas": n_paginas, "concurso": concurso,
-            "destino": str(base), "concursos_no_indice": n_concursos}
+            "destino": str(base), "concursos_no_indice": n_concursos,
+            # endereço do NotebookLM recusado na leitura: não virou botão
+            "avisos": list(modelo.get("avisos") or []),
+            # mídia baixada ainda no vault: não foi publicada — há o que migrar
+            "midia_local_ignorada": {"arquivos": ignorada.get("arquivos", 0),
+                                     "bytes": ignorada.get("bytes", 0),
+                                     "pastas": list(ignorada.get("pastas") or [])}}
 
 
 def main():

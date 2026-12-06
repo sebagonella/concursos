@@ -4,17 +4,20 @@ site_collector.py - Subsistema A da skill concurso-publica.
 
 Varre a pasta de um concurso no vault (saída das skills concurso-prep e
 concurso-aprofunda) e monta o MODELO do site: um site-model.json descrevendo
-matérias, assuntos, mídias disponíveis, flashcards, progresso e documentos
+matérias, assuntos, recursos do NotebookLM, flashcards, progresso e documentos
 de apoio. O gerador de páginas (site_builder.py) consome esse modelo.
 
 Princípios (do plano aprovado):
   - O vault é a fonte de verdade; o site é derivado regenerável.
   - Site SÓ LEITURA: o progresso é LIDO do vault na geração (checkboxes dos .md),
     nunca editado pelo site.
-  - Detecção de mídia por PRESENÇA de arquivo (podcast-*.m4a, video-*.mp4,
-    mapa-mental-*.png, report-*.md). Mídia ausente = seção ausente, sem quebrar.
-  - Link NotebookLM interativo só se `notebooklm_url:` estiver preenchida no
-    frontmatter do _fonte-notebooklm.md do assunto.
+  - Recurso do NotebookLM (áudio, vídeo, mapa mental, cartões, teste, relatório)
+    existe quando o pacote tem o LINK dele (`notebooklm_link_<recurso>`), e o
+    endereço é conferido aqui, na leitura. Nenhuma mídia é publicada: arquivo de
+    mídia que ainda esteja na pasta é ignorado e CONTADO, para se saber o que
+    falta migrar. Recurso sem link = sem botão, sem quebrar.
+  - Link do notebook só se `notebooklm_url:` estiver preenchida no frontmatter
+    do _fonte-notebooklm.md do assunto.
 
 Uso:
     python site_collector.py --concurso-dir <vault>/.../CONCURSOS/SEDES_2026 \
@@ -33,8 +36,9 @@ Saída (resumo do modelo):
             { "slug": "crase", "titulo": "Crase", "status": "concluido",
               "paginas_livro": "1018–1045",
               "resumo_md": "<caminho>",
-              "midias": {"podcast": "...", "video": null, "mapa_mental": "...",
-                          "report": null},
+              "recursos": {"audio": "https://notebooklm.google.com/...",
+                            "video": null, "mapa_mental": null, "cartoes": null,
+                            "teste": null, "relatorio": null},
               "flashcards": {"obsidian": "...", "anki": "...", "n_cards": 8},
               "notebooklm_url": null,
               "progresso": {"total": 4, "feitos": 1} } ] } ] } ]
@@ -56,6 +60,9 @@ from aprofundamento_id import (  # noqa: E402
     # mesmo nome, e ler `nome_legivel(...)` sem saber de qual módulo veio é o
     # tipo de ambiguidade que se paga meses depois.
     nome_legivel as nome_da_fonte,
+)
+from recursos_notebooklm import (  # noqa: E402
+    RECURSOS, CHAVES, chave_link, ler_estado, link_invalido, recurso_da_secao,
 )
 
 
@@ -98,7 +105,8 @@ def cobertura_da_materia(materia: dict, assuntos=None) -> dict:
         "topicos_sem": sem,
         # profundidade do que existe — contagem, não julgamento
         "n_detalhado": sum(1 for a in ass if "detalhado" in (a.get("niveis") or [])),
-        "n_com_midia": sum(1 for a in ass if any((a.get("midias") or {}).values())),
+        # com pelo menos um recurso do NotebookLM gerado — isto é, com link
+        "n_com_recurso": sum(1 for a in ass if any((a.get("recursos") or {}).values())),
     }
 
 
@@ -347,7 +355,10 @@ def avisar_baralhos_sem_cartao() -> list[str]:
     return list(_BARALHOS_SEM_CARTAO)
 
 
-# Catálogo de mídias geráveis (Estúdio do NotebookLM + nativas da skill).
+# Catálogo da mídia BAIXADA — o modelo anterior, em que o que o Estúdio gerava era
+# salvo na pasta do aprofundamento e copiado para o site a cada build. Nada disso é
+# publicado mais: o recurso é um link no pacote (`recursos_notebooklm.RECURSOS`).
+# O catálogo fica para reconhecer o que ainda está nas pastas e CONTÁ-LO.
 # chave: (prefixos aceitos no nome do arquivo, extensões, ícone, rótulo)
 CATALOGO_MIDIAS = {
     "podcast":     (("podcast", "audio", "resumo-audio"), (".m4a", ".mp3", ".wav", ".ogg"), "🎧", "Resumo em áudio"),
@@ -483,30 +494,71 @@ def extrair_paginas(fm: dict) -> str | None:
     return m.group(1).strip() if m else None
 
 
-def detectar_midias(subdir: Path, slug: str) -> dict:
-    """Detecta cada tipo de mídia por PRESENÇA de arquivo, tolerando variações
-    de nome (prefixo-slug.ext, prefixo-qualquercoisa.ext)."""
-    achadas = {}
-    for chave, (prefixos, exts, _ic, _rot) in CATALOGO_MIDIAS.items():
-        encontrado = None
+# O que a coleta achou e NÃO publicou. Vão no modelo (e no JSON de resultado do
+# build), não só no stderr: quem consome a coleta é o builder, e o que ficou de
+# fora precisa ser contável.
+#
+# Dicionários, não listas: a mesma pasta pode ser coletada mais de uma vez na
+# mesma rodada (matéria do comum vista também a partir do cargo), e contar o
+# podcast duas vezes daria um total de bytes que não existe no disco.
+_LINKS_RECUSADOS: dict[tuple[Path, str], str] = {}   # (pacote, chave) -> motivo
+_MIDIA_LOCAL: dict[Path, int] = {}                   # arquivo -> bytes
+
+
+def _rel(caminho: Path, base: Path | None) -> str:
+    """Caminho a partir da pasta do concurso — o que cabe num aviso e num modelo
+    que vai para repositório (nada de caminho pessoal)."""
+    if base is not None:
+        try:
+            return caminho.relative_to(base).as_posix()
+        except ValueError:
+            pass
+    return "/".join(caminho.parts[-5:])
+
+
+def midia_local(subdir: Path) -> list[dict]:
+    """Mídia baixada que ainda está na pasta do aprofundamento: `[{arquivo, bytes}]`.
+
+    O site não a publica — nem copia, nem embute, nem registra rota. Ela é só
+    CONTADA, para o dono saber que há o que migrar para link e quanto pesa. O
+    reconhecimento é pelos prefixos e extensões do `CATALOGO_MIDIAS`, o mesmo que
+    antes decidia o que embutir (inclusive `report-*.md`).
+    """
+    principal = arquivo_principal(subdir)
+    achadas: dict[str, int] = {}
+    for prefixos, exts, _ic, _rot in CATALOGO_MIDIAS.values():
         for pref in prefixos:
-            for ext in exts:
-                p = subdir / f"{pref}-{slug}{ext}"
-                if p.exists():
-                    encontrado = p.name
-                    break
-            if encontrado:
-                break
-        if not encontrado:
-            for pref in prefixos:
-                for p in sorted(subdir.glob(f"{pref}-*")):
-                    if p.suffix.lower() in exts and not p.name.startswith("flashcards-"):
-                        encontrado = p.name
-                        break
-                if encontrado:
-                    break
-        achadas[chave] = encontrado
-    return achadas
+            for p in sorted(subdir.glob(f"{pref}-*")):
+                if p.is_file() and p.suffix.lower() in exts and p != principal:
+                    achadas[p.name] = p.stat().st_size
+    return [{"arquivo": nome, "bytes": tam} for nome, tam in sorted(achadas.items())]
+
+
+def avisar_links_recusados(base: Path | None = None) -> list[str]:
+    """Endereços do NotebookLM que não passaram na conferência — um aviso por
+    chave, dizendo onde está e por quê."""
+    avisos = [f"{_rel(pack, base)}: `{chave}` — {motivo}"
+              for (pack, chave), motivo in sorted(_LINKS_RECUSADOS.items(),
+                                                  key=lambda kv: (str(kv[0][0]), kv[0][1]))]
+    if avisos:
+        sys.stderr.write(
+            f"AVISO: {len(avisos)} endereço(s) do NotebookLM recusado(s) — o botão "
+            f"NÃO foi publicado: " + " | ".join(avisos) + "\n")
+    return avisos
+
+
+def avisar_midia_local(base: Path | None = None) -> dict:
+    """Total da mídia baixada ignorada: quantos arquivos, quantos bytes, onde."""
+    total = {"arquivos": len(_MIDIA_LOCAL),
+             "bytes": sum(_MIDIA_LOCAL.values()),
+             "pastas": sorted({_rel(arq.parent, base) for arq in _MIDIA_LOCAL})}
+    if _MIDIA_LOCAL:
+        sys.stderr.write(
+            f"AVISO: {total['arquivos']} arquivo(s) de mídia baixada em "
+            f"{len(total['pastas'])} pasta(s) de aprofundamento ({total['bytes']} bytes) "
+            f"NÃO foram publicados: o site mostra o link do recurso no NotebookLM, "
+            f"não a mídia.\n")
+    return total
 
 
 # --------------------------------------------------------------------------- #
@@ -529,7 +581,9 @@ def coletar_aprofundamento(subdir: Path, slug_assunto: str,
     fm = ler_frontmatter(principal)
     corpo = fm.get("_corpo", "")
 
-    midias = detectar_midias(subdir, slug)
+    # mídia baixada que sobrou na pasta: contada, nunca publicada
+    locais = midia_local(subdir)
+    _MIDIA_LOCAL.update({subdir / m["arquivo"]: m["bytes"] for m in locais})
 
     fc_md = subdir / f"flashcards-{slug}.md"
     fc_csv = subdir / f"flashcards-{slug}.csv"
@@ -549,9 +603,10 @@ def coletar_aprofundamento(subdir: Path, slug_assunto: str,
         "n_cards": contar_cards(fc_md) if fc_md.exists() else 0,
     }
 
-    # pacote NotebookLM: roteiro + prompts, e o link interativo se preenchido
+    # pacote NotebookLM: roteiro + prompts, o link do notebook e o de cada recurso
     pack_info = coletar_pack_notebooklm(subdir)
     nb_url = pack_info["url"] if pack_info else None
+    recursos = dict(pack_info["links"]) if pack_info else {c: None for c in CHAVES}
     pack = subdir / "_fonte-notebooklm.md"
 
     # prioridade: frontmatter primeiro; senão deriva do guia da matéria
@@ -602,7 +657,10 @@ def coletar_aprofundamento(subdir: Path, slug_assunto: str,
         "localizacoes": [{"fonte": f, "texto": t}
                          for f, t in localizacoes_por_fonte(fm, aprof_id)],
         "resumo_md": str(principal),
-        "midias": midias,
+        # recurso do NotebookLM -> link conferido, ou None. É o que vira botão.
+        "recursos": recursos,
+        # mídia baixada ainda na pasta: ignorada pelo site, listada para migrar
+        "midia_local": locais,
         "flashcards": flashcards,
         "notebooklm_url": nb_url,
         "progresso": contar_progresso(corpo),
@@ -623,26 +681,46 @@ def coletar_aprofundamento(subdir: Path, slug_assunto: str,
 # --------------------------------------------------------------------------- #
 # pacote NotebookLM
 # --------------------------------------------------------------------------- #
-# O `_fonte-notebooklm.md` tem template rígido: as mesmas 9 seções nos 92 arquivos
-# do vault e ZERO H3. A extração é determinística por isso — e o que interessa são
-# os 4 blocos de código, que são prompts para copiar e colar no Estúdio.
-PROMPTS_PACK = (
-    ("podcast",     re.compile(r"podcast|audio overview", re.I), "🎧", "Podcast"),
-    ("mapa_mental", re.compile(r"mapa mental|mind map", re.I),   "🧠", "Mapa mental"),
-    ("video",       re.compile(r"v[ií]deo|video overview", re.I), "🎬", "Vídeo"),
-    ("report",      re.compile(r"report|relat[oó]rio", re.I),    "📄", "Relatório"),
-)
+# O `_fonte-notebooklm.md` tem template rígido e ZERO H3. A extração é
+# determinística por isso — e o que interessa são os blocos de código, que são
+# prompts para copiar e colar no Estúdio: um por recurso de `RECURSOS`.
+#
+# O vault sempre atrasa em relação ao código, então dois formatos são lidos:
+#   - o atual: seis seções de prompt e as seis chaves `notebooklm_link_*`;
+#   - o anterior: quatro seções (podcast, mapa mental, vídeo, report), chaves
+#     `arquivo_*`, uma seção "Arquivos gerados" e um checklist. Dele saem os quatro
+#     prompts; os dois recursos que ele não conhece ficam sem prompt, e isso é dito.
+def _links_do_pack(fm: dict, pack: Path) -> dict:
+    """Recurso -> link, ou None. Endereço que não passa na conferência NÃO vira
+    botão e entra nos avisos: o frontmatter se edita à mão, e um `href` não pode
+    depender de quem digitou ter acertado."""
+    links = {}
+    for r in RECURSOS:
+        chave = chave_link(r.chave)
+        bruto = (fm.get(chave) or "").strip()
+        if not bruto or bruto.lower() in ("null", "~"):
+            links[r.chave] = None
+            continue
+        motivo = link_invalido(bruto)
+        if motivo:
+            _LINKS_RECUSADOS[(pack, chave)] = motivo
+            links[r.chave] = None
+        else:
+            links[r.chave] = bruto
+    return links
 
 
 def coletar_pack_notebooklm(subdir: Path) -> dict | None:
-    """Extrai do pacote o que é ACIONÁVEL: fontes a subir e os prompts a colar.
+    """Extrai do pacote o que é ACIONÁVEL: fontes a subir, os prompts a colar e o
+    link de cada recurso já gerado.
 
     O levantamento do vault mostrou 92 pacotes prontos e **um** assunto com mídia
     de verdade. O gargalo do fluxo não é ter o roteiro, é executá-lo 92 vezes — daí
     a página existir para dar o prompt a um toque, não para ser lida.
 
-    Os 4 wikilinks da seção "Arquivos gerados" NÃO são parseados: dos 368 do vault,
-    só 6 têm arquivo. A presença de mídia continua vindo de `detectar_midias()`.
+    A seção "Arquivos gerados" e o checklist do pacote anterior NÃO são lidos: os
+    wikilinks apontavam para mídia baixada, que o site não publica mais, e as
+    caixas marcavam "gerado e salvo". O que diz que um recurso existe é o link.
     """
     pack = subdir / "_fonte-notebooklm.md"
     if not pack.exists():
@@ -650,8 +728,8 @@ def coletar_pack_notebooklm(subdir: Path) -> dict | None:
     fm = ler_frontmatter(pack)
     corpo = fm.get("_corpo", "")
 
-    # cada bloco cercado é um prompt; o rótulo vem do H2 que o precede
-    prompts = []
+    # cada bloco cercado é um prompt; o recurso vem do H2 que o precede
+    conhecidos, avulsos = {}, []
     for bloco in re.split(r"^##\s+", corpo, flags=re.MULTILINE)[1:]:
         linhas = bloco.split("\n")
         titulo = re.sub(r"^\d+\.\s*", "", linhas[0].strip())
@@ -659,42 +737,46 @@ def coletar_pack_notebooklm(subdir: Path) -> dict | None:
                             re.MULTILINE | re.DOTALL)
         if not fences:
             continue
-        chave = icone = rotulo = None
-        for k, padrao, ic, rot in PROMPTS_PACK:
-            if padrao.search(titulo):
-                chave, icone, rotulo = k, ic, rot
-                break
-        corpo_bloco = "\n".join(linhas[1:])
-        prompts.append({
-            "chave": chave or slug_doc(titulo),
-            "icone": icone or "✨",
-            "rotulo": rotulo or titulo,
+        r = recurso_da_secao(titulo)
+        item = {
             "titulo_secao": titulo,
             "prompt": fences[0].strip(),
-            "roteiro": _roteiro_do_bloco(corpo_bloco),
-            # com que nome salvar o gerável — o que a automação vai consumir
-            "arquivo_saida": _arquivo_de_saida(fm, chave, corpo_bloco),
-        })
+            "roteiro": _roteiro_do_bloco("\n".join(linhas[1:])),
+        }
+        if r and r.chave not in conhecidos:
+            conhecidos[r.chave] = {"chave": r.chave, "icone": r.icone,
+                                   "rotulo": r.rotulo, **item}
+        else:
+            # Seção que o template não tem (ou a segunda do mesmo recurso): é do
+            # usuário, e publica-se assim mesmo — nada escrito se perde em silêncio.
+            # O prefixo impede a chave de coincidir com a de um recurso: uma seção
+            # chamada "Audio" viraria `audio` e receberia o link do resumo em áudio.
+            avulsos.append({"chave": "extra-" + slug_doc(titulo), "icone": "✨",
+                            "rotulo": titulo, **item})
+    # os recursos na ordem da tabela, que é a do site; depois o que for avulso
+    prompts = [conhecidos[c] for c in CHAVES if c in conhecidos] + avulsos
 
     fontes = re.findall(r"^\d+\.\s+(.*)$",
                         _secao_do_pack(corpo, r"fontes para subir"), re.MULTILINE)
     perguntas = re.findall(r"^[-*]\s+(.*)$",
                            _secao_do_pack(corpo, r"perguntas [uú]teis"), re.MULTILINE)
-    checklist = re.findall(r"^\s*-\s*\[([ xX])\]\s*(.+)$",
-                           _secao_do_pack(corpo, r"checklist"), re.MULTILINE)
 
     return {
         "caminho": str(pack),
-        "status": (fm.get("notebooklm_status") or "").strip() or "nao-criado",
-        "url": _url_do_pack(fm),
+        # como foi gravado, sem aspas: os estados de hoje e os antigos (`completo`,
+        # `parcial`), que o vault ainda tem
+        "status": ler_estado(fm.get("notebooklm_status")),
+        "url": _url_do_pack(fm, pack),
         # o nome com que criar o notebook — é POR APROFUNDAMENTO, não por assunto
         "nome_notebook": _nome_do_notebook(fm, corpo),
         "fontes": [re.sub(r"\*\*", "", f).strip() for f in fontes],
         "prompts": prompts,
         "perguntas": [re.sub(r"\*\*", "", p).strip() for p in perguntas],
-        "checklist": [{"feito": m[0].lower() == "x", "texto": m[1].strip()}
-                      for m in checklist],
-        "progresso": contar_progresso(corpo),
+        "links": _links_do_pack(fm, pack),
+        # Pacote gerado antes de os recursos virarem link: não tem as seis chaves, e
+        # o roteiro dele ainda manda baixar e salvar o arquivo. Decide-se pela
+        # CHAVE, não lendo o roteiro — e o site avisa em vez de reescrever a prosa.
+        "formato_anterior": not all(chave_link(c) in fm for c in CHAVES),
     }
 
 
@@ -719,8 +801,8 @@ def _roteiro_do_bloco(texto: str) -> list[str]:
     três linhas que mais importam são parágrafo:
 
         Studio → **Audio Overview** → clique em **Customize**.
-        Generate → ao terminar, ⋮ → Download. O NotebookLM gera **`.m4a`**.
-        Salve nesta pasta como **`podcast-{SLUG}.m4a`**.
+        Generate → o áudio fica no Estúdio do notebook e toca por lá.
+        Não baixe: registre o link do áudio (seção 9).
 
     Resultado: o mapa mental e o report, cujas instruções são TODAS parágrafo,
     chegavam ao site com `roteiro: []` — está congelado assim no
@@ -759,23 +841,17 @@ def _nome_do_notebook(fm: dict, corpo: str) -> str | None:
     return m.group(1) if m else None
 
 
-# nome de arquivo em negrito+código: `**\`podcast-x.m4a\`**`. O filtro de stem
-# descarta o `**\`.m4a\`**` solto da linha do Generate, que é extensão, não arquivo.
-_ARQ_SAIDA = re.compile(r"\*\*`([^`]*\.[A-Za-z0-9]{2,4})`\*\*")
-
-
-def _arquivo_de_saida(fm: dict, chave: str | None, bloco: str) -> str | None:
-    """O nome com que salvar o gerável. Frontmatter primeiro, prosa como fallback."""
-    if chave and (v := (fm.get(f"arquivo_{chave}") or "").strip()):
-        return v
-    cand = [m.group(1) for m in _ARQ_SAIDA.finditer(bloco)
-            if not m.group(1).startswith(".")]
-    return cand[-1] if cand else None
-
-
-def _url_do_pack(fm: dict) -> str | None:
+def _url_do_pack(fm: dict, pack: Path) -> str | None:
+    """O link do NOTEBOOK. Passa pela mesma conferência dos links de recurso: é
+    `href` do mesmo jeito, vindo do mesmo frontmatter editável à mão."""
     url = (fm.get("notebooklm_url") or "").strip()
-    return url if url and url.lower() not in ("", "null", "~") else None
+    if not url or url.lower() in ("null", "~"):
+        return None
+    motivo = link_invalido(url)
+    if motivo:
+        _LINKS_RECUSADOS[(pack, "notebooklm_url")] = motivo
+        return None
+    return url
 
 
 # `padrao` primeiro: é a aba que abre e o aprofundamento que representa o assunto.
@@ -785,32 +861,32 @@ def _url_do_pack(fm: dict) -> str | None:
 ORDEM_NIVEL = {"padrao": 0, "detalhado": 1}
 
 
-def uniao_midias(aprofs: list[dict]) -> dict:
-    """União das mídias de TODOS os aprofundamentos do assunto.
+def uniao_recursos(aprofs: list[dict]) -> dict:
+    """União dos recursos de TODOS os aprofundamentos do assunto.
 
-    O selo no card afirma "existe podcast para este assunto", e isso é verdade se
-    QUALQUER aprofundamento tiver o arquivo. Antes o valor era herdado do
+    O selo no card afirma "existe resumo em áudio para este assunto", e isso é
+    verdade se QUALQUER aprofundamento tiver o link. Antes o valor era herdado do
     aprofundamento principal, e um assunto cuja mídia estivesse no aprofundamento
     que não é o principal aparecia sem mídia nenhuma. Era o caso do único assunto do
-    vault com podcast, vídeo e mapa mental: os três estão em `padrao--pestana`, que
+    vault com podcast, vídeo e mapa mental: os três estavam em `padrao--pestana`, que
     à época era o secundário, e o site anunciava "0 com áudio" na matéria inteira.
 
     A união vale independentemente da ordem — e tem de continuar valendo: `ORDEM_NIVEL`
     já foi `detalhado` primeiro e hoje é `padrao`, sem que este cálculo mude.
 
-    O valor guardado é o nome de arquivo do primeiro aprofundamento que o tem, e
-    serve como INDICADOR DE PRESENÇA — quem precisa do caminho real usa
-    `aprofundamentos[i]["midias"]`, que é relativo à pasta daquele aprofundamento.
+    O valor guardado é o link do primeiro aprofundamento que o tem, e serve como
+    INDICADOR DE PRESENÇA — o botão de cada aba usa `aprofundamentos[i]["recursos"]`,
+    que é o link do notebook DAQUELE aprofundamento.
     """
-    return {chave: next((a["midias"][chave] for a in aprofs
-                         if a.get("midias", {}).get(chave)), None)
-            for chave in CATALOGO_MIDIAS}
+    return {chave: next((a["recursos"][chave] for a in aprofs
+                         if (a.get("recursos") or {}).get(chave)), None)
+            for chave in CHAVES}
 
 
 def uniao_flashcards(aprofs: list[dict], principal: dict) -> dict:
     """Presença de flashcards em qualquer aprofundamento; contagem do principal.
 
-    Mesma armadilha da `uniao_midias`: a presença é do conjunto, senão a matéria
+    Mesma armadilha da `uniao_recursos`: a presença é do conjunto, senão a matéria
     reporta "0 com flashcards" quando só o nível não-principal os tem. Já `n_cards`
     continua sendo o do principal — somar baralhos de níveis diferentes daria um
     número que não corresponde a nenhum baralho de verdade.
@@ -900,9 +976,9 @@ def coletar_assunto(subdir: Path, mapa_prio: dict | None = None) -> dict | None:
         "materia_id": next((a["materia_id"] for a in aprofs if a.get("materia_id")), ""),
         "topico_id": sorted({t for a in aprofs for t in a.get("topico_id") or []}),
         "topico": sorted({t for a in aprofs for t in a.get("topico") or []}),
-        # agregados do CONJUNTO de aprofundamentos: presença de mídia e de
-        # flashcards não podem vir do principal (ver uniao_midias)
-        "midias": uniao_midias(aprofs),
+        # agregados do CONJUNTO de aprofundamentos: presença de recurso e de
+        # flashcards não podem vir do principal (ver uniao_recursos)
+        "recursos": uniao_recursos(aprofs),
         "flashcards": uniao_flashcards(aprofs, principal),
         "sinais": sinais_do_assunto(aprofs, principal),
         # Tarefas do assunto: a UNIÃO dos aprofundamentos, não as do principal.
@@ -994,7 +1070,7 @@ def coletar_materia(materia_dir: Path) -> dict | None:
         # e que documenta por que só os assuntos PRÓPRIOS entram.
         "progresso": somar_progressos(*[a["progresso"] for a in assuntos]),
         "n_assuntos": len(assuntos),
-        "n_com_podcast": sum(1 for a in assuntos if a["midias"]["podcast"]),
+        "n_com_audio": sum(1 for a in assuntos if a["recursos"]["audio"]),
         "n_com_flashcards": sum(1 for a in assuntos if a["flashcards"]["obsidian"]),
         "por_prioridade": {p: sum(1 for a in assuntos if a.get("prioridade") == p)
                            for p in PRIORIDADES},
@@ -1462,7 +1538,7 @@ def coletar_escopo(escopo_dir: Path) -> dict:
                 # nada de zero fixo aqui: `atualizar_progresso` conta o mapa, que
                 # nestas matérias tem de 35 a 176 itens — era o zero à mão que
                 # apagava o único trabalho que elas têm
-                "n_com_podcast": 0, "n_com_flashcards": 0,
+                "n_com_audio": 0, "n_com_flashcards": 0,
                 "por_prioridade": {p: 0 for p in PRIORIDADES},
                 "mapa": mapa,
             })
@@ -1718,6 +1794,8 @@ def avisar_rotulos_extras(escopos: list[dict]) -> list[str]:
 def coletar_concurso(base: Path) -> dict:
     _DESCARTADOS_PLACEHOLDER.clear()    # a coleta é chamável mais de uma vez no processo
     _BARALHOS_SEM_CARTAO.clear()
+    _LINKS_RECUSADOS.clear()
+    _MIDIA_LOCAL.clear()
     meta = {}
     meta_path = base / ".meta.json"
     if meta_path.exists():
@@ -1764,6 +1842,8 @@ def coletar_concurso(base: Path) -> dict:
     avisar_rotulos_extras(escopos)
     descartados = avisar_placeholders()
     baralhos_sem_cartao = avisar_baralhos_sem_cartao()
+    avisos = avisar_links_recusados(base)
+    midia_ignorada = avisar_midia_local(base)
 
     return {
         "concurso": base.name,
@@ -1781,6 +1861,10 @@ def coletar_concurso(base: Path) -> dict:
         # arquivo que sumiu da publicação precisa ser contável
         "descartados_placeholder": descartados,
         "baralhos_sem_cartao": baralhos_sem_cartao,
+        # endereço do NotebookLM que não passou na conferência: não virou botão
+        "avisos": avisos,
+        # mídia baixada que ainda está nas pastas: não é publicada, só contada
+        "midia_local_ignorada": midia_ignorada,
         # alias de compatibilidade: `--modelo site-model.json` é contrato público e
         # documentado no SKILL.md. Sai numa versão futura, com aviso.
         "cargos": escopos,

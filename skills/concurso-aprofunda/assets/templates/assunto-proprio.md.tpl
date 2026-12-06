@@ -55,7 +55,6 @@ status: nao-iniciado
 - [ ] Conferir os dispositivos citados em *Onde conferir* no texto oficial
 - [ ] Revisar os flashcards deste assunto ([[flashcards-{SLUG_ASSUNTO}]])
 - [ ] Resolver questões da banca sobre {ASSUNTO}
-- [ ] (Etapa NotebookLM) Gerar podcast/mapa mental a partir deste .md
 
 ---
 <!-- fonte-notebooklm: este arquivo é insumo para a Etapa 2 (NotebookLM). Ver _fonte-notebooklm.md -->

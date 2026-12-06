@@ -29,8 +29,7 @@ As skills escrevem em `30_AREAS/CARREIRA/CONCURSOS/` (padrão PARA/Johnny-Decima
 │   │                   │   ├── …--padrao--pestana--SEDES_2026.md
 │   │                   │   ├── flashcards-…--padrao--pestana--SEDES_2026.md  (Obsidian)
 │   │                   │   ├── flashcards-…--padrao--pestana--SEDES_2026.csv (Anki)
-│   │                   │   ├── _fonte-notebooklm.md
-│   │                   │   └── (podcast/mapa/vídeo/report salvos aqui)
+│   │                   │   └── _fonte-notebooklm.md   # prompts + link de cada recurso
 │   │                   └── detalhado--pestana/   # outra profundidade, lado a lado
 │   └── EDAS-ADMINISTRACAO/     # um por cargo
 │       ├── 02-CRONOGRAMA/
@@ -80,7 +79,7 @@ Onde colocar os insumos (sugestão):
      O `--dry-run` funciona **sem** a biblioteca instalada: é o relatório honesto do
      que falta gerar. O mapa mental fica de fora da automação em qualquer caso.
 4. **Edital retificado / saiu o oficial** → rodar `concurso-prep --reconciliar` → nova versão lado a lado, com diff e progresso migrado.
-5. **Publicar o site** → rodar `concurso-publica` (ou `./deploy/deploy.sh --concurso-dir <...>`) → site estático com as mídias embutidas, servido no servidor doméstico.
+5. **Publicar o site** → rodar `concurso-publica` (ou `./deploy/deploy.sh --concurso-dir <...>`) → site estático com os links dos recursos do NotebookLM, servido no servidor doméstico (nenhuma mídia é copiada).
 
 O site é **derivado e regenerável**: ele nunca escreve no vault. Republique quantas vezes quiser.
 

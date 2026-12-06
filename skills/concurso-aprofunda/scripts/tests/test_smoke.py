@@ -293,13 +293,116 @@ def test_notebooklm_pack_gera_pacote_por_assunto():
                            capture_output=True, text=True)
         out = json.loads(r.stdout)
         assert out["gerados"] == 1
+        import recursos_notebooklm as rnb
         pack = (base / "_fonte-notebooklm.md").read_text(encoding="utf-8")
         assert "SEDES_2026 — Crase" in pack       # nome do notebook
-        assert "Audio Overview" in pack            # roteiro do podcast
+        assert "Audio Overview" in pack            # roteiro do áudio
         assert "Foque em Crase" in pack
-        assert "podcast-crase.m4a" in pack   # extensao correta
-        assert "[[mapa-mental-crase.png]]" in pack  # nota de links
-        assert "Construa o mapa mental" in pack  # prompt de mindmap fino            # prompt específico
+        assert "Construa o mapa mental" in pack    # prompt de mapa mental fino
+        # uma seção de prompt por recurso da tabela, com o título que ela dá
+        titulos = re.findall(r"^## \d+\. (.+)$", pack, re.MULTILINE)
+        for r in rnb.RECURSOS:
+            assert rnb.titulo_secao(r) in titulos, (r.chave, titulos)
+        assert len(_blocos_de_prompt(pack)) == len(rnb.RECURSOS) == 6
+        # mídia não é mais guardada: nada de wikilink para arquivo, nada de
+        # "salve como", e nenhuma caixa para marcar
+        assert "[[" not in pack, "wikilink para mídia local"
+        assert "Arquivos gerados" not in pack and "Salve" not in pack
+        assert "- [ ]" not in pack and "Checklist" not in pack
+        # o limite do NotebookLM é por consumo: não há número de áudios por dia
+        assert "3/dia" not in pack and "por dia" in pack
+        # o produto mudou de nome; a orientação diz isso UMA vez e segue em frente
+        assert pack.count("Gemini Notebook") == 1
+        assert "NotebookLM (Gemini Notebook)" in pack
+        # nenhum marcador do template ficou por preencher
+        assert not re.search(r"\{[A-Z_]{3,}\}", pack), re.findall(r"\{[A-Z_]{3,}\}", pack)
+
+
+def _secao(pack: str, trecho_do_titulo: str) -> str:
+    """O texto de UMA seção H2 do pacote (sem a linha do título)."""
+    for bloco in re.split(r"^##\s+", pack, flags=re.MULTILINE)[1:]:
+        titulo, _, resto = bloco.partition("\n")
+        if trecho_do_titulo in titulo:
+            return resto
+    raise AssertionError(f"seção não encontrada: {trecho_do_titulo}")
+
+
+def test_secao_de_registro_nao_tem_bloco_cercado():
+    """O primeiro bloco cercado sob um H2 É o prompt daquela seção — para o site e
+    para a automação. Um comando de exemplo cercado na seção "Como registrar" viraria
+    um sétimo "prompt", com botão de copiar, na página do pacote."""
+    import recursos_notebooklm as rnb
+    with tempfile.TemporaryDirectory() as d:
+        pack = _pack_de_um_assunto(Path(d)).read_text(encoding="utf-8")
+        secao = _secao(pack, "Como registrar um recurso gerado")
+        assert "```" not in secao, "bloco cercado na seção de registro"
+        assert "registrar_recurso.py" in secao, "a seção tem de dizer como registrar"
+        # a tabela sai da tabela de recursos: os seis, com a chave do frontmatter
+        for r in rnb.RECURSOS:
+            assert f"| `{r.chave}` | `{rnb.chave_link(r.chave)}` |" in secao, r.chave
+        # e os dois hosts aceitos estão ditos onde o usuário vai colar o link
+        for host in rnb.HOSTS_NOTEBOOKLM:
+            assert host in secao, host
+
+
+def test_tabela_de_recursos_e_a_unica_lista():
+    """Template, gerador e registrador derivam de `recursos_notebooklm.RECURSOS`.
+
+    A lista dos recursos repetida em três lugares é o defeito que este teste impede:
+    recurso novo na tabela tem de aparecer no template (título e prompt), no gerador
+    (função de prompt) e no registrador (`--recurso`) — ou a suíte cai."""
+    import recursos_notebooklm as rnb
+    import notebooklm_pack as nlp
+    tpl = (ROOT.parent / "assets/templates/fonte-notebooklm.md.tpl").read_text(encoding="utf-8")
+    assert rnb.CHAVES == ("audio", "video", "mapa_mental", "cartoes", "teste", "relatorio")
+    assert set(nlp.PROMPTS) == set(rnb.CHAVES)
+    for r in rnb.RECURSOS:
+        assert tpl.count("{TITULO_%s}" % r.chave.upper()) == 1, r.chave
+        assert tpl.count("{PROMPT_%s}" % r.chave.upper()) == 1, r.chave
+    # as chaves de link e a tabela de registro NÃO estão escritas no template:
+    # saem dos dois marcadores, que o gerador preenche da tabela
+    assert tpl.count("{NOTEBOOKLM_LINKS}") == 1 and tpl.count("{TABELA_RECURSOS}") == 1
+    assert not re.search(r"^notebooklm_link_", tpl, re.MULTILINE)
+    assert nlp.CAMPOS_FIXOS_NB[2:] == rnb.CHAVES_LINK
+    ajuda = subprocess.run([sys.executable, str(ROOT / "registrar_recurso.py"), "--help"],
+                           capture_output=True, text=True).stdout
+    assert "{" + ",".join(rnb.CHAVES) + "}" in ajuda.replace("\n", "").replace(" ", ""), ajuda
+
+
+def test_titulos_das_secoes_casam_com_o_parser_da_automacao():
+    """A `concurso-notebooklm` acha o prompt de cada gerável pelo TÍTULO da seção, e
+    não muda nesta versão. Dois riscos, os dois silenciosos:
+
+    - um dos quatro recursos que ela conhece trocar de título e ela deixar de achar
+      o prompt (geraria sem prompt nenhum);
+    - um título NOVO (cartões, teste) casar com um dos padrões dela e o prompt de
+      cartões ser enviado como prompt de relatório.
+
+    E ela manda o usuário gerar o mapa mental "pelo roteiro da seção 3 do pacote":
+    a seção 3 tem de continuar sendo a do mapa.
+    """
+    import recursos_notebooklm as rnb
+    sys.path.insert(0, str(ROOT.parents[1] / "concurso-notebooklm" / "scripts"))
+    import pacote as pac_mod
+    esperado = {"audio": "podcast", "video": "video", "mapa_mental": "mapa_mental",
+                "relatorio": "report", "cartoes": None, "teste": None}
+    for r in rnb.RECURSOS:
+        casou = next((k for k, padrao in pac_mod.SECOES_PROMPT
+                      if padrao.search(rnb.titulo_secao(r))), None)
+        assert casou == esperado[r.chave], (r.chave, rnb.titulo_secao(r), casou)
+    with tempfile.TemporaryDirectory() as d:
+        caminho = _pack_de_um_assunto(Path(d))
+        txt = caminho.read_text(encoding="utf-8")
+        pac = pac_mod.ler(caminho)
+        assert set(pac.prompts) == {"podcast", "mapa_mental", "video", "report"}
+        assert pac.prompts["podcast"].startswith("Foque em Crase")
+        assert "Construa o mapa mental" in pac.prompts["mapa_mental"]
+        assert "videoaula" in pac.prompts["video"]
+        assert pac.prompts["report"].startswith("Gere um guia de estudos")
+        assert re.search(r"^## 3\. .*Mind Map", txt, re.MULTILINE), "a seção 3 é o mapa mental"
+        # e os campos novos não confundem o leitor de frontmatter dela
+        assert pac.status == "nao-criado" and pac.nome_notebook
+        assert pac.campos["notebooklm_link_audio"] == ""
 
 
 def test_pack_emite_notebooklm_url_para_o_site_ler():
@@ -566,7 +669,9 @@ def test_prompt_nunca_manda_consultar_o_livro():
 
     Este teste vale para os prompts que ainda serão escritos: varre TODOS os blocos
     cercados de TODAS as combinações e falha se algum nomear obra, PDF ou página.
+    Com seis recursos por aprofundamento, são os seis — nos dois níveis.
     """
+    import recursos_notebooklm as rnb
     casos = [
         # (ident no padrão {nivel}--{fonte}, nivel, fontes, localizacao_livro)
         ("padrao--pestana", "padrao", "A Gramática para Concursos (Pestana)",
@@ -596,7 +701,7 @@ def test_prompt_nunca_manda_consultar_o_livro():
         for ident, _, fontes, loc in casos:
             pack = (base / ident / "_fonte-notebooklm.md").read_text(encoding="utf-8")
             blocos = _blocos_de_prompt(pack)
-            assert len(blocos) == 4, (ident, len(blocos))
+            assert len(blocos) == len(rnb.RECURSOS) == 6, (ident, len(blocos))
 
             nota = f"crase--{ident}.md"
             clausula = f'Baseie-se na nota "{nota}" deste notebook.'
@@ -622,25 +727,54 @@ def test_prompt_nunca_manda_consultar_o_livro():
 
 def test_prompt_cabe_no_campo_do_estudio():
     """O campo "Customize" do Estúdio trunca. Prompt que estoura perde o fim —
-    e o fim é onde ficam as instruções de conteúdo."""
+    e o fim é onde ficam as instruções de conteúdo.
+
+    Vale para os seis recursos e para os DOIS níveis: o teste media só o
+    `detalhado`, e o prompt de áudio do `padrao` era o mais comprido de todos."""
+    titulo = "Noções de RCP (reanimação cardiopulmonar) e cadeia de sobrevivência"
     with tempfile.TemporaryDirectory() as d:
         # pior caso realista: nome de assunto e de aprofundamento longos
-        ident = "detalhado--samu-sp+cruz-vermelha"
-        p = Path(d) / "assuntos" / "nocoes-de-rcp-e-cadeia-de-sobrevivencia" / ident
-        p.mkdir(parents=True)
-        (p / f"nocoes-de-rcp-e-cadeia-de-sobrevivencia--{ident}--SEDES_2026.md").write_text(
-            '---\ntitle: "Noções de RCP (reanimação cardiopulmonar) e cadeia de '
-            'sobrevivência"\naprofundamento: "' + ident + '"\nnivel: detalhado\n'
-            'fontes: "Manual do SAMU-192, CICV"\nstatus: concluido\n---\nReal.\n',
-            encoding="utf-8")
+        base = Path(d) / "assuntos" / "nocoes-de-rcp-e-cadeia-de-sobrevivencia"
+        for nivel in ("padrao", "detalhado"):
+            ident = f"{nivel}--samu-sp+cruz-vermelha"
+            p = base / ident
+            p.mkdir(parents=True)
+            (p / f"{base.name}--{ident}--SEDES_2026.md").write_text(
+                f'---\ntitle: "{titulo}"\naprofundamento: "{ident}"\nnivel: {nivel}\n'
+                'fontes: "Manual do SAMU-192, CICV"\nstatus: concluido\n---\nReal.\n',
+                encoding="utf-8")
         subprocess.run([sys.executable, str(ROOT / "notebooklm_pack.py"),
                         "--assuntos-dir", str(Path(d) / "assuntos"),
                         "--concurso", "SEDES_2026", "--materia", "M"],
                        capture_output=True, text=True)
-        # medido no pior caso real do vault: 490 chars. O teto dá folga sem virar
-        # teste que nunca morde.
-        for bloco in _blocos_de_prompt((p / "_fonte-notebooklm.md").read_text(encoding="utf-8")):
-            assert len(bloco.strip()) <= 550, (len(bloco.strip()), bloco[:120])
+        for nivel in ("padrao", "detalhado"):
+            pack = (base / f"{nivel}--samu-sp+cruz-vermelha" / "_fonte-notebooklm.md")
+            blocos = _blocos_de_prompt(pack.read_text(encoding="utf-8"))
+            assert len(blocos) == 6, (nivel, len(blocos))
+            # medido neste pior caso: 517 chars no maior. O teto dá folga sem virar
+            # teste que nunca morde.
+            for bloco in blocos:
+                assert len(bloco.strip()) <= 550, (nivel, len(bloco.strip()), bloco[:120])
+
+
+def test_todo_prompt_muda_com_o_nivel():
+    """`padrao` é revisão; `detalhado` é tratamento exaustivo — nos SEIS recursos.
+
+    Só o áudio variava: um aprofundamento detalhado saía com mapa mental, vídeo e
+    relatório pedindo "o que mais cai", que é o pedido do nível de revisão."""
+    import notebooklm_pack as nlp
+    import recursos_notebooklm as rnb
+    nota = "crase--padrao--pestana--X_2026.md"
+    for r in rnb.RECURSOS:
+        pad = nlp.PROMPTS[r.chave]("Crase", "padrao", nota)
+        det = nlp.PROMPTS[r.chave]("Crase", "detalhado", nota)
+        assert pad != det, f"o prompt de {r.chave} é o mesmo nos dois níveis"
+        for nivel, prompt in (("padrao", pad), ("detalhado", det)):
+            assert "Crase" in prompt and nlp.clausula_fonte(nota) in prompt, (r.chave, nivel)
+        # o detalhado pede o que o padrão não pede
+        assert re.search(r"exce[çc][õo]es|caso especial|casos especiais", det), (r.chave, det)
+    # nível desconhecido não inventa um terceiro texto: cai no de revisão
+    assert nlp.PROMPTS["audio"]("Crase", "", nota) == nlp.PROMPTS["audio"]("Crase", "padrao", nota)
 
 
 def test_clausula_de_fonte_nomeia_a_nota_e_nada_mais():
@@ -712,12 +846,12 @@ def test_campo_notebooklm_vazio_nao_e_herdado_como_lixo():
 
 
 def test_pack_declara_nome_do_notebook_e_arquivos_no_frontmatter():
-    """O nome do notebook e os nomes dos arquivos a salvar são CONTRATO, não prosa.
+    """O nome do notebook e o link de cada recurso são CONTRATO, não prosa.
 
-    A `concurso-publica` os extraía por regex do texto corrido e falhava: o roteiro
-    do mapa mental e o do report chegavam vazios ao site, e o nome do notebook não
-    chegava nunca. Declarados no frontmatter, a leitura é determinística — e é o que
-    a automação vai consumir.
+    A `concurso-publica` extraía identificador por regex do texto corrido e falhava:
+    o roteiro do mapa mental e o do report chegavam vazios ao site, e o nome do
+    notebook não chegava nunca. Declarados no frontmatter, a leitura é
+    determinística — e é o que o site e a automação consomem.
     """
     with tempfile.TemporaryDirectory() as d:
         p = Path(d) / "assuntos" / "crase" / "padrao--pestana"
@@ -729,9 +863,20 @@ def test_pack_declara_nome_do_notebook_e_arquivos_no_frontmatter():
                         "--assuntos-dir", str(Path(d) / "assuntos"),
                         "--concurso", "X_2026", "--materia", "M"],
                        capture_output=True, text=True)
+        import recursos_notebooklm as rnb
         pack = (p / "_fonte-notebooklm.md").read_text(encoding="utf-8")
         base = "crase--padrao--pestana--X_2026"
         assert 'nome_notebook: "X_2026 — Crase — padrao--pestana"' in pack, "nome do notebook"
+        # O link de cada recurso: seis chaves planas, em lugar fixo, VAZIAS ENTRE
+        # ASPAS até haver link — a chave existir é o que permite colar o endereço à
+        # mão sem adivinhar o nome dela.
+        fm = pack.split("\n---\n", 1)[0]
+        chaves = re.findall(r"^(notebooklm_link_[a-z_]+): (.*)$", fm, re.MULTILINE)
+        assert chaves == [(c, '""') for c in rnb.CHAVES_LINK], chaves
+        assert fm.index("notebooklm_url:") < fm.index("notebooklm_link_audio:") \
+            < fm.index("nome_notebook:"), "os links têm lugar fixo, depois do link do notebook"
+        # Os nomes de arquivo de mídia ainda saem, porque a `concurso-notebooklm`
+        # (que não muda nesta versão) ainda os consome. O site não os lê mais.
         assert f'arquivo_podcast: "podcast-{base}.m4a"' in pack, "arquivo do podcast"
         assert f'arquivo_mapa_mental: "mapa-mental-{base}.png"' in pack, "arquivo do mapa mental"
         assert f'arquivo_video: "video-{base}.mp4"' in pack, "arquivo do vídeo"
@@ -1726,7 +1871,12 @@ def test_ampliar_renomeia_pasta_e_todos_os_nomes_base():
 
 def test_ampliar_renomeia_midia_para_o_pacote_continuar_achando():
     """Se a mídia não viaja com o nome novo, `plano.ja_existe()` devolve False e a
-    automação regera podcast/vídeo que já existem — queima de quota."""
+    automação regera podcast/vídeo que já existem — queima de quota.
+
+    Vale enquanto a `concurso-notebooklm` ainda baixar mídia e a procurar pelo
+    `arquivo_*` do pacote: a pasta é MOVIDA, e o que estiver nela vai junto com o
+    nome-base novo. O que mudou é o que conta como "recurso gerado" — ver
+    `test_ampliar_marca_como_obsoleto_o_recurso_que_tem_link`."""
     sys.path.insert(0, str(ROOT.parents[1] / "concurso-notebooklm" / "scripts"))
     import pacote as pac_mod
     import plano as plano_mod
@@ -1890,6 +2040,7 @@ def test_derivar_mantem_o_antigo_intacto_e_nao_leva_a_url():
     `garantir_fontes` subir a nota da variante para dentro do notebook do original."""
     with tempfile.TemporaryDirectory() as d:
         aprof = _vault_aprof(Path(d), com_midia=True, com_url=True)
+        _registrar(aprof, "--recurso", "video", "--link", LINK_B)
         md = next(aprof.glob("crase--*.md"))
         rel = f"assuntos/crase/{aprof.name}/{md.stem}"
         indice = aprof.parents[2] / "00-INDICE-PORTUGUES.md"
@@ -1900,6 +2051,9 @@ def test_derivar_mantem_o_antigo_intacto_e_nao_leva_a_url():
         assert aprof.is_dir() and novo.is_dir(), "os dois têm de conviver"
         assert "abc-123" in (aprof / "_fonte-notebooklm.md").read_text(encoding="utf-8")
         assert "abc-123" not in (novo / "_fonte-notebooklm.md").read_text(encoding="utf-8")
+        # o recurso é do notebook do ORIGINAL: o link dele não vai para a variante
+        assert 'notebooklm_link_video: ""' in (novo / "_fonte-notebooklm.md").read_text(
+            encoding="utf-8")
         assert not (novo / "_notebooklm-estado.json").exists()
         assert not list(novo.glob("podcast-*")), "mídia não é copiada por padrão"
         # o wikilink de fora ainda resolve para o original: não se mexe nele
@@ -2747,6 +2901,25 @@ def test_o_nome_do_backup_mora_num_lugar_so():
         assert (Path(d) / "x.md.bak").read_text(encoding="utf-8") == "1", "o original"
 
 
+# Dois endereços de recurso, um por host aceito. O primeiro carrega tudo o que um
+# leitor de frontmatter por linha poderia estragar: `?`, `=`, `&` e `#`.
+LINK_A = "https://notebooklm.google.com/notebook/abc-123?artifactId=a1&hl=pt-BR#audio"
+LINK_B = "https://notebook.google.com/notebook/abc-123/audio/2"
+# O pacote como a 0.18.0 o gerava (quatro recursos, `arquivo_*`, checklist): saída
+# real do gerador antigo, congelada. O vault tem pacotes assim até serem regenerados.
+PACOTE_V1 = Path(__file__).resolve().parent / "fixture-pacote-0.18.0.md"
+
+
+def _registrar(pasta: Path, *args):
+    """Roda o registrador. Devolve (exit code, o JSON) — e confere que a saída é
+    UMA linha, que é o que um chamador automático vai ler."""
+    r = subprocess.run([sys.executable, str(ROOT / "registrar_recurso.py"),
+                        "--pasta", str(pasta), *args], capture_output=True, text=True)
+    linhas = r.stdout.strip().split("\n")
+    assert len(linhas) == 1, (r.stdout, r.stderr)
+    return r.returncode, json.loads(linhas[0])
+
+
 def _regerar_pack(aprof: Path) -> dict:
     r = subprocess.run([sys.executable, str(ROOT / "notebooklm_pack.py"),
                         "--assuntos-dir", str(aprof.parents[1]), "--concurso", "X_2026",
@@ -2795,41 +2968,71 @@ def test_regerar_pack_guarda_todas_as_geracoes_do_backup():
         assert nlp.arquivo_principal(aprof).name.startswith("crase--")
 
 
-def test_regerar_pack_preserva_o_checklist_marcado():
-    """Regressão: toda regeneração devolvia as caixas do `## ✅ Checklist` a `- [ ]`.
+def test_regerar_pack_sem_mudanca_nao_reescreve_nem_com_link_registrado():
+    """Regerar sem ter mudado nada no assunto não pode reescrever o pacote.
 
-    O bloco `notebooklm_*` do frontmatter já era herdado; as caixas do corpo, não.
-    Defeito latente — 0 dos 177 pacotes do vault têm caixa marcada hoje —, que
-    dispararia na primeira marcação: a caixa marcada bastava para o pacote contar
-    como "mudou" e ser reescrito, mesmo sem nada ter mudado no assunto.
+    Era a caixa marcada do checklist que fazia o pacote contar como "mudou"; o
+    checklist saiu, e o que o usuário passa a gravar no pacote é o LINK de cada
+    recurso. Vale a mesma garantia: link registrado não faz o pacote ser reescrito
+    (nem espalha `.bak.md`), e quando o assunto muda de verdade o link volta.
     """
     with tempfile.TemporaryDirectory() as d:
         aprof = _vault_aprof(Path(d))
         pack = aprof / "_fonte-notebooklm.md"
-        txt = pack.read_text(encoding="utf-8")
-        assert txt.count("- [ ] ") == 6, "o checklist do template mudou; ajuste o teste"
-        # marcadas à mão e pela interface do Obsidian Tasks (que grava a data)
-        txt = txt.replace("- [ ] Notebook criado com as fontes",
-                          "- [x] Notebook criado com as fontes ✅ 2026-11-02")
-        txt = txt.replace("- [ ] 🎧 Podcast gerado e salvo", "- [x] 🎧 Podcast gerado e salvo")
-        pack.write_text(txt, encoding="utf-8")
-        marcado = pack.read_bytes()
+        assert "- [ ]" not in pack.read_text(encoding="utf-8"), \
+            "o pacote não tem mais caixa para marcar"
+        rc, _ = _registrar(aprof, "--recurso", "audio", "--link", LINK_A)
+        assert rc == 0
+        registrado = pack.read_bytes()
 
         # 1) nada mudou no assunto: o pacote não pode nem ser reescrito
         rel = _regerar_pack(aprof)
-        assert pack.read_bytes() == marcado, "regerar sem mudança zerou o checklist"
+        assert pack.read_bytes() == registrado, "regerar sem mudança mexeu no pacote"
         assert rel["gerados"] == 0 and rel["inalterados"] == 1, rel
         assert not (aprof / "_fonte-notebooklm.bak.md").exists()
 
-        # 2) o assunto mudou: o pacote é regenerado, e as marcações voltam
+        # 2) o assunto mudou: o pacote é regenerado, e o link e o estado voltam
         _mudar_o_assunto(aprof, "Crase revisada")
         rel = _regerar_pack(aprof)
         novo = pack.read_text(encoding="utf-8")
         assert "Crase revisada" in novo, "não regenerou"
-        assert "- [x] Notebook criado com as fontes ✅ 2026-11-02" in novo
-        assert "- [x] 🎧 Podcast gerado e salvo" in novo
-        assert novo.count("- [ ] ") == 4, "marcou o que o usuário não marcou"
-        assert rel["marcacoes_preservadas"] == 2 and rel["marcacoes_nao_reaplicadas"] == {}, rel
+        assert f'notebooklm_link_audio: "{LINK_A}"' in novo
+        assert "notebooklm_status: criado" in novo
+        assert novo.count("notebooklm_link_audio:") == 1, "chave de link duplicada"
+
+
+def test_caixa_marcada_no_pacote_antigo_nao_some_calada():
+    """O checklist de seis caixas saiu do pacote ("gerado e salvo" — nada mais é
+    salvo). Quem marcou caixa num pacote ANTIGO não tem mais onde recebê-la de
+    volta: a marcação vai no JSON (`marcacoes_nao_reaplicadas`) e fica no backup.
+
+    O pacote antigo é a saída real do gerador da 0.18.0, congelada no fixture."""
+    with tempfile.TemporaryDirectory() as d:
+        aprof = _vault_aprof(Path(d))
+        pack = aprof / "_fonte-notebooklm.md"
+        txt = PACOTE_V1.read_text(encoding="utf-8")
+        assert txt.count("- [ ] ") == 6, "o fixture não é o pacote de seis caixas"
+        txt = txt.replace("- [ ] Notebook criado com as fontes",
+                          "- [x] Notebook criado com as fontes ✅ 2026-11-02")
+        txt = txt.replace("- [ ] 🎧 Podcast gerado e salvo", "- [x] 🎧 Podcast gerado e salvo")
+        txt = txt.replace('notebooklm_url: ""',
+                          'notebooklm_url: "https://notebooklm.google.com/notebook/abc"')
+        txt = txt.replace("notebooklm_status: nao-criado", 'notebooklm_status: "completo"')
+        pack.write_text(txt, encoding="utf-8")
+
+        rel = _regerar_pack(aprof)
+        novo = pack.read_text(encoding="utf-8")
+        assert rel["gerados"] == 1 and rel["marcacoes_preservadas"] == 0, rel
+        assert rel["marcacoes_nao_reaplicadas"] == {str(pack): [
+            "- [x] Notebook criado com as fontes ✅ 2026-11-02",
+            "- [x] 🎧 Podcast gerado e salvo"]}, rel
+        assert "- [x]" in (aprof / "_fonte-notebooklm.bak.md").read_text(encoding="utf-8")
+        # o pacote antigo vira o novo sem perder o que só ele sabia
+        assert "- [" not in novo and "Arquivos gerados" not in novo
+        assert 'notebooklm_url: "https://notebooklm.google.com/notebook/abc"' in novo
+        # estado antigo, gravado ENTRE ASPAS, continua o que era: traduzi-lo é da migração
+        assert "notebooklm_status: completo" in novo
+        assert len(_blocos_de_prompt(novo)) == 6
 
 
 def test_marcacao_sem_tarefa_correspondente_e_reportada():
@@ -2913,6 +3116,462 @@ def test_reuse_finder_localizacao_vazia_nao_casa_com_livro_nenhum():
         assert rel["reaproveitaveis"] == {}, \
             f"material sem livro casou com um livro: {rel['reaproveitaveis']}"
         assert rel["sem_fonte"] == ["Crase"]
+
+
+# ------------------- recursos do NotebookLM por link (0.19.0) ------------------- #
+def test_link_do_recurso_so_https_e_host_exato():
+    """A regra de endereço, que vale para quem grava e para quem lê.
+
+    "Host exatamente" é o que impede o botão "Abrir" do site de levar para outro
+    lugar: subdomínio forjado, credencial antes do `@`, porta, e a barra invertida —
+    que o navegador lê como `/` e o `urlsplit` lê como parte do host.
+    """
+    import recursos_notebooklm as rnb
+    bons = [LINK_A, LINK_B,
+            "https://notebooklm.google.com/notebook/x",
+            "https://NotebookLM.Google.com/notebook/x",     # host não tem caixa
+            "https://notebook.google.com/"]
+    ruins = [
+        "", "   ", None,
+        "http://notebooklm.google.com/notebook/x",          # sem TLS
+        "//notebooklm.google.com/notebook/x",               # sem esquema
+        "notebooklm.google.com/notebook/x",
+        "ftp://notebooklm.google.com/x",
+        "javascript:alert(1)",
+        "https://notebooklm.google.com.evil.example/x",     # sufixo forjado
+        "https://evil.example/notebooklm.google.com",       # host no caminho
+        "https://sub.notebooklm.google.com/x",              # subdomínio
+        "https://docs.google.com/document/d/x",             # outro produto
+        "https://notebooklm.google.com@evil.example/x",     # credencial
+        "https://evil.example\\@notebooklm.google.com/x",   # barra invertida
+        "https://notebooklm.google.com:8443/x",             # porta
+        "https://notebooklm.google.com/a b",                # espaço
+        'https://notebooklm.google.com/a"b',                # fecharia o valor do YAML
+        "https://notebooklm.google.com/x\nnotebooklm_status: criado",
+        " https://notebooklm.google.com/x",
+    ]
+    for u in bons:
+        assert rnb.link_invalido(u) == "", (u, rnb.link_invalido(u))
+    for u in ruins:
+        assert rnb.link_invalido(u), f"aceitou {u!r}"
+
+
+def test_registrar_grava_o_link_e_o_notebook_passa_a_criado():
+    with tempfile.TemporaryDirectory() as d:
+        aprof = _vault_aprof(Path(d))
+        pack = aprof / "_fonte-notebooklm.md"
+        antes = pack.read_text(encoding="utf-8").split("\n")
+
+        rc, rel = _registrar(aprof, "--recurso", "audio", "--link", LINK_A)
+        assert rc == 0 and rel["estado"] == "registrado", rel
+        assert rel["chave"] == "notebooklm_link_audio" and rel["link"] == LINK_A
+        # registrar o primeiro link é a prova de que o notebook existe
+        assert rel["status"] == "criado" and rel["status_anterior"] == "nao-criado", rel
+
+        depois = pack.read_text(encoding="utf-8").split("\n")
+        mudou = [(a, b) for a, b in zip(antes, depois) if a != b]
+        assert len(antes) == len(depois) and mudou == [
+            ("notebooklm_status: nao-criado", "notebooklm_status: criado"),
+            ('notebooklm_link_audio: ""', f'notebooklm_link_audio: "{LINK_A}"'),
+        ], mudou      # só as duas linhas; comentário, ordem e corpo intactos
+
+        # o segundo recurso não mexe mais no estado
+        rc, rel = _registrar(aprof, "--recurso", "relatorio", "--link", LINK_B)
+        assert rc == 0 and rel["status"] == "criado" and "status_anterior" not in rel, rel
+
+        # e o endereço chega inteiro a quem lê o frontmatter por linha
+        import notebooklm_pack as nlp
+        fm = nlp.ler_frontmatter(pack)
+        assert fm["notebooklm_link_audio"] == LINK_A, fm["notebooklm_link_audio"]
+        assert fm["notebooklm_link_relatorio"] == LINK_B
+        assert not list(aprof.glob("*.bak")), "primeiro registro não é sobrescrita"
+
+
+def test_registrar_nao_troca_um_link_por_outro_sem_forcar():
+    """Preservar trabalho do usuário: pula o existente, diz no JSON, e `--forcar`
+    faz backup — no primeiro nome livre, para o segundo `--forcar` não apagar o
+    backup do primeiro."""
+    with tempfile.TemporaryDirectory() as d:
+        aprof = _vault_aprof(Path(d))
+        pack = aprof / "_fonte-notebooklm.md"
+        assert _registrar(aprof, "--recurso", "audio", "--link", LINK_A)[0] == 0
+        com_a = pack.read_bytes()
+
+        rc, rel = _registrar(aprof, "--recurso", "audio", "--link", LINK_B)
+        assert rc == 3 and rel["estado"] == "pulado", (rc, rel)
+        assert rel["link_registrado"] == LINK_A and rel["link_recusado"] == LINK_B, rel
+        assert "--forcar" in rel["motivo"]
+        assert pack.read_bytes() == com_a, "pulou mas escreveu"
+        assert not list(aprof.glob("*.bak"))
+
+        # o mesmo link de novo não é conflito, nem escrita
+        rc, rel = _registrar(aprof, "--recurso", "audio", "--link", LINK_A)
+        assert rc == 0 and rel["estado"] == "inalterado", rel
+        assert pack.read_bytes() == com_a and not list(aprof.glob("*.bak"))
+
+        rc, rel = _registrar(aprof, "--recurso", "audio", "--link", LINK_B, "--forcar")
+        bak1 = aprof / "_fonte-notebooklm.md.bak"
+        assert rc == 0 and rel["estado"] == "registrado", rel
+        assert rel["link_anterior"] == LINK_A and rel["backup"] == str(bak1), rel
+        assert bak1.read_bytes() == com_a
+        com_b = pack.read_bytes()
+        assert f'notebooklm_link_audio: "{LINK_B}"'.encode() in com_b
+
+        rc, rel = _registrar(aprof, "--recurso", "audio", "--link", LINK_A, "--forcar")
+        bak2 = aprof / "_fonte-notebooklm.md.2.bak"
+        assert rc == 0 and rel["backup"] == str(bak2), rel
+        assert bak1.read_bytes() == com_a, "o 2º --forcar apagou o backup do 1º"
+        assert bak2.read_bytes() == com_b
+        # backup não termina em `.md`: não vira o arquivo principal nem vai ao site
+        import notebooklm_pack as nlp
+        assert nlp.arquivo_principal(aprof).name.startswith("crase--")
+
+
+def test_registrar_recusa_endereco_de_fora_sem_escrever():
+    with tempfile.TemporaryDirectory() as d:
+        aprof = _vault_aprof(Path(d))
+        pack = aprof / "_fonte-notebooklm.md"
+        antes = pack.read_bytes()
+        for ruim in ("http://notebooklm.google.com/notebook/x",
+                     "https://notebooklm.google.com.evil.example/x",
+                     "https://evil.example\\@notebooklm.google.com/x", ""):
+            rc, rel = _registrar(aprof, "--recurso", "video", "--link", ruim)
+            assert rc == 2 and rel["estado"] == "recusado" and rel["motivo"], (ruim, rc, rel)
+            assert pack.read_bytes() == antes, f"escreveu um endereço recusado: {ruim!r}"
+        # recurso fora da tabela nem chega ao arquivo: o argparse recusa
+        r = subprocess.run([sys.executable, str(ROOT / "registrar_recurso.py"),
+                            "--pasta", str(aprof), "--recurso", "podcast", "--link", LINK_A],
+                           capture_output=True, text=True)
+        assert r.returncode == 2 and pack.read_bytes() == antes
+
+
+def test_registrar_limpar_tira_o_link_com_backup():
+    with tempfile.TemporaryDirectory() as d:
+        aprof = _vault_aprof(Path(d))
+        pack = aprof / "_fonte-notebooklm.md"
+        _registrar(aprof, "--recurso", "teste", "--link", LINK_A)
+        com_link = pack.read_bytes()
+
+        rc, rel = _registrar(aprof, "--recurso", "teste", "--limpar")
+        assert rc == 0 and rel["estado"] == "limpo" and rel["link_anterior"] == LINK_A, rel
+        assert Path(rel["backup"]).read_bytes() == com_link
+        txt = pack.read_text(encoding="utf-8")
+        assert 'notebooklm_link_teste: ""' in txt, "a chave fica, vazia entre aspas"
+        # tirar um link não desfaz o notebook: o estado não volta atrás
+        assert "notebooklm_status: criado" in txt and rel["status"] == "criado"
+
+        rc, rel = _registrar(aprof, "--recurso", "teste", "--limpar")
+        assert rc == 0 and rel["estado"] == "inalterado", rel
+        assert len(list(aprof.glob("_fonte-notebooklm.md*.bak"))) == 1, "backup sem escrita"
+
+
+def _marcar_estado(pack: Path, estado: str, migradas: str | None = None) -> None:
+    """Põe o pacote no estado dado, como a migração das mídias antigas o deixará:
+    `notebooklm_status` e a lista `notebooklm_midias_migradas`, que não tem lugar
+    fixo no template e por isso viaja no bloco dos demais campos."""
+    txt = pack.read_text(encoding="utf-8")
+    assert "notebooklm_status: nao-criado" in txt
+    txt = txt.replace("notebooklm_status: nao-criado", f"notebooklm_status: {estado}")
+    if migradas is not None:
+        txt = txt.replace('notebooklm_url: ""',
+                          f'notebooklm_url: ""\nnotebooklm_midias_migradas: "{migradas}"')
+    pack.write_text(txt, encoding="utf-8")
+
+
+def test_registrar_conferir_so_vira_criado_com_todas_as_migradas():
+    """`conferir` é o estado que a migração deixa onde havia mídia baixada: alguém
+    tem de conferir se o recurso ainda existe no notebook e registrar o link. Só
+    sai dele quando TODO recurso migrado tem link — e a lista sobrevive à
+    regeneração do pacote no meio do caminho."""
+    with tempfile.TemporaryDirectory() as d:
+        aprof = _vault_aprof(Path(d))
+        pack = aprof / "_fonte-notebooklm.md"
+        _marcar_estado(pack, "conferir", "audio,video")
+
+        rc, rel = _registrar(aprof, "--recurso", "audio", "--link", LINK_A)
+        assert rc == 0 and rel["status"] == "conferir", rel
+        assert rel["falta_conferir"] == ["video"] and "status_anterior" not in rel, rel
+
+        # recurso que não estava na lista não conta para a conferência
+        rc, rel = _registrar(aprof, "--recurso", "teste", "--link", LINK_B)
+        assert rel["status"] == "conferir" and rel["falta_conferir"] == ["video"], rel
+
+        _mudar_o_assunto(aprof, "Crase revisada")
+        _regerar_pack(aprof)
+        assert 'notebooklm_midias_migradas: "audio,video"' in pack.read_text(encoding="utf-8")
+
+        rc, rel = _registrar(aprof, "--recurso", "video", "--link", LINK_B)
+        assert rc == 0 and rel["status"] == "criado", rel
+        assert rel["status_anterior"] == "conferir" and "falta_conferir" not in rel, rel
+        assert "notebooklm_status: criado" in pack.read_text(encoding="utf-8")
+
+
+def test_registrar_nao_inventa_estado():
+    """Só duas transições existem. O resto fica como está — inclusive `conferir`
+    sem lista (não há como saber o que falta) e os estados antigos."""
+    casos = [
+        # (estado gravado, lista de migradas, linha que tem de continuar no pacote)
+        ("conferir", None, "notebooklm_status: conferir"),
+        ("conferir", "audio, slides", "notebooklm_status: conferir"),   # nome que não é recurso
+        ("gerando", None, "notebooklm_status: gerando"),
+        ('"completo"', None, 'notebooklm_status: "completo"'),          # antigo, com aspas
+        ("parcial", None, "notebooklm_status: parcial"),
+    ]
+    for estado, migradas, linha in casos:
+        with tempfile.TemporaryDirectory() as d:
+            aprof = _vault_aprof(Path(d))
+            pack = aprof / "_fonte-notebooklm.md"
+            _marcar_estado(pack, estado, migradas)
+            rc, rel = _registrar(aprof, "--recurso", "audio", "--link", LINK_A)
+            assert rc == 0 and rel["estado"] == "registrado", (estado, rel)
+            assert "status_anterior" not in rel, (estado, rel)
+            assert rel["status"] == estado.strip('"'), (estado, rel)
+            txt = pack.read_text(encoding="utf-8")
+            assert linha in txt, (estado, "a linha do estado foi reescrita")
+            assert f'notebooklm_link_audio: "{LINK_A}"' in txt
+            if estado == "conferir":
+                assert rel.get("conferencia"), "ficar em `conferir` sem dizer por quê"
+
+
+def test_registrar_em_pacote_antigo_acrescenta_a_chave():
+    """O vault tem pacotes de antes dos links. Registrar neles não pode exigir
+    regerar primeiro — e a regeneração seguinte põe a chave no lugar fixo, uma só."""
+    with tempfile.TemporaryDirectory() as d:
+        aprof = _vault_aprof(Path(d))
+        pack = aprof / "_fonte-notebooklm.md"
+        v1 = PACOTE_V1.read_text(encoding="utf-8")
+        assert "notebooklm_link_" not in v1, "o fixture não é o pacote antigo"
+        pack.write_text(v1, encoding="utf-8")
+
+        rc, rel = _registrar(aprof, "--recurso", "mapa_mental", "--link", LINK_A)
+        assert rc == 0 and rel["estado"] == "registrado" and rel["status"] == "criado", rel
+        linhas = pack.read_text(encoding="utf-8").split("\n")
+        i = linhas.index('notebooklm_url: ""')
+        assert linhas[i + 1] == f'notebooklm_link_mapa_mental: "{LINK_A}"', linhas[i:i + 3]
+        # tudo o mais continua sendo o pacote antigo, linha por linha
+        resto = [l for l in linhas if not l.startswith("notebooklm_link_mapa_mental")]
+        assert resto == v1.replace("notebooklm_status: nao-criado",
+                                   "notebooklm_status: criado").split("\n")
+
+        _regerar_pack(aprof)
+        novo = pack.read_text(encoding="utf-8")
+        assert novo.count("notebooklm_link_mapa_mental:") == 1
+        assert f'notebooklm_link_mapa_mental: "{LINK_A}"' in novo
+        assert 'notebooklm_link_audio: ""' in novo, "virou pacote novo, com as seis chaves"
+
+
+def test_registrar_falha_alto_sem_pacote_ou_com_chave_duplicada():
+    with tempfile.TemporaryDirectory() as d:
+        aprof = _vault_aprof(Path(d))
+        pack = aprof / "_fonte-notebooklm.md"
+        # chave repetida: cada leitor escolheria um valor; gravar seria adivinhar
+        txt = pack.read_text(encoding="utf-8").replace(
+            'notebooklm_link_audio: ""',
+            f'notebooklm_link_audio: ""\nnotebooklm_link_audio: "{LINK_B}"')
+        pack.write_text(txt, encoding="utf-8")
+        rc, rel = _registrar(aprof, "--recurso", "audio", "--link", LINK_A)
+        assert rc == 1 and rel["estado"] == "erro" and "2 vezes" in rel["motivo"], rel
+        assert pack.read_text(encoding="utf-8") == txt and not list(aprof.glob("*.bak"))
+
+        pack.unlink()
+        rc, rel = _registrar(aprof, "--recurso", "audio", "--link", LINK_A)
+        assert rc == 1 and rel["estado"] == "erro", rel
+        assert "notebooklm_pack.py" in rel["motivo"]
+        assert not pack.exists(), "criou um pacote do nada"
+
+
+def test_chave_notebooklm_vazia_sem_aspas_nao_engole_a_linha_seguinte():
+    r"""Regressão: `CHAVE_NB` usava `\s*` depois dos dois-pontos, e com MULTILINE o
+    `\s*` atravessa a quebra de linha.
+
+    Uma chave `notebooklm_*:` de valor vazio SEM aspas — o que sobra quando se apaga
+    um link à mão no Obsidian — herdava a LINHA SEGUINTE inteira como valor, e a
+    chave seguinte deixava de existir: o gerador reemitia
+    `notebooklm_id: "notebooklm_gerado_em: "2026-07-31""` e a data sumia. Defeito
+    latente com duas chaves herdadas; com seis links em sequência, apagar o do
+    áudio passaria o do vídeo para o lugar dele.
+    """
+    with tempfile.TemporaryDirectory() as d:
+        pack = _pack_de_um_assunto(Path(d))
+        txt = pack.read_text(encoding="utf-8")
+        assert 'notebooklm_url: ""' in txt
+        pack.write_text(txt.replace(
+            'notebooklm_url: ""',
+            'notebooklm_url: ""\nnotebooklm_id:\nnotebooklm_gerado_em: "2026-07-31"'),
+            encoding="utf-8")
+        _pack_de_um_assunto(Path(d))            # o gerador roda de novo
+        novo = pack.read_text(encoding="utf-8")
+        assert 'notebooklm_gerado_em: "2026-07-31"' in novo, "a chave seguinte foi engolida"
+        assert "notebooklm_id" not in novo, "valor vazio herdado como lixo"
+        assert "notebooklm_gerado_em: \"2026-07-31\"\"" not in novo
+
+
+def test_link_apagado_a_mao_nao_puxa_o_do_vizinho():
+    """O mesmo defeito, na forma que os seis links em sequência lhe dariam."""
+    with tempfile.TemporaryDirectory() as d:
+        aprof = _vault_aprof(Path(d))
+        pack = aprof / "_fonte-notebooklm.md"
+        _registrar(aprof, "--recurso", "audio", "--link", LINK_A)
+        _registrar(aprof, "--recurso", "video", "--link", LINK_B)
+        # o usuário apaga o link do áudio no Obsidian, aspas incluídas
+        pack.write_text(pack.read_text(encoding="utf-8").replace(
+            f'notebooklm_link_audio: "{LINK_A}"', "notebooklm_link_audio:"), encoding="utf-8")
+        _mudar_o_assunto(aprof, "Crase revisada")
+        _regerar_pack(aprof)
+        novo = pack.read_text(encoding="utf-8")
+        assert 'notebooklm_link_audio: ""' in novo, "o áudio herdou o que não era dele"
+        assert f'notebooklm_link_video: "{LINK_B}"' in novo, "o link do vídeo sumiu"
+        assert novo.count("notebooklm_link_video:") == 1
+
+
+def test_template_proprio_sem_o_marcador_de_links_nao_perde_o_link():
+    """`--template` próprio, escrito antes dos links: sem `{NOTEBOOKLM_LINKS}` não há
+    lugar fixo. O link registrado vai no bloco dos demais campos — uma vez só — em
+    vez de ir para o `.bak.md` na primeira regeneração."""
+    import notebooklm_pack as nlp
+    tpl = (ROOT.parent / "assets/templates/fonte-notebooklm.md.tpl").read_text(encoding="utf-8")
+    antigo = tpl.replace("{NOTEBOOKLM_LINKS}\n", "")
+    assert "{NOTEBOOKLM_LINKS}" not in antigo and "{NOTEBOOKLM_EXTRA}" in antigo
+    with tempfile.TemporaryDirectory() as d:
+        aprof = _vault_aprof(Path(d))
+        pack = aprof / "_fonte-notebooklm.md"
+        _registrar(aprof, "--recurso", "audio", "--link", LINK_A)
+        _mudar_o_assunto(aprof, "Crase revisada")
+        r = nlp.gerar_para_pasta(aprof, aprof.parent, concurso="X_2026", tpl=antigo)
+        assert r["estado"] == "gerado", r
+        novo = pack.read_text(encoding="utf-8")
+        assert novo.count("notebooklm_link_audio:") == 1, novo[:900]
+        assert f'notebooklm_link_audio: "{LINK_A}"' in novo
+        # e de volta ao template atual, a chave volta para o lugar fixo, uma só
+        nlp.gerar_para_pasta(aprof, aprof.parent, concurso="X_2026", tpl=tpl)
+        novo = pack.read_text(encoding="utf-8")
+        assert novo.count("notebooklm_link_audio:") == 1
+        assert f'notebooklm_link_audio: "{LINK_A}"' in novo
+
+
+def test_assunto_nao_nasce_com_tarefa_de_gerar_midia():
+    """"(Etapa NotebookLM) Gerar podcast/mapa mental" era pendência de GERAÇÃO de
+    conteúdo contada como tarefa de ESTUDO: entrava na barra de progresso do site e
+    ficava eternamente desmarcada em quem não usa o NotebookLM. Sai dos quatro
+    templates de assunto e da seção que o validador reinsere."""
+    import validar_assuntos as va
+    tpls = sorted((ROOT.parent / "assets" / "templates").glob("assunto*.md.tpl"))
+    assert len(tpls) == 4, [p.name for p in tpls]
+    for tpl in tpls:
+        tarefas = [l for l in tpl.read_text(encoding="utf-8").split("\n")
+                   if l.lstrip().startswith("- [ ]")]
+        assert tarefas, f"{tpl.name}: a seção de tarefas sumiu"
+        assert not any("NotebookLM" in l or "podcast" in l.lower() for l in tarefas), \
+            (tpl.name, tarefas)
+    with tempfile.TemporaryDirectory() as d:
+        # o arcabouço que o gerador real escreve, nos dois níveis e nos dois tipos
+        for extra in ([], ["--nivel", "detalhado"]):
+            lista = Path(d) / "assuntos.txt"
+            lista.write_text("Crase\n", encoding="utf-8")
+            r = _rodar_build(Path(d), ["--assuntos", str(lista), "--proprio",
+                                       "--materia", "Português", *extra])
+            assert r.returncode == 0, r.stderr
+        gerados = list((Path(d) / "assuntos").rglob("crase--*.md"))
+        assert len(gerados) == 2, gerados
+        for md in gerados:
+            assert "Etapa NotebookLM) Gerar" not in md.read_text(encoding="utf-8"), md.name
+        md = _assunto_no_disco(Path(d) / "v", "## 🧩 Estrutura da norma\n\nTexto.\n")
+        bloco = va.secao_de_tarefas(md, "crase")
+        assert "NotebookLM" not in bloco and "podcast" not in bloco, bloco
+        assert bloco.count("- [ ]") == 2, bloco      # ler + resolver questões
+
+
+def test_ampliar_marca_como_obsoleto_o_recurso_que_tem_link():
+    """Recurso gerado com o conjunto de fontes antigo fica obsoleto quando a fonte
+    nova entra. O que diz que um recurso existe é o LINK no pacote — não mais um
+    arquivo de mídia na pasta, que deixou de ser guardado."""
+    with tempfile.TemporaryDirectory() as d:
+        aprof = _vault_aprof(Path(d))
+        _registrar(aprof, "--recurso", "audio", "--link", LINK_A)
+        _registrar(aprof, "--recurso", "relatorio", "--link", LINK_B)
+        r = _ampliar(aprof, "--aplicar")
+        item = json.loads(r.stdout)["itens"][0]
+        assert item["recursos_com_link"] == ["audio", "relatorio"], item
+        assert any("registrar_recurso.py --forcar" in a for a in item.get("avisos", [])), item
+        pack = (aprof.parent / "padrao--alfa+beta" / "_fonte-notebooklm.md").read_text(
+            encoding="utf-8")
+        # os links viajam com o pacote (é com eles que se acha o recurso a refazer)…
+        assert f'notebooklm_link_audio: "{LINK_A}"' in pack
+        assert f'notebooklm_link_relatorio: "{LINK_B}"' in pack
+        # …e a marca diz QUAIS ficaram obsoletos, pelos nomes da tabela
+        assert 'notebooklm_midias_obsoletas: "audio,relatorio"' in pack, pack[:1500]
+
+
+def test_ampliar_midia_baixada_sem_link_nao_vira_recurso_obsoleto():
+    """A marca de obsolescência saía dos ARQUIVOS da pasta. Mídia baixada do modelo
+    antigo, sem link registrado, não é mais "recurso gerado": viaja junto (a pasta
+    é movida), é dita no relatório, e não entra na marca."""
+    with tempfile.TemporaryDirectory() as d:
+        aprof = _vault_aprof(Path(d), com_midia=True)
+        r = _ampliar(aprof, "--aplicar")
+        item = json.loads(r.stdout)["itens"][0]
+        assert item["recursos_com_link"] == [], item
+        assert item["midias_locais"] == ["podcast-crase--padrao--alfa--X_2026.m4a"], item
+        assert any("modelo antigo" in a for a in item.get("avisos", [])), item
+        novo = aprof.parent / "padrao--alfa+beta"
+        assert (novo / "podcast-crase--padrao--alfa+beta--X_2026.m4a").exists()
+        assert "notebooklm_midias_obsoletas" not in (novo / "_fonte-notebooklm.md").read_text(
+            encoding="utf-8")
+
+
+def test_copiar_midias_nao_tem_mais_efeito_e_avisa():
+    """`--copiar-midias` copiava a mídia baixada para a variante derivada. Não há
+    mais mídia guardada, e o pacote (onde estão os links) nunca é copiado numa
+    derivação. A flag continua aceita, para não quebrar comando antigo, mas DIZ que
+    não fez nada — no JSON e no stderr."""
+    with tempfile.TemporaryDirectory() as d:
+        aprof = _vault_aprof(Path(d), com_midia=True)
+        _registrar(aprof, "--recurso", "audio", "--link", LINK_A)
+        r = _ampliar(aprof, "--modo", "derivar", "--copiar-midias", "--aplicar")
+        rel = json.loads(r.stdout)
+        assert any("--copiar-midias" in a and "não tem mais efeito" in a
+                   for a in rel.get("avisos", [])), rel.get("avisos")
+        assert "AVISO" in r.stderr and "--copiar-midias" in r.stderr
+        novo = aprof.parent / "padrao--alfa+beta"
+        assert novo.is_dir() and aprof.is_dir()
+        assert not list(novo.glob("podcast-*")), "copiou mídia baixada para a variante"
+        # a variante nasce sem recurso: pacote novo, sem os links do original
+        pack = (novo / "_fonte-notebooklm.md").read_text(encoding="utf-8")
+        assert LINK_A not in pack and 'notebooklm_link_audio: ""' in pack
+        assert LINK_A in (aprof / "_fonte-notebooklm.md").read_text(encoding="utf-8")
+    # sem a flag, nada de aviso
+    with tempfile.TemporaryDirectory() as d:
+        aprof = _vault_aprof(Path(d))
+        r = _ampliar(aprof, "--modo", "derivar", "--aplicar")
+        assert "avisos" not in json.loads(r.stdout) and "AVISO" not in r.stderr
+
+
+# onde começa o corpo comparável de `recursos_notebooklm.py`: fim do docstring
+MARCA_CORPO_RECURSOS = '"""\nimport re\n'
+
+
+def test_copia_dos_recursos_notebooklm_nao_divergiu():
+    """`recursos_notebooklm.py` é fonte de verdade AQUI e tem cópia sincronizada na
+    `concurso-publica`: a tabela dos recursos e a regra de endereço têm de ser as
+    mesmas para quem grava o link e para quem o publica. A comparação começa no
+    fim do docstring (imports incluídos) porque a cópia tem cabeçalho próprio,
+    dizendo que é cópia."""
+    daqui = ROOT / "recursos_notebooklm.py"
+    aqui_ = Path(__file__).resolve()
+    rel = Path("concurso-publica") / "scripts" / "recursos_notebooklm.py"
+    candidatos = [aqui_.parents[3] / rel, aqui_.parents[4] / "skills" / rel]
+    copia = next((c for c in candidatos if c.exists()), None)
+    if copia is None:
+        return                      # skill instalada sem a irmã: nada a comparar
+
+    def corpo(p):
+        txt = p.read_text(encoding="utf-8")
+        return txt[txt.index(MARCA_CORPO_RECURSOS):]
+
+    assert "RECURSOS = (" in corpo(daqui) and "def link_invalido" in corpo(daqui)
+    assert corpo(daqui) == corpo(copia), (
+        "recursos_notebooklm.py divergiu entre concurso-aprofunda e concurso-publica; "
+        "edite o original (esta skill) e copie por cima da cópia")
 
 
 def test_skill_md_nao_cita_flag_que_o_script_nao_tem():

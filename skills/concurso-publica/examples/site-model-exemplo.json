@@ -206,15 +206,15 @@
       "materias": [],
       "n_materias": 0,
       "n_assuntos": 0,
-      "progresso": {
-        "total": 0,
-        "feitos": 0
-      },
       "progresso_documentos": {
         "total": 0,
         "feitos": 0
       },
       "progresso_status": {
+        "total": 0,
+        "feitos": 0
+      },
+      "progresso": {
         "total": 0,
         "feitos": 0
       },
@@ -341,6 +341,7 @@
           "nome": "Portugues",
           "materia_id": "portugues",
           "doc_banca": null,
+          "docs_afericao": [],
           "slug": "portugues",
           "dir": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/CARGO-X/03-APROFUNDAMENTO/portugues",
           "docs_apoio": [],
@@ -350,26 +351,32 @@
             {
               "slug": "crase",
               "titulo": "Crase",
-              "prioridade": null,
+              "prioridade": "alta",
               "paginas_livro": "10–20",
               "n_aprofundamentos": 1,
               "niveis": [
                 "padrao"
               ],
-              "fontes": [],
-              "n_fontes": 0,
+              "fontes": [
+                "Pestana"
+              ],
+              "n_fontes": 1,
+              "tem_proprio": false,
               "aprofundamentos": [
                 {
-                  "slug": "crase",
+                  "slug": "crase--padrao--pestana--TESTE_2026",
                   "slug_assunto": "crase",
-                  "aprofundamento": "unico",
-                  "rotulo": "Original",
+                  "aprofundamento": "padrao--pestana",
                   "nivel": "padrao",
-                  "n_fontes_id": null,
-                  "fontes_id": [],
-                  "fontes": "",
+                  "n_fontes_id": 1,
+                  "fontes_id": [
+                    "pestana"
+                  ],
+                  "fontes": "Pestana",
+                  "fontes_notebook": [],
+                  "fontes_notebook_declarado": true,
                   "titulo": "Crase",
-                  "prioridade": null,
+                  "prioridade": "alta",
                   "materia_id": "portugues",
                   "topico_id": [
                     "emprego-do-acento-indicativo-de-crase"
@@ -381,24 +388,23 @@
                   "paginas_livro": "10–20",
                   "localizacoes": [
                     {
-                      "fonte": "",
+                      "fonte": "pestana",
                       "texto": "Livro.pdf — págs. 10–20"
                     }
                   ],
-                  "resumo_md": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/CARGO-X/03-APROFUNDAMENTO/portugues/assuntos/crase/crase.md",
-                  "midias": {
-                    "podcast": "podcast-crase.m4a",
+                  "resumo_md": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/CARGO-X/03-APROFUNDAMENTO/portugues/assuntos/crase/padrao--pestana/crase--padrao--pestana--TESTE_2026.md",
+                  "recursos": {
+                    "audio": "https://notebooklm.google.com/notebook/nb-crase?artifactId=audio-1&hl=pt-BR",
                     "video": null,
-                    "slides": null,
-                    "mapa_mental": "mapa-mental-crase.png",
-                    "infografico": null,
-                    "report": null,
+                    "mapa_mental": "https://notebook.google.com/notebook/nb-crase/mapa-mental",
+                    "cartoes": null,
                     "teste": null,
-                    "tabela": null
+                    "relatorio": null
                   },
+                  "midia_local": [],
                   "flashcards": {
-                    "obsidian": "flashcards-crase.md",
-                    "anki": "flashcards-crase.csv",
+                    "obsidian": "flashcards-crase--padrao--pestana--TESTE_2026.md",
+                    "anki": "flashcards-crase--padrao--pestana--TESTE_2026.csv",
                     "n_cards": 2
                   },
                   "notebooklm_url": "https://notebooklm.google.com/notebook/x",
@@ -410,106 +416,113 @@
                   "palavras": 12,
                   "tem_pack_notebooklm": true,
                   "pack_notebooklm": {
-                    "caminho": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/CARGO-X/03-APROFUNDAMENTO/portugues/assuntos/crase/_fonte-notebooklm.md",
-                    "status": "nao-criado",
+                    "caminho": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/CARGO-X/03-APROFUNDAMENTO/portugues/assuntos/crase/padrao--pestana/_fonte-notebooklm.md",
+                    "status": "criado",
                     "url": "https://notebooklm.google.com/notebook/x",
-                    "nome_notebook": "TESTE_2026 — Crase",
+                    "nome_notebook": "TESTE_2026 — Crase — padrao--pestana",
                     "fontes": [
-                      "`crase.md` — o resumo curado."
+                      "`crase--padrao--pestana--TESTE_2026.md` — o resumo curado deste assunto (fonte principal).",
+                      "*(Referência)* trecho do livro: Livro.pdf — págs. 10–20 — opcional, suba o recorte dessas páginas se quiser mais profundidade."
                     ],
                     "prompts": [
                       {
-                        "chave": "podcast",
+                        "chave": "audio",
                         "icone": "🎧",
-                        "rotulo": "Podcast",
-                        "titulo_secao": "🎧 Podcast (Audio Overview)",
-                        "prompt": "Foque em Crase para concurso.",
+                        "rotulo": "Resumo em áudio",
+                        "titulo_secao": "🎧 Resumo em áudio (Audio Overview)",
+                        "prompt": "Foque em Crase para um concurso público. Baseie-se na nota \"crase--padrao--pestana--TESTE_2026.md\" deste notebook. Explique as regras principais de forma didática, com exemplos práticos, e destaque as pegadinhas e os erros mais comuns que as bancas exploram. Priorize o que mais cai em prova objetiva. Tom de aula de revisão para quem já estudou o básico: direto ao ponto, sem enrolação.",
                         "roteiro": [
                           "Studio → Audio Overview → clique em Customize.",
                           "Formato: Deep Dive (completo) · alternativas: Brief (revisão rápida), Critique, Debate.",
-                          "Duração: Longer (mais completo) · ou Default/Shorter para revisão.",
+                          "Duração: Default para revisão · Longer no nível detalhado.",
                           "Idioma: Português (Brasil).",
-                          "Generate → ao terminar, ⋮ → Download. O NotebookLM gera .m4a.",
-                          "Salve nesta pasta como podcast-crase.m4a."
-                        ],
-                        "arquivo_saida": "podcast-crase.m4a"
+                          "Generate → o áudio fica no Estúdio do notebook e toca por lá.",
+                          "Não baixe: registre o link do áudio (seção 9)."
+                        ]
+                      },
+                      {
+                        "chave": "video",
+                        "icone": "🎬",
+                        "rotulo": "Resumo em vídeo",
+                        "titulo_secao": "🎬 Resumo em vídeo (Video Overview)",
+                        "prompt": "Faça uma videoaula de revisão sobre Crase para quem estuda para concurso. Baseie-se na nota \"crase--padrao--pestana--TESTE_2026.md\" deste notebook. Enfatize as regras que mais caem e mostre 2 ou 3 exemplos resolvidos passo a passo. Dedique um trecho às pegadinhas clássicas de banca. Público: candidato que já viu o básico e quer fixar e evitar erros.",
+                        "roteiro": [
+                          "Studio → Video Overview → Customize.",
+                          "Formato: Explainer (aula) · alternativa: Brief.",
+                          "Estilo visual: escolha um limpo/didático (ex.: \"Whiteboard\" ou \"Clean\").",
+                          "Generate (leva alguns minutos) → o vídeo fica no Estúdio do notebook.",
+                          "Não baixe: registre o link do vídeo (seção 9)."
+                        ]
                       },
                       {
                         "chave": "mapa_mental",
                         "icone": "🧠",
                         "rotulo": "Mapa mental",
-                        "titulo_secao": "🧠 Mapa Mental (Mind Map)",
-                        "prompt": "Construa o mapa mental.",
+                        "titulo_secao": "🧠 Mapa mental (Mind Map)",
+                        "prompt": "Baseie-se na nota \"crase--padrao--pestana--TESTE_2026.md\" deste notebook. Construa o mapa mental de Crase com estes ramos centrais: (1) CONCEITO/definição; (2) REGRAS gerais; (3) CASOS ESPECIAIS e exceções; (4) PEGADINHAS de prova; (5) CONEXÕES com outros assuntos. Sob cada ramo, agrupe os subtópicos como nós-filhos, do mais cobrado ao menos. Priorize o que cai em concurso e mantenha os rótulos curtos.",
                         "roteiro": [
-                          "Studio → Mind Map → Customize (disponível no Plus desde mai/2026 — o prompt é lido como *especificação de estrutura*).",
-                          "Generate → explore os nós (cada nó abre um chat). Download (⋮ → Download) como imagem.",
-                          "Salve como mapa-mental-crase.png."
-                        ],
-                        "arquivo_saida": "mapa-mental-crase.png"
+                          "Studio → Mind Map → Customize — o prompt é lido como *especificação de estrutura*.",
+                          "Generate → explore os nós no próprio notebook (cada nó abre um chat).",
+                          "Não baixe a imagem: registre o link do mapa (seção 9)."
+                        ]
                       },
                       {
-                        "chave": "video",
-                        "icone": "🎬",
-                        "rotulo": "Vídeo",
-                        "titulo_secao": "🎬 Vídeo (Video Overview)",
-                        "prompt": "Faca um video-aula.",
+                        "chave": "cartoes",
+                        "icone": "📇",
+                        "rotulo": "Cartões de estudo",
+                        "titulo_secao": "📇 Cartões de estudo (Flashcards)",
+                        "prompt": "Crie cartões de estudo de Crase para revisão de concurso público. Baseie-se na nota \"crase--padrao--pestana--TESTE_2026.md\" deste notebook. Um conceito por cartão: frente com pergunta direta, verso com resposta curta. Cubra as regras que mais caem e as pegadinhas clássicas de banca. Não repita cartão nem crie cartão sobre o que a nota não traz.",
                         "roteiro": [
-                          "Studio → Video Overview → Customize.",
-                          "Formato: Explainer (aula) · alternativa: Brief.",
-                          "Estilo visual: escolha um limpo/didático (ex.: \"Whiteboard\" ou \"Clean\").",
-                          "Generate (leva ~10–15 min). Download.",
-                          "Salve como video-crase.mp4."
-                        ],
-                        "arquivo_saida": "video-crase.mp4"
+                          "Studio → Flashcards → Customize.",
+                          "Quantidade: Standard para revisão · More no nível detalhado.",
+                          "Dificuldade: Medium para revisão · Hard no nível detalhado.",
+                          "Generate → os cartões ficam no Estúdio; estude por lá.",
+                          "Registre o link dos cartões (seção 9)."
+                        ]
                       },
                       {
-                        "chave": "report",
+                        "chave": "teste",
+                        "icone": "📝",
+                        "rotulo": "Teste",
+                        "titulo_secao": "📝 Teste (Quiz)",
+                        "prompt": "Monte um teste de revisão sobre Crase, no estilo de prova objetiva de concurso. Baseie-se na nota \"crase--padrao--pestana--TESTE_2026.md\" deste notebook. Questões de múltipla escolha sobre as regras que mais caem, com alternativas erradas plausíveis, construídas sobre as pegadinhas clássicas de banca. Explique o gabarito de cada questão em uma frase.",
+                        "roteiro": [
+                          "Studio → Quiz → Customize.",
+                          "Quantidade: Standard para revisão · More no nível detalhado.",
+                          "Dificuldade: Medium para revisão · Hard no nível detalhado.",
+                          "Generate → responda no próprio notebook, que corrige e explica cada questão.",
+                          "Registre o link do teste (seção 9)."
+                        ]
+                      },
+                      {
+                        "chave": "relatorio",
                         "icone": "📄",
                         "rotulo": "Relatório",
-                        "titulo_secao": "📄 Report (Relatório / Guia de estudos)",
-                        "prompt": "Gere um guia de estudos.",
+                        "titulo_secao": "📄 Relatório (Report)",
+                        "prompt": "Gere um guia de estudos de Crase para concurso. Baseie-se na nota \"crase--padrao--pestana--TESTE_2026.md\" deste notebook. Use esta estrutura: 1) Resumo das regras essenciais; 2) Quadro de casos (obrigatório/proibido/facultativo, quando aplicável); 3) Lista de pegadinhas com exemplo de cada; 4) 5 dicas rápidas de memorização. Seja objetivo e use exemplos curtos.",
                         "roteiro": [
-                          "Studio → Reports → Create your own (ou escolha o template *Study guide*).",
-                          "Generate → o report é salvo como nota no notebook. Copie o conteúdo e salve nesta pasta como report-crase.md."
-                        ],
-                        "arquivo_saida": "report-crase.md"
+                          "Studio → Reports → Create your own (ou escolha o modelo *Study guide*).",
+                          "Generate → o relatório fica salvo no Estúdio do notebook.",
+                          "Não copie o texto para o vault: registre o link do relatório (seção 9)."
+                        ]
                       }
                     ],
                     "perguntas": [
-                      "O que mais cai?"
+                      "Quais são as 5 regras mais importantes de Crase para concurso?",
+                      "Quais as pegadinhas mais comuns de Crase em provas?",
+                      "Me dê 10 exemplos comentados sobre Crase.",
+                      "Qual a diferença entre os casos que mais confundem em Crase?"
                     ],
-                    "checklist": [
-                      {
-                        "feito": false,
-                        "texto": "Notebook criado com as fontes"
-                      },
-                      {
-                        "feito": false,
-                        "texto": "🎧 Podcast gerado e salvo"
-                      },
-                      {
-                        "feito": false,
-                        "texto": "🧠 Mapa mental gerado e salvo"
-                      },
-                      {
-                        "feito": false,
-                        "texto": "🎬 Vídeo gerado e salvo (opcional)"
-                      },
-                      {
-                        "feito": false,
-                        "texto": "📄 Report gerado e salvo (opcional)"
-                      },
-                      {
-                        "feito": false,
-                        "texto": "Atualizar `notebooklm_status: criado` no topo deste arquivo"
-                      }
-                    ],
-                    "progresso": {
-                      "total": 6,
-                      "feitos": 0
-                    }
-                  },
-                  "legado": true
+                    "links": {
+                      "audio": "https://notebooklm.google.com/notebook/nb-crase?artifactId=audio-1&hl=pt-BR",
+                      "video": null,
+                      "mapa_mental": "https://notebook.google.com/notebook/nb-crase/mapa-mental",
+                      "cartoes": null,
+                      "teste": null,
+                      "relatorio": null
+                    },
+                    "formato_anterior": false
+                  }
                 }
               ],
               "materia_id": "portugues",
@@ -519,19 +532,17 @@
               "topico": [
                 "1. Emprego do acento indicativo de crase"
               ],
-              "midias": {
-                "podcast": "podcast-crase.m4a",
+              "recursos": {
+                "audio": "https://notebooklm.google.com/notebook/nb-crase?artifactId=audio-1&hl=pt-BR",
                 "video": null,
-                "slides": null,
-                "mapa_mental": "mapa-mental-crase.png",
-                "infografico": null,
-                "report": null,
+                "mapa_mental": "https://notebook.google.com/notebook/nb-crase/mapa-mental",
+                "cartoes": null,
                 "teste": null,
-                "tabela": null
+                "relatorio": null
               },
               "flashcards": {
-                "obsidian": "flashcards-crase.md",
-                "anki": "flashcards-crase.csv",
+                "obsidian": "flashcards-crase--padrao--pestana--TESTE_2026.md",
+                "anki": "flashcards-crase--padrao--pestana--TESTE_2026.csv",
                 "n_cards": 2
               },
               "sinais": {
@@ -539,12 +550,12 @@
                 "tem_ancoras": false,
                 "palavras": 12
               },
-              "resumo_md": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/CARGO-X/03-APROFUNDAMENTO/portugues/assuntos/crase/crase.md",
-              "notebooklm_url": "https://notebooklm.google.com/notebook/x",
               "progresso": {
                 "total": 3,
                 "feitos": 1
-              }
+              },
+              "resumo_md": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/CARGO-X/03-APROFUNDAMENTO/portugues/assuntos/crase/padrao--pestana/crase--padrao--pestana--TESTE_2026.md",
+              "notebooklm_url": "https://notebooklm.google.com/notebook/x"
             },
             {
               "slug": "regencia-verbal-e-nominal",
@@ -557,16 +568,18 @@
               ],
               "fontes": [],
               "n_fontes": 0,
+              "tem_proprio": false,
               "aprofundamentos": [
                 {
                   "slug": "regencia-verbal-e-nominal",
                   "slug_assunto": "regencia-verbal-e-nominal",
                   "aprofundamento": "unico",
-                  "rotulo": "Original",
                   "nivel": "padrao",
                   "n_fontes_id": null,
                   "fontes_id": [],
                   "fontes": "",
+                  "fontes_notebook": [],
+                  "fontes_notebook_declarado": false,
                   "titulo": "Regência",
                   "prioridade": null,
                   "materia_id": "",
@@ -576,16 +589,15 @@
                   "paginas_livro": null,
                   "localizacoes": [],
                   "resumo_md": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/CARGO-X/03-APROFUNDAMENTO/portugues/assuntos/regencia-verbal-e-nominal/regencia-verbal-e-nominal.md",
-                  "midias": {
-                    "podcast": null,
+                  "recursos": {
+                    "audio": null,
                     "video": null,
-                    "slides": null,
                     "mapa_mental": null,
-                    "infografico": null,
-                    "report": null,
+                    "cartoes": null,
                     "teste": null,
-                    "tabela": null
+                    "relatorio": null
                   },
+                  "midia_local": [],
                   "flashcards": {
                     "obsidian": "flashcards-regencia.md",
                     "anki": null,
@@ -606,15 +618,13 @@
               "materia_id": "",
               "topico_id": [],
               "topico": [],
-              "midias": {
-                "podcast": null,
+              "recursos": {
+                "audio": null,
                 "video": null,
-                "slides": null,
                 "mapa_mental": null,
-                "infografico": null,
-                "report": null,
+                "cartoes": null,
                 "teste": null,
-                "tabela": null
+                "relatorio": null
               },
               "flashcards": {
                 "obsidian": "flashcards-regencia.md",
@@ -626,23 +636,23 @@
                 "tem_ancoras": false,
                 "palavras": 1
               },
-              "resumo_md": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/CARGO-X/03-APROFUNDAMENTO/portugues/assuntos/regencia-verbal-e-nominal/regencia-verbal-e-nominal.md",
-              "notebooklm_url": null,
               "progresso": {
                 "total": 0,
                 "feitos": 0
-              }
+              },
+              "resumo_md": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/CARGO-X/03-APROFUNDAMENTO/portugues/assuntos/regencia-verbal-e-nominal/regencia-verbal-e-nominal.md",
+              "notebooklm_url": null
             }
           ],
           "progresso": {
-            "total": 3,
-            "feitos": 1
+            "total": 13,
+            "feitos": 2
           },
           "n_assuntos": 2,
-          "n_com_podcast": 1,
+          "n_com_audio": 1,
           "n_com_flashcards": 2,
           "por_prioridade": {
-            "alta": 0,
+            "alta": 1,
             "media": 0,
             "base": 0
           },
@@ -946,16 +956,12 @@
               }
             ],
             "n_detalhado": 0,
-            "n_com_midia": 1
+            "n_com_recurso": 1
           }
         }
       ],
       "n_materias": 1,
       "n_assuntos": 2,
-      "progresso": {
-        "total": 3,
-        "feitos": 1
-      },
       "progresso_documentos": {
         "total": 2,
         "feitos": 0
@@ -964,9 +970,13 @@
         "total": 2,
         "feitos": 1
       },
-      "progresso_tarefas": {
-        "total": 7,
+      "progresso": {
+        "total": 13,
         "feitos": 2
+      },
+      "progresso_tarefas": {
+        "total": 17,
+        "feitos": 3
       },
       "cobertura": {
         "n_topicos": 2,
@@ -978,6 +988,14 @@
       }
     }
   ],
+  "descartados_placeholder": [],
+  "baralhos_sem_cartao": [],
+  "avisos": [],
+  "midia_local_ignorada": {
+    "arquivos": 0,
+    "bytes": 0,
+    "pastas": []
+  },
   "cargos": [
     {
       "tipo": "comum",
@@ -1131,15 +1149,15 @@
       "materias": [],
       "n_materias": 0,
       "n_assuntos": 0,
-      "progresso": {
-        "total": 0,
-        "feitos": 0
-      },
       "progresso_documentos": {
         "total": 0,
         "feitos": 0
       },
       "progresso_status": {
+        "total": 0,
+        "feitos": 0
+      },
+      "progresso": {
         "total": 0,
         "feitos": 0
       },
@@ -1266,6 +1284,7 @@
           "nome": "Portugues",
           "materia_id": "portugues",
           "doc_banca": null,
+          "docs_afericao": [],
           "slug": "portugues",
           "dir": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/CARGO-X/03-APROFUNDAMENTO/portugues",
           "docs_apoio": [],
@@ -1275,26 +1294,32 @@
             {
               "slug": "crase",
               "titulo": "Crase",
-              "prioridade": null,
+              "prioridade": "alta",
               "paginas_livro": "10–20",
               "n_aprofundamentos": 1,
               "niveis": [
                 "padrao"
               ],
-              "fontes": [],
-              "n_fontes": 0,
+              "fontes": [
+                "Pestana"
+              ],
+              "n_fontes": 1,
+              "tem_proprio": false,
               "aprofundamentos": [
                 {
-                  "slug": "crase",
+                  "slug": "crase--padrao--pestana--TESTE_2026",
                   "slug_assunto": "crase",
-                  "aprofundamento": "unico",
-                  "rotulo": "Original",
+                  "aprofundamento": "padrao--pestana",
                   "nivel": "padrao",
-                  "n_fontes_id": null,
-                  "fontes_id": [],
-                  "fontes": "",
+                  "n_fontes_id": 1,
+                  "fontes_id": [
+                    "pestana"
+                  ],
+                  "fontes": "Pestana",
+                  "fontes_notebook": [],
+                  "fontes_notebook_declarado": true,
                   "titulo": "Crase",
-                  "prioridade": null,
+                  "prioridade": "alta",
                   "materia_id": "portugues",
                   "topico_id": [
                     "emprego-do-acento-indicativo-de-crase"
@@ -1306,24 +1331,23 @@
                   "paginas_livro": "10–20",
                   "localizacoes": [
                     {
-                      "fonte": "",
+                      "fonte": "pestana",
                       "texto": "Livro.pdf — págs. 10–20"
                     }
                   ],
-                  "resumo_md": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/CARGO-X/03-APROFUNDAMENTO/portugues/assuntos/crase/crase.md",
-                  "midias": {
-                    "podcast": "podcast-crase.m4a",
+                  "resumo_md": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/CARGO-X/03-APROFUNDAMENTO/portugues/assuntos/crase/padrao--pestana/crase--padrao--pestana--TESTE_2026.md",
+                  "recursos": {
+                    "audio": "https://notebooklm.google.com/notebook/nb-crase?artifactId=audio-1&hl=pt-BR",
                     "video": null,
-                    "slides": null,
-                    "mapa_mental": "mapa-mental-crase.png",
-                    "infografico": null,
-                    "report": null,
+                    "mapa_mental": "https://notebook.google.com/notebook/nb-crase/mapa-mental",
+                    "cartoes": null,
                     "teste": null,
-                    "tabela": null
+                    "relatorio": null
                   },
+                  "midia_local": [],
                   "flashcards": {
-                    "obsidian": "flashcards-crase.md",
-                    "anki": "flashcards-crase.csv",
+                    "obsidian": "flashcards-crase--padrao--pestana--TESTE_2026.md",
+                    "anki": "flashcards-crase--padrao--pestana--TESTE_2026.csv",
                     "n_cards": 2
                   },
                   "notebooklm_url": "https://notebooklm.google.com/notebook/x",
@@ -1335,106 +1359,113 @@
                   "palavras": 12,
                   "tem_pack_notebooklm": true,
                   "pack_notebooklm": {
-                    "caminho": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/CARGO-X/03-APROFUNDAMENTO/portugues/assuntos/crase/_fonte-notebooklm.md",
-                    "status": "nao-criado",
+                    "caminho": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/CARGO-X/03-APROFUNDAMENTO/portugues/assuntos/crase/padrao--pestana/_fonte-notebooklm.md",
+                    "status": "criado",
                     "url": "https://notebooklm.google.com/notebook/x",
-                    "nome_notebook": "TESTE_2026 — Crase",
+                    "nome_notebook": "TESTE_2026 — Crase — padrao--pestana",
                     "fontes": [
-                      "`crase.md` — o resumo curado."
+                      "`crase--padrao--pestana--TESTE_2026.md` — o resumo curado deste assunto (fonte principal).",
+                      "*(Referência)* trecho do livro: Livro.pdf — págs. 10–20 — opcional, suba o recorte dessas páginas se quiser mais profundidade."
                     ],
                     "prompts": [
                       {
-                        "chave": "podcast",
+                        "chave": "audio",
                         "icone": "🎧",
-                        "rotulo": "Podcast",
-                        "titulo_secao": "🎧 Podcast (Audio Overview)",
-                        "prompt": "Foque em Crase para concurso.",
+                        "rotulo": "Resumo em áudio",
+                        "titulo_secao": "🎧 Resumo em áudio (Audio Overview)",
+                        "prompt": "Foque em Crase para um concurso público. Baseie-se na nota \"crase--padrao--pestana--TESTE_2026.md\" deste notebook. Explique as regras principais de forma didática, com exemplos práticos, e destaque as pegadinhas e os erros mais comuns que as bancas exploram. Priorize o que mais cai em prova objetiva. Tom de aula de revisão para quem já estudou o básico: direto ao ponto, sem enrolação.",
                         "roteiro": [
                           "Studio → Audio Overview → clique em Customize.",
                           "Formato: Deep Dive (completo) · alternativas: Brief (revisão rápida), Critique, Debate.",
-                          "Duração: Longer (mais completo) · ou Default/Shorter para revisão.",
+                          "Duração: Default para revisão · Longer no nível detalhado.",
                           "Idioma: Português (Brasil).",
-                          "Generate → ao terminar, ⋮ → Download. O NotebookLM gera .m4a.",
-                          "Salve nesta pasta como podcast-crase.m4a."
-                        ],
-                        "arquivo_saida": "podcast-crase.m4a"
+                          "Generate → o áudio fica no Estúdio do notebook e toca por lá.",
+                          "Não baixe: registre o link do áudio (seção 9)."
+                        ]
+                      },
+                      {
+                        "chave": "video",
+                        "icone": "🎬",
+                        "rotulo": "Resumo em vídeo",
+                        "titulo_secao": "🎬 Resumo em vídeo (Video Overview)",
+                        "prompt": "Faça uma videoaula de revisão sobre Crase para quem estuda para concurso. Baseie-se na nota \"crase--padrao--pestana--TESTE_2026.md\" deste notebook. Enfatize as regras que mais caem e mostre 2 ou 3 exemplos resolvidos passo a passo. Dedique um trecho às pegadinhas clássicas de banca. Público: candidato que já viu o básico e quer fixar e evitar erros.",
+                        "roteiro": [
+                          "Studio → Video Overview → Customize.",
+                          "Formato: Explainer (aula) · alternativa: Brief.",
+                          "Estilo visual: escolha um limpo/didático (ex.: \"Whiteboard\" ou \"Clean\").",
+                          "Generate (leva alguns minutos) → o vídeo fica no Estúdio do notebook.",
+                          "Não baixe: registre o link do vídeo (seção 9)."
+                        ]
                       },
                       {
                         "chave": "mapa_mental",
                         "icone": "🧠",
                         "rotulo": "Mapa mental",
-                        "titulo_secao": "🧠 Mapa Mental (Mind Map)",
-                        "prompt": "Construa o mapa mental.",
+                        "titulo_secao": "🧠 Mapa mental (Mind Map)",
+                        "prompt": "Baseie-se na nota \"crase--padrao--pestana--TESTE_2026.md\" deste notebook. Construa o mapa mental de Crase com estes ramos centrais: (1) CONCEITO/definição; (2) REGRAS gerais; (3) CASOS ESPECIAIS e exceções; (4) PEGADINHAS de prova; (5) CONEXÕES com outros assuntos. Sob cada ramo, agrupe os subtópicos como nós-filhos, do mais cobrado ao menos. Priorize o que cai em concurso e mantenha os rótulos curtos.",
                         "roteiro": [
-                          "Studio → Mind Map → Customize (disponível no Plus desde mai/2026 — o prompt é lido como *especificação de estrutura*).",
-                          "Generate → explore os nós (cada nó abre um chat). Download (⋮ → Download) como imagem.",
-                          "Salve como mapa-mental-crase.png."
-                        ],
-                        "arquivo_saida": "mapa-mental-crase.png"
+                          "Studio → Mind Map → Customize — o prompt é lido como *especificação de estrutura*.",
+                          "Generate → explore os nós no próprio notebook (cada nó abre um chat).",
+                          "Não baixe a imagem: registre o link do mapa (seção 9)."
+                        ]
                       },
                       {
-                        "chave": "video",
-                        "icone": "🎬",
-                        "rotulo": "Vídeo",
-                        "titulo_secao": "🎬 Vídeo (Video Overview)",
-                        "prompt": "Faca um video-aula.",
+                        "chave": "cartoes",
+                        "icone": "📇",
+                        "rotulo": "Cartões de estudo",
+                        "titulo_secao": "📇 Cartões de estudo (Flashcards)",
+                        "prompt": "Crie cartões de estudo de Crase para revisão de concurso público. Baseie-se na nota \"crase--padrao--pestana--TESTE_2026.md\" deste notebook. Um conceito por cartão: frente com pergunta direta, verso com resposta curta. Cubra as regras que mais caem e as pegadinhas clássicas de banca. Não repita cartão nem crie cartão sobre o que a nota não traz.",
                         "roteiro": [
-                          "Studio → Video Overview → Customize.",
-                          "Formato: Explainer (aula) · alternativa: Brief.",
-                          "Estilo visual: escolha um limpo/didático (ex.: \"Whiteboard\" ou \"Clean\").",
-                          "Generate (leva ~10–15 min). Download.",
-                          "Salve como video-crase.mp4."
-                        ],
-                        "arquivo_saida": "video-crase.mp4"
+                          "Studio → Flashcards → Customize.",
+                          "Quantidade: Standard para revisão · More no nível detalhado.",
+                          "Dificuldade: Medium para revisão · Hard no nível detalhado.",
+                          "Generate → os cartões ficam no Estúdio; estude por lá.",
+                          "Registre o link dos cartões (seção 9)."
+                        ]
                       },
                       {
-                        "chave": "report",
+                        "chave": "teste",
+                        "icone": "📝",
+                        "rotulo": "Teste",
+                        "titulo_secao": "📝 Teste (Quiz)",
+                        "prompt": "Monte um teste de revisão sobre Crase, no estilo de prova objetiva de concurso. Baseie-se na nota \"crase--padrao--pestana--TESTE_2026.md\" deste notebook. Questões de múltipla escolha sobre as regras que mais caem, com alternativas erradas plausíveis, construídas sobre as pegadinhas clássicas de banca. Explique o gabarito de cada questão em uma frase.",
+                        "roteiro": [
+                          "Studio → Quiz → Customize.",
+                          "Quantidade: Standard para revisão · More no nível detalhado.",
+                          "Dificuldade: Medium para revisão · Hard no nível detalhado.",
+                          "Generate → responda no próprio notebook, que corrige e explica cada questão.",
+                          "Registre o link do teste (seção 9)."
+                        ]
+                      },
+                      {
+                        "chave": "relatorio",
                         "icone": "📄",
                         "rotulo": "Relatório",
-                        "titulo_secao": "📄 Report (Relatório / Guia de estudos)",
-                        "prompt": "Gere um guia de estudos.",
+                        "titulo_secao": "📄 Relatório (Report)",
+                        "prompt": "Gere um guia de estudos de Crase para concurso. Baseie-se na nota \"crase--padrao--pestana--TESTE_2026.md\" deste notebook. Use esta estrutura: 1) Resumo das regras essenciais; 2) Quadro de casos (obrigatório/proibido/facultativo, quando aplicável); 3) Lista de pegadinhas com exemplo de cada; 4) 5 dicas rápidas de memorização. Seja objetivo e use exemplos curtos.",
                         "roteiro": [
-                          "Studio → Reports → Create your own (ou escolha o template *Study guide*).",
-                          "Generate → o report é salvo como nota no notebook. Copie o conteúdo e salve nesta pasta como report-crase.md."
-                        ],
-                        "arquivo_saida": "report-crase.md"
+                          "Studio → Reports → Create your own (ou escolha o modelo *Study guide*).",
+                          "Generate → o relatório fica salvo no Estúdio do notebook.",
+                          "Não copie o texto para o vault: registre o link do relatório (seção 9)."
+                        ]
                       }
                     ],
                     "perguntas": [
-                      "O que mais cai?"
+                      "Quais são as 5 regras mais importantes de Crase para concurso?",
+                      "Quais as pegadinhas mais comuns de Crase em provas?",
+                      "Me dê 10 exemplos comentados sobre Crase.",
+                      "Qual a diferença entre os casos que mais confundem em Crase?"
                     ],
-                    "checklist": [
-                      {
-                        "feito": false,
-                        "texto": "Notebook criado com as fontes"
-                      },
-                      {
-                        "feito": false,
-                        "texto": "🎧 Podcast gerado e salvo"
-                      },
-                      {
-                        "feito": false,
-                        "texto": "🧠 Mapa mental gerado e salvo"
-                      },
-                      {
-                        "feito": false,
-                        "texto": "🎬 Vídeo gerado e salvo (opcional)"
-                      },
-                      {
-                        "feito": false,
-                        "texto": "📄 Report gerado e salvo (opcional)"
-                      },
-                      {
-                        "feito": false,
-                        "texto": "Atualizar `notebooklm_status: criado` no topo deste arquivo"
-                      }
-                    ],
-                    "progresso": {
-                      "total": 6,
-                      "feitos": 0
-                    }
-                  },
-                  "legado": true
+                    "links": {
+                      "audio": "https://notebooklm.google.com/notebook/nb-crase?artifactId=audio-1&hl=pt-BR",
+                      "video": null,
+                      "mapa_mental": "https://notebook.google.com/notebook/nb-crase/mapa-mental",
+                      "cartoes": null,
+                      "teste": null,
+                      "relatorio": null
+                    },
+                    "formato_anterior": false
+                  }
                 }
               ],
               "materia_id": "portugues",
@@ -1444,19 +1475,17 @@
               "topico": [
                 "1. Emprego do acento indicativo de crase"
               ],
-              "midias": {
-                "podcast": "podcast-crase.m4a",
+              "recursos": {
+                "audio": "https://notebooklm.google.com/notebook/nb-crase?artifactId=audio-1&hl=pt-BR",
                 "video": null,
-                "slides": null,
-                "mapa_mental": "mapa-mental-crase.png",
-                "infografico": null,
-                "report": null,
+                "mapa_mental": "https://notebook.google.com/notebook/nb-crase/mapa-mental",
+                "cartoes": null,
                 "teste": null,
-                "tabela": null
+                "relatorio": null
               },
               "flashcards": {
-                "obsidian": "flashcards-crase.md",
-                "anki": "flashcards-crase.csv",
+                "obsidian": "flashcards-crase--padrao--pestana--TESTE_2026.md",
+                "anki": "flashcards-crase--padrao--pestana--TESTE_2026.csv",
                 "n_cards": 2
               },
               "sinais": {
@@ -1464,12 +1493,12 @@
                 "tem_ancoras": false,
                 "palavras": 12
               },
-              "resumo_md": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/CARGO-X/03-APROFUNDAMENTO/portugues/assuntos/crase/crase.md",
-              "notebooklm_url": "https://notebooklm.google.com/notebook/x",
               "progresso": {
                 "total": 3,
                 "feitos": 1
-              }
+              },
+              "resumo_md": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/CARGO-X/03-APROFUNDAMENTO/portugues/assuntos/crase/padrao--pestana/crase--padrao--pestana--TESTE_2026.md",
+              "notebooklm_url": "https://notebooklm.google.com/notebook/x"
             },
             {
               "slug": "regencia-verbal-e-nominal",
@@ -1482,16 +1511,18 @@
               ],
               "fontes": [],
               "n_fontes": 0,
+              "tem_proprio": false,
               "aprofundamentos": [
                 {
                   "slug": "regencia-verbal-e-nominal",
                   "slug_assunto": "regencia-verbal-e-nominal",
                   "aprofundamento": "unico",
-                  "rotulo": "Original",
                   "nivel": "padrao",
                   "n_fontes_id": null,
                   "fontes_id": [],
                   "fontes": "",
+                  "fontes_notebook": [],
+                  "fontes_notebook_declarado": false,
                   "titulo": "Regência",
                   "prioridade": null,
                   "materia_id": "",
@@ -1501,16 +1532,15 @@
                   "paginas_livro": null,
                   "localizacoes": [],
                   "resumo_md": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/CARGO-X/03-APROFUNDAMENTO/portugues/assuntos/regencia-verbal-e-nominal/regencia-verbal-e-nominal.md",
-                  "midias": {
-                    "podcast": null,
+                  "recursos": {
+                    "audio": null,
                     "video": null,
-                    "slides": null,
                     "mapa_mental": null,
-                    "infografico": null,
-                    "report": null,
+                    "cartoes": null,
                     "teste": null,
-                    "tabela": null
+                    "relatorio": null
                   },
+                  "midia_local": [],
                   "flashcards": {
                     "obsidian": "flashcards-regencia.md",
                     "anki": null,
@@ -1531,15 +1561,13 @@
               "materia_id": "",
               "topico_id": [],
               "topico": [],
-              "midias": {
-                "podcast": null,
+              "recursos": {
+                "audio": null,
                 "video": null,
-                "slides": null,
                 "mapa_mental": null,
-                "infografico": null,
-                "report": null,
+                "cartoes": null,
                 "teste": null,
-                "tabela": null
+                "relatorio": null
               },
               "flashcards": {
                 "obsidian": "flashcards-regencia.md",
@@ -1551,23 +1579,23 @@
                 "tem_ancoras": false,
                 "palavras": 1
               },
-              "resumo_md": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/CARGO-X/03-APROFUNDAMENTO/portugues/assuntos/regencia-verbal-e-nominal/regencia-verbal-e-nominal.md",
-              "notebooklm_url": null,
               "progresso": {
                 "total": 0,
                 "feitos": 0
-              }
+              },
+              "resumo_md": "<vault>/30_AREAS/CARREIRA/CONCURSOS/TESTE_2026/CARGO-X/03-APROFUNDAMENTO/portugues/assuntos/regencia-verbal-e-nominal/regencia-verbal-e-nominal.md",
+              "notebooklm_url": null
             }
           ],
           "progresso": {
-            "total": 3,
-            "feitos": 1
+            "total": 13,
+            "feitos": 2
           },
           "n_assuntos": 2,
-          "n_com_podcast": 1,
+          "n_com_audio": 1,
           "n_com_flashcards": 2,
           "por_prioridade": {
-            "alta": 0,
+            "alta": 1,
             "media": 0,
             "base": 0
           },
@@ -1871,16 +1899,12 @@
               }
             ],
             "n_detalhado": 0,
-            "n_com_midia": 1
+            "n_com_recurso": 1
           }
         }
       ],
       "n_materias": 1,
       "n_assuntos": 2,
-      "progresso": {
-        "total": 3,
-        "feitos": 1
-      },
       "progresso_documentos": {
         "total": 2,
         "feitos": 0
@@ -1889,9 +1913,13 @@
         "total": 2,
         "feitos": 1
       },
-      "progresso_tarefas": {
-        "total": 7,
+      "progresso": {
+        "total": 13,
         "feitos": 2
+      },
+      "progresso_tarefas": {
+        "total": 17,
+        "feitos": 3
       },
       "cobertura": {
         "n_topicos": 2,
