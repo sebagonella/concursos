@@ -2,6 +2,20 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.21.0] - 2026-12-06
+
+### Removido
+- **`arquivo_podcast`, `arquivo_mapa_mental`, `arquivo_video` e `arquivo_report` saem do
+  frontmatter do pacote.** Nomeavam a mídia que a automação baixava; desde a 0.19.0 nada é
+  baixado, o site não os lê, e a `concurso-notebooklm` 0.7.0 acha a mídia antiga de um vault
+  não migrado pelo nome da convenção (`{prefixo}-{nota do assunto}`). Chave que nomeia
+  arquivo inexistente é contrato falso. Pacote antigo continua sendo lido; a regeneração
+  (ou a migração) tira as chaves.
+
+### Mudou
+- A docstring de `recursos_notebooklm.py` passa a citar as duas cópias sincronizadas
+  (`concurso-publica` e `concurso-notebooklm`).
+
 ## [0.20.1] - 2026-12-06
 
 ### Corrigido
