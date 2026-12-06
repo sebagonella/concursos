@@ -1,6 +1,6 @@
 ---
 name: concurso-prep
-version: 1.17.0
+version: 1.18.0
 description: Use quando o usuário fornecer um edital de concurso público (PDF/DOCX/MD) e pedir para montar a estrutura de estudos completa, OU quando pedir para começar a estudar para um concurso ainda SEM edital/data (concurso previsto/esperado — usa o edital anterior como proxy), OU quando o edital oficial sair/for retificado e for preciso reconciliar/atualizar o que já foi gerado. Triggers comuns - "preparar concurso", "analisar edital", "montar cronograma de concurso", "estudar para concurso da {órgão}", "concurso previsto sem edital", "começar antes do edital", "edital saiu, atualizar", "edital foi retificado", "reconciliar edital". Gera no vault Obsidian estrutura completa - cronograma adaptativo (ou relativo sem datas no modo previsto), mapas por matéria, materiais de referência (leis baixadas em Markdown E PDF), histórico do órgão, provas anteriores e concursos com sinergia. Suporta multi-cargo (pasta única com subpastas por cargo), modo previsto (--modo previsto) e reconciliação/retificação (--reconciliar).
 ---
 
@@ -456,6 +456,15 @@ Se verdadeiro, para cada cargo elegível:
      - Cargo com títulos tem 08-TITULOS.md (e não há 08-TITULOS.md em cargo que o
        meta diz não ter títulos — os dois lados denunciam erros diferentes)
      - PDFs baixados são válidos
+     - Identidade: nome de arquivo, `concurso:`, tag de flashcards, `nome_notebook` e
+       radar falam da PASTA em que estão (material copiado de outro concurso sem
+       trocar o identificador)
+     - Link por caminho que passa por pasta de concurso existe COMO caminho
+     - (versão leve) o que `gerado_sem` declara não é cobrado; a declaração e a base
+       composta são conferidas
+     Rodar no vault grava um log em `.logs/<concurso>/`: use `--sem-log` em ensaio ou
+     conferência. Depois de mexer num concurso que já tem pendência conhecida, compare
+     com `--base <validação anterior>.json`: a saída separa só os problemas NOVOS.
 10.4 Gravar .meta.json (formato JSON nativo — item 11) contendo, no mínimo:
      - orgao, orgao_sigla, ano, banca, modo, data_geracao
      - datas_chave (prova_data etc.; null no modo previsto)
@@ -711,7 +720,7 @@ Em `scripts/`:
 - `migrar_meta.py` — **(migração)** completa o `.meta.json` de um concurso gerado por
   versão anterior: `cargos_validados`, `estrutura_prova_por_cargo`, `cargos_ids` e as
   matérias que ficaram de fora. Dry-run por padrão; pendência impede a escrita
-- `validate_output.py` — validação pós-geração
+- `validate_output.py` — validação pós-geração; `--sem-log` (não escreve no vault) e `--base` (só os problemas novos contra uma validação anterior)
 - `log_helper.py` — utilitário de logging (com subpasta por concurso)
 - `tests/test_smoke.py` — suíte de smoke tests (pytest ou standalone)
 

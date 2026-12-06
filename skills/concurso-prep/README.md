@@ -304,6 +304,13 @@ etapas seguintes assumem esse formato.
 - [x] Cronograma termina antes da prova
 - [x] PDFs baixados têm header `%PDF-` válido
 - [x] Banner `CONTEÚDO PROVISÓRIO` presente, no modo previsto
+- [x] Identidade: nome de arquivo, `concurso:`, tag de flashcards, `nome_notebook` e
+      radar falam da pasta em que estão
+- [x] Link por caminho que passa por pasta de concurso existe como caminho
+- [x] Versão leve: o que `gerado_sem` declara não é cobrado, e a declaração é conferida
+
+`--sem-log` não grava o log em `.logs/<concurso>/` (rodar no vault escreve no vault);
+`--base <validação anterior>.json` separa os problemas novos e sai 0 sem eles.
 
 Problemas vão para `pendencias.md`.
 
@@ -377,7 +384,7 @@ concurso-prep/
 │   ├── edital_hash.py          # FONTE DE VERDADE do edital_hash (texto + PDF)
 │   ├── diff_editais.py         # diff do programa e da estrutura, POR CARGO; previsto matéria a matéria
 │   ├── validate_parsed.py      # valida a saída da Etapa 2 contra o schema
-│   ├── validate_output.py      # validação final
+│   ├── validate_output.py      # validação final (--sem-log, --base)
 │   ├── log_helper.py           # logging
 │   └── tests/test_smoke.py     # suíte standalone (sem pytest)
 └── examples/
@@ -389,7 +396,7 @@ concurso-prep/
 
 ## 📜 Changelog
 
-Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.17.0** — o diff da reconciliação não descarta mais o previsto quando o cargo muda de nome (cargo provisório do concurso inaugural) e confere o previsto matéria a matéria, por nível de confiança. Na 1.16.1: `fetch_pdf.py` só grava o que é PDF.
+Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.18.0** — o validador entende a versão leve do concurso inaugural, confere a identidade do concurso nos arquivos e o link por caminho morto, e ganha `--sem-log` e `--base`. Na 1.17.0: o diff não descarta mais o previsto quando o cargo muda de nome.
 
 ---
 

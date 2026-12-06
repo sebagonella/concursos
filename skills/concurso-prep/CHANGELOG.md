@@ -5,6 +5,38 @@ Todas as mudanças notáveis da skill `concurso-prep` são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.18.0] - 2026-12-06
+
+### Corrigido
+- **Link por caminho morto passava.** `[[SEDES_2026_V1-PREVISTO/00-INDICE]]` era
+  resolvido pelo nome do arquivo: como existe ALGUM `00-INDICE`, o link "resolvia" e
+  a pasta do caminho nem era olhada. Agora, caminho que passa por uma pasta de
+  concurso tem de existir como caminho. Nos três concursos do vault: nenhum achado
+  novo (não há link assim quebrado hoje); o defeito apareceria na primeira pasta
+  renomeada.
+- **Rodar o validador no vault escrevia no vault sem dizer.** O log em
+  `.logs/<concurso>/` continua, mas o JSON passa a trazer `log` (o arquivo gravado,
+  ou `null`) e `--sem-log` desliga a escrita.
+- **A versão leve do concurso inaugural dava 10 problemas, 9 deles "falta mapa"**, numa
+  árvore que nasce sem mapas por decisão (medido na ANPD_2027_PREVISTO). O que
+  `gerado_sem` declara deixa de ser cobrado e vira INFO; sobra 1, o `06-SINERGIA`, que
+  a declaração de lá não cobre.
+
+### Adicionado
+- **`gerado_sem` é conferido, não só obedecido** (`versao_leve`): declarou "sem
+  mapas" e há mapa = declaração vencida, e a cobertura volta a valer; rótulo
+  desconhecido não dispensa nada e é dito. Rótulos: `mapas de matéria`, `cronograma`,
+  `análise de banca`, `pasta do cargo`, `sinergia`.
+- **Base composta conferida**: matéria sem `confianca`, certa sem `fonte_certa`,
+  provável sem `referencias`, e `base-composta.json` diferente do
+  `base_composta_sha256` registrado no `.meta.json`.
+- **Identidade** (`identidade`): arquivo `…--<OUTRO_CONCURSO>.md`, `concurso:`,
+  `nome_notebook` e tag `flashcards/<concurso>/` de outro concurso; `pasta` do
+  `.meta.json` diferente da pasta; `radar.json` e estado do radar de outro concurso.
+  Nos três concursos do vault: zero achado.
+- `--base <validação anterior>.json`: `base.novos`, `base.total_novos` e
+  `base.resolvidos`; com ela a saída é 0 quando não há problema novo.
+
 ## [1.17.0] - 2026-12-06
 
 ### Corrigido
