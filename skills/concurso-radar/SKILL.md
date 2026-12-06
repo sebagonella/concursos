@@ -1,6 +1,6 @@
 ---
 name: concurso-radar
-version: 0.1.0
+version: 0.1.1
 description: >
   Use quando o usuário quiser ACOMPANHAR as notícias e os atos oficiais de um concurso
   que já tem pasta no vault — saber se o edital saiu, se houve retificação, mudança de
@@ -341,4 +341,6 @@ Os dois scripts imprimem JSON no stdout também quando falham (`{"erro": …, "d
 - Não afirma que um edital saiu porque a imprensa disse que saiu.
 - Não altera o plano de estudo. O efeito de uma novidade sobre mapas e cronograma é
   trabalho da `concurso-prep` (`--reconciliar`), disparado por uma pessoa.
-- Não publica nada no site: a `concurso-publica` não lê `09-RADAR/`.
+- Não publica nada por conta própria: quem leva `09-RADAR/` ao site é a `concurso-publica`
+  (seção Radar, desde a 0.28.0), no build seguinte. Configuração (`radar.json`) e estado
+  (`.radar-estado.json`) nunca são publicados.
