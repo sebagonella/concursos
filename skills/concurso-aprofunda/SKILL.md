@@ -1,6 +1,6 @@
 ---
 name: concurso-aprofunda
-version: 0.18.0
+version: 0.19.0
 description: Use quando o usuário já tem uma preparação de concurso montada no vault (pela skill concurso-prep) e quer APROFUNDAR uma matéria a partir de um material denso — tipicamente um livro de referência (PDF/EPUB) que está no vault. A skill localiza no livro cada assunto já mapeado daquela matéria (via sumário ou busca por densidade de termos), gera um arquivo .md por assunto no vault com resumo completo próprio + ponteiros de página + trechos-âncora curtos citados (Modelo 2, sem copiar a obra), e produz flashcards nativos (Obsidian + Anki). Prepara também o insumo para a Etapa NotebookLM (podcast, mapa mental), tratada separadamente. Suporta DOIS NÍVEIS de profundidade (padrao = resumo de revisão; detalhado = tratamento exaustivo com exemplos resolvidos e questões comentadas) e VÁRIOS APROFUNDAMENTOS por assunto (fontes diferentes convivem lado a lado). Triggers - "aprofundar português com o livro X", "pegar os assuntos do livro", "mapear o livro de referência", "gerar flashcards do assunto", "extrair assuntos do material para o vault", "aprofundar mais/mais detalhado esse assunto", "aprofundar com outro livro/outra fonte", "versão detalhada do assunto".
 ---
 
@@ -109,8 +109,9 @@ o assunto ou se ninguém procurou.
 Um aprofundamento já escrito pode receber uma fonte nova. Como a identidade **é** o
 conjunto de fontes e o id **é** o path, isso é necessariamente uma renomeação —
 `padrao--pestana` vira `padrao--pestana+rosenthal`. O script cuida de tudo que a
-renomeação quebra: nome-base dos arquivos, mídia já baixada, wikilinks dos índices,
-o `notebooklm_url` já colado e o pacote inteiro.
+renomeação quebra: nome-base dos arquivos, wikilinks dos índices, o `notebooklm_url`
+já colado, os links dos recursos e o pacote inteiro (e a mídia baixada do modelo
+antigo, se ainda houver alguma na pasta).
 
 ```bash
 # 1. indexar a fonte nova (uma execução por livro — o book_index indexa um por vez)
@@ -137,9 +138,11 @@ python scripts/ampliar_aprofundamento.py \
 
 Flags de segurança e de exceção: `--modo derivar` (copia em vez de mover) · `--posicao
 inicio|<n>` (a fonte nova não entra no fim) · `--fonte-slug` (a derivação do slug não acerta)
-· `--permitir-permutacao` (já existe o mesmo conjunto em outra ordem) · `--copiar-midias`
-(numa derivação, levar a mídia junto) · `--manter-status` (não rebaixar para `revisar`) ·
-`--raiz-links` (escopo da reescrita de wikilink; o padrão é a pasta `CONCURSOS`).
+· `--permitir-permutacao` (já existe o mesmo conjunto em outra ordem) ·
+`--manter-status` (não rebaixar para `revisar`) · `--raiz-links` (escopo da reescrita
+de wikilink; o padrão é a pasta `CONCURSOS`). `--copiar-midias` é aceita e **não tem
+mais efeito** desde a 0.19.0 (avisa no JSON e no stderr): não há mídia a levar — o
+recurso é um link, e o link é do notebook do aprofundamento de origem.
 
 **Exit codes:** `0` tudo certo · `1` erro de uso ou **nenhum alvo encontrado** · `2` há
 pendência ou conflito para conferir (o dry-run também sai 2 quando encontra pendência).
@@ -158,17 +161,21 @@ pendência ou conflito para conferir (o dry-run também sai 2 quando encontra pe
 > texto atual, as duas convivem, e apagar a que sobrar é barato. Mover é irreversível
 > sem git; copiar não é.
 
-Três desempates práticos: mesmo `topico_id` nas duas fontes → **ampliar**. A mídia já
-gerada continua válida para o conteúdo mesclado → **ampliar**; vai mudar tanto que
-precisa refazer → **derivar**. Um `padrao` que ganharia +800 palavras → **não amplie**:
+Três desempates práticos: mesmo `topico_id` nas duas fontes → **ampliar**. Os recursos
+já gerados no notebook continuam válidos para o conteúdo mesclado → **ampliar**; vai
+mudar tanto que precisa refazer → **derivar**. Um `padrao` que ganharia +800 palavras → **não amplie**:
 crie `detalhado--{f1}+{f2}` e preserve o `padrao--{f1}` como revisão rápida — nível e
 fonte são eixos independentes.
 
 > ⚠️ **A nota antiga continua dentro do notebook já criado.** `garantir_fontes()` da
 > `concurso-notebooklm` sobe fonte pelo nome e **só adiciona**, nunca remove. Depois de
-> ampliar, apague a nota antiga no NotebookLM antes de gerar mídia de novo, ou o modelo
-> verá duas versões do mesmo assunto. O script nomeia o arquivo na pendência e grava
-> `notebooklm_fonte_obsoleta` no pacote.
+> ampliar, apague a nota antiga no NotebookLM antes de gerar os recursos de novo, ou o
+> modelo verá duas versões do mesmo assunto. O script nomeia o arquivo na pendência e
+> grava `notebooklm_fonte_obsoleta` no pacote. Os recursos que **já tinham link**
+> foram gerados do texto antigo: saem listados em `notebooklm_midias_obsoletas` (e no
+> JSON, em `recursos_com_link`) — gere de novo e troque o link com
+> `registrar_recurso.py --forcar`. A obsolescência é deduzida dos **links**, não de
+> arquivo na pasta.
 
 ### Migrar material antigo
 
@@ -194,8 +201,9 @@ fonte sai suspeito, reportando pendência em vez de gravar um path ruim.
 
 Cobre a localização no livro, os `.md` de assunto em dois níveis, os flashcards
 nativos (Obsidian + Anki) e o **pacote NotebookLM**, que a `concurso-publica`
-publica como página com prompts copiáveis. A geração da mídia acontece fora daqui:
-à mão no NotebookLM, ou pela `concurso-notebooklm` — ver "Ponte NotebookLM".
+publica como página com prompts copiáveis. A geração dos recursos acontece fora
+daqui — à mão no NotebookLM, ou pela `concurso-notebooklm` — e **nada é baixado**: o
+que volta para o vault é o link de cada recurso. Ver "Ponte NotebookLM".
 
 ## Parâmetros
 
@@ -215,7 +223,7 @@ publica como página com prompts copiáveis. A geração da mídia acontece fora
 | `ocr` | não | `auto` | `auto` (OCR só se o PDF for imagem), `forcar`, `nunca` |
 | `so-encontrados` | não | false | Não gerar arcabouço para assuntos não localizados no livro |
 | `flashcards` | não | true | Gerar flashcards nativos por assunto |
-| `fonte-adicional` | não | — | **Ampliar um aprofundamento já escrito** com uma fonte nova. Renomeia `{nivel}--{a}` para `{nivel}--{a}+{b}` e leva junto mídia, flashcards, wikilinks e o `notebooklm_url`. Ver *Ampliar um aprofundamento existente* |
+| `fonte-adicional` | não | — | **Ampliar um aprofundamento já escrito** com uma fonte nova. Renomeia `{nivel}--{a}` para `{nivel}--{a}+{b}` e leva junto flashcards, wikilinks, o `notebooklm_url` e os links dos recursos. Ver *Ampliar um aprofundamento existente* |
 | `modo` | não | `ampliar` | Com `fonte-adicional`: **`ampliar`** move (o id antigo deixa de existir) · **`derivar`** copia (os dois convivem, o novo nasce semeado) |
 | `posicao` | não | `fim` | Onde a fonte nova entra na ordem do id. `fim` mantém o prefixo estável e espelha a cronologia; a ordem nunca é canonicalizada |
 | `localizacao` | não | — | Ponteiro de página da fonte nova (`localizacao_2:`), como texto. É o **atalho para UMA pasta só**: aplica o mesmo valor a todos os alvos, então **não use em lote** — num lote de 11 assuntos gravaria a página certa de um e errada de dez. Para lote, use `mapa`. Sem nenhum dos dois, a fonte entra sem localização e vira pendência explícita — nunca página inventada. `mapa` e `localizacao` juntos são erro de uso |
@@ -446,12 +454,33 @@ publica como página com prompts copiáveis. A geração da mídia acontece fora
    - No nível `detalhado`, gere mais cartões (cobrindo casos especiais e exceções)
    - Saída: flashcards-{slug}.md (Obsidian) + .csv (Anki)
 
-7. Preparar a ponte NotebookLM  [Subsistema C — o pacote; a geração da mídia é manual]
+7. Preparar a ponte NotebookLM  [Subsistema C — o pacote; a geração dos recursos é manual]
    - scripts/notebooklm_pack.py --assuntos-dir <assuntos/> --concurso <c> --materia <m> [--leis-dir <...>]
    - Gera um pacote POR APROFUNDAMENTO: fontes diferentes merecem notebooks
      diferentes no NotebookLM (o material de origem não é o mesmo).
-   - Gera _fonte-notebooklm.md: nome do notebook, fontes a subir, os 4 prompts
-     prontos (áudio/mapa mental/vídeo/report), roteiro de cliques e checklist.
+   - Gera _fonte-notebooklm.md: nome do notebook, fontes a subir e SEIS prompts
+     prontos, com o roteiro de cliques de cada um — resumo em áudio, mapa mental,
+     resumo em vídeo, cartões de estudo, teste e relatório. Vale para os dois níveis,
+     e os seis prompts mudam com o nível (`padrao` = revisão; `detalhado` =
+     tratamento exaustivo). Cada prompt cabe em 550 caracteres e aponta para a nota
+     do vault, nunca para o livro.
+   - Nada é baixado. O frontmatter sai com seis chaves `notebooklm_link_<recurso>: ""`
+     (audio, video, mapa_mental, cartoes, teste, relatorio), em lugar fixo: é o LINK
+     do recurso que fica no vault, e é ele que o site mostra. A lista dos recursos
+     mora num lugar só, `recursos_notebooklm.py`, de onde template, gerador e
+     registrador derivam.
+   - Registrar um recurso gerado:
+       scripts/registrar_recurso.py --pasta <pasta do aprofundamento> \
+           --recurso {audio|video|mapa_mental|cartoes|teste|relatorio} --link <url>
+     Só aceita `https` em `notebook.google.com` ou `notebooklm.google.com`. Link
+     diferente já registrado: pula, reporta no JSON e sai com 3; `--forcar` troca
+     com backup; `--limpar` tira o link. O passo a passo está na última seção do
+     próprio pacote ("Como registrar um recurso gerado").
+   - `notebooklm_status` grava `nao-criado`, `criado`, `gerando` ou `conferir`. O
+     registrador faz duas transições e só elas: `nao-criado` → `criado` no primeiro
+     link, e `conferir` → `criado` quando todos os recursos de
+     `notebooklm_midias_migradas` têm link. Quem lê tolera `completo` e `parcial`,
+     de pacotes antigos.
    - UM notebook POR ASSUNTO (decisão de design: foco e qualidade; casa com reaproveitamento).
    - O frontmatter sai com notebooklm_url: "" para o usuário colar o link depois de
      criar o notebook — é o que faz o botão "Abrir no NotebookLM" aparecer no site.
@@ -461,11 +490,12 @@ publica como página com prompts copiáveis. A geração da mídia acontece fora
      cola o link, ou pela concurso-notebooklm que registra o notebook criado. Sem
      isso a URL digitada à mão iria para o .bak.md e o botão desapareceria do site
      sem erro nenhum — e cada campo novo da automação repetiria o mesmo sumiço.
-   - As caixas marcadas do `## ✅ Checklist` também voltam: a tarefa casa pelo
-     texto, e a linha antiga é reposta inteira (com a data que o Obsidian Tasks
-     grava). O JSON traz `marcacoes_preservadas` e `marcacoes_nao_reaplicadas` —
-     esta última lista tarefa marcada que não existe mais no pacote novo, e que
-     por isso ficou só no backup.
+   - Os links registrados também voltam, sem duplicar a chave — e regerar um
+     pacote que só tem link novo não o reescreve.
+   - O `## ✅ Checklist` saiu do pacote na 0.19.0 (junto com a seção "Arquivos
+     gerados"): o que diz que um recurso existe é o link. Ao regerar um pacote
+     ANTIGO que tinha caixa marcada, a marcação não tem para onde voltar — ela é
+     listada em `marcacoes_nao_reaplicadas`, no JSON, e fica no backup.
    - Backup do pacote: `_fonte-notebooklm.bak.md` é sempre a versão IMEDIATAMENTE
      anterior. O que já estava nele não é mais sobrescrito: desce para
      `_fonte-notebooklm.md.bak`, `.md.2.bak`… (reportado em `backups_anteriores`).
@@ -492,7 +522,7 @@ publica como página com prompts copiáveis. A geração da mídia acontece fora
     │       ├── flashcards-concordancia-verbal-e-nominal--padrao--pestana--SEDES_2026.md
     │       ├── flashcards-concordancia-verbal-e-nominal--padrao--pestana--SEDES_2026.csv
     │       ├── cards.json
-    │       └── _fonte-notebooklm.md    # fontes + os 4 prompts
+    │       └── _fonte-notebooklm.md    # fontes + os 6 prompts + os links dos recursos
     └── emprego-do-acento-indicativo-de-crase/
         ├── padrao--pestana/          # dois aprofundamentos do mesmo assunto,
         └── detalhado--pestana/       # lado a lado
@@ -510,29 +540,33 @@ O modo manual é **o caminho garantido**, e o ciclo está fechado:
 2. A `concurso-publica` publica esse pacote como **página do site**, em
    `…/{assunto}/notebooklm/`, com **botão de copiar** em cada prompt: os prompts vão
    daqui direto para o campo "Customize" do Estúdio, sem reescrever nada.
-3. O usuário sobe as fontes, gera e baixa a mídia para a pasta do aprofundamento — o
-   site detecta por **presença de arquivo**, sem configuração.
+3. O usuário sobe as fontes e gera os recursos no Estúdio. **Nada é baixado**: o
+   recurso fica no NotebookLM (Gemini Notebook), e o usuário registra o **link** dele
+   com `registrar_recurso.py`. O site passa a mostrar o botão "Abrir" daquele recurso.
 4. O usuário cola a URL do notebook em **`notebooklm_url:`** no pack, e o site passa a
-   mostrar o botão "Abrir no NotebookLM". Regerar o pack **preserva** esse valor (ver
-   `herdar_campos()` na Etapa 7).
+   mostrar o botão "Abrir no NotebookLM". Regerar o pack **preserva** esse valor e os
+   links registrados (ver `herdar_campos()` na Etapa 7).
 
 Divisão de responsabilidades por artefato:
-- **Podcast, vídeo, mapa mental e report** → especialidade do NotebookLM.
-- **Flashcards e resumo** → gerados nativamente por esta skill, com melhor controle e
-  sem dependência frágil.
+- **Resumo em áudio, resumo em vídeo, mapa mental, cartões de estudo, teste e
+  relatório** → gerados no NotebookLM, guardados por link.
+- **Flashcards (Obsidian/Anki) e resumo** → gerados nativamente por esta skill, com
+  melhor controle e sem dependência frágil. Os "cartões de estudo" do NotebookLM
+  não substituem o baralho nativo: é nele que mora o histórico de revisão.
 
 > **A automação existe, na `concurso-notebooklm`, e é camada opcional.** Ela executa
-> este mesmo pacote — cria o notebook, sobe as fontes, dispara as gerações e salva os
-> arquivos com o nome que o site detecta —, poupando os passos **3 e 4** acima (o 1 é
-> insumo dela e o 2 segue igual). Continua
+> este mesmo pacote — cria o notebook, sobe as fontes e dispara as gerações —,
+> poupando os passos **3 e 4** acima (o 1 é insumo dela e o 2 segue igual). Até a
+> 0.6.0 ela ainda **baixa** os arquivos para a pasta e não grava o link de cada
+> recurso: o site não publica esses arquivos (só os conta), então o link continua
+> sendo registrado com `registrar_recurso.py`. Continua
 > valendo o motivo de ela ser separada: não há API pública de consumidor do NotebookLM,
 > e a via da comunidade (`notebooklm-py`) usa endpoints internos não-documentados do
 > Google, que quebram sem aviso. Por isso a dependência mora **só lá**, esta skill
 > segue sem ela, e o modo manual nunca é substituído.
 >
 > **Mapa mental fica fora da automação**: a biblioteca não aceita prompt customizado
-> para ele e baixa JSON, que o site não reconhece como mídia. O roteiro da seção 3 do
-> pacote continua sendo o caminho.
+> para ele. O roteiro da seção 3 do pacote continua sendo o caminho.
 
 ## Scripts
 
@@ -542,14 +576,16 @@ Em `scripts/`:
 - `backup.py` — **o nome do backup, num lugar só**: primeiro nome livre (`X.bak`, `X.2.bak`…), porque backup nunca apaga backup. Todo script que grava por cima de arquivo do usuário importa daqui — não monte o nome na mão
 - `book_index.py` — **(Subsistema A)** localiza assuntos no livro (TOC ou densidade). `--out` não sobrescreve mapa existente e diferente (saída 3); `--forcar` grava com backup
 - `reuse_finder.py` — reaproveitamento: acha assuntos já aprofundados com o mesmo livro em outros concursos
-- `notebooklm_pack.py` — gera o pacote NotebookLM por assunto (camada manual)
+- `notebooklm_pack.py` — gera o pacote NotebookLM por aprofundamento (camada manual): seis prompts e as seis chaves de link
+- `recursos_notebooklm.py` — **os seis recursos do NotebookLM, num lugar só (fonte de verdade)**: chave, rótulo e título de seção de cada um, a regra do endereço e os estados do notebook; a `concurso-publica` tem cópia sincronizada
+- `registrar_recurso.py` — grava no pacote o **link** de um recurso gerado (`--pasta`, `--recurso`, `--link`; `--limpar`; `--forcar`): confere o endereço, não troca um link por outro sem `--forcar`, faz backup e escreve de forma atômica. Saída: uma linha JSON
 - `fix_notebooklm_packs.py` — atualiza os _fonte-notebooklm.md de um concurso já existente (com backup), sem regenerar resumos/flashcards
 - `book_coverage.py` — relatório de cobertura: o que no livro está fora do edital (pulável)
 - `build_subject_md.py` — **(Subsistema B)** gera o arcabouço .md por assunto
 - `validar_assuntos.py` — confere que cada `.md` de assunto tem as seções obrigatórias do template e que o frontmatter bate com o id da pasta (`--corrigir` acrescenta a seção que falta, com backup; incoerência de frontmatter é reportada como não corrigida e mantém a saída 1). Existe porque 25 assuntos foram escritos fora do template e perderam a seção das tarefas, sem erro nenhum
 - `flashcards_gen.py` — geração nativa de flashcards (Obsidian + Anki). Passe `--aprofundamento`/`--nome-base` para o nome do arquivo casar com o wikilink do `.md`
 - `migrar_baralhos.py` — leva baralhos gravados até a 0.16 para o formato atual (`??`→`?`, tag `flashcards/<concurso>/<materia>`; `--unir-orfaos` cola a resposta cortada por linha em branco). Simula por padrão; `--aplicar` grava com backup
-- `ampliar_aprofundamento.py` — **acrescenta fonte(s) a um aprofundamento existente** (modos `ampliar`/`derivar`), renomeando pasta, arquivos, mídia e wikilinks e preservando o notebook já criado (dry-run por padrão)
+- `ampliar_aprofundamento.py` — **acrescenta fonte(s) a um aprofundamento existente** (modos `ampliar`/`derivar`), renomeando pasta, arquivos e wikilinks e preservando o notebook já criado e os links dos recursos (dry-run por padrão)
 - `renomear_aprof.py` — máquina de renomeação compartilhada pelo migrador e pelo ampliador: quais arquivos viajam e como o wikilink é reescrito. **Não reimplemente**: há teste que trava a identidade das funções
 - `migrar_aprofundamentos.py` — move material antigo para o padrão de pastas atual e reescreve os wikilinks (dry-run por padrão)
 - `propor_vinculos.py` → `aplicar_vinculos.py` — **conserta o vínculo de material legado**: o primeiro varre os aprofundamentos e propõe `materia_id`/`topico_id` para os que estão sem, num JSON para revisão humana; o segundo grava o que foi aprovado. Existem porque o link mapa↔assunto **nunca** é inferido por slug (casa em ~18% dos tópicos), e sem `topico_id` gravado a cobertura do site fica desconhecida — não zero

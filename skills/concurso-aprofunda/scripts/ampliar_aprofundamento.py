@@ -63,12 +63,15 @@ from renomear_aprof import (  # noqa: E402
 )
 from build_subject_md import fmt_paginas  # noqa: E402
 import notebooklm_pack as nlp  # noqa: E402
+from recursos_notebooklm import CHAVES, chave_link  # noqa: E402
 
 # arquivos que NÃO são copiados numa derivação: apontariam a variante nova para o
 # notebook do original, e `executor.garantir_fontes` só ADICIONA fonte — a nota da
 # variante acabaria dentro do notebook alheio.
 NAO_COPIA_EM_DERIVAR = ("_fonte-notebooklm.md", "_fonte-notebooklm.bak.md",
                         "_notebooklm-estado.json")
+# Mídia BAIXADA, do modelo anterior ao link: ainda pode estar na pasta de quem não
+# migrou. Numa derivação nunca é copiada — a variante nasce sem recurso nenhum.
 PREFIXOS_MIDIA = ("podcast-", "mapa-mental-", "video-", "report-")
 
 
@@ -88,9 +91,25 @@ def novos_slugs(atuais: list[str], novos: list[str], posicao: str) -> list[str]:
     return atuais[:n] + novos + atuais[n:]
 
 
-def _midias(origem: Path) -> list[str]:
+def _midias_locais(origem: Path) -> list[str]:
     return sorted(p.name for p in origem.iterdir()
                   if p.is_file() and p.name.startswith(PREFIXOS_MIDIA))
+
+
+def _recursos_com_link(aprof_dir: Path) -> list[str]:
+    """Os recursos do NotebookLM que este aprofundamento JÁ gerou, pelo pacote.
+
+    O que existe é o que tem link registrado (`notebooklm_link_<recurso>`), na
+    ordem da tabela. Antes a resposta vinha dos arquivos de mídia na pasta — que
+    não são mais guardados, então a pergunta dava "nada gerado" para um
+    aprofundamento com os seis recursos prontos no notebook.
+    """
+    pack = aprof_dir / "_fonte-notebooklm.md"
+    if not pack.exists():
+        return []
+    fm = nlp.ler_frontmatter(pack)
+    return [c for c in CHAVES
+            if (fm.get(chave_link(c)) or "").strip().lower() not in ("", "null", "~")]
 
 
 def localizacao_do_mapa(assunto_slug: str, mapas: list[dict]) -> list[str]:
@@ -112,7 +131,7 @@ def localizacao_do_mapa(assunto_slug: str, mapas: list[dict]) -> list[str]:
 
 def planejar(aprof_dir: Path, *, fontes: list[str], slugs: list[str],
              localizacoes: list[str], posicao: str, modo: str, concurso: str,
-             permitir_permutacao: bool, copiar_midias: bool) -> dict:
+             permitir_permutacao: bool) -> dict:
     """Monta o item de relatório para UMA pasta de aprofundamento. Não escreve nada."""
     assunto_dir = aprof_dir.parent
     item = {"assunto": assunto_dir.name, "de": aprof_dir.name, "modo": modo.upper()}
@@ -164,9 +183,12 @@ def planejar(aprof_dir: Path, *, fontes: list[str], slugs: list[str],
                       if p.name not in NAO_COPIA_EM_DERIVAR
                       # nem as gerações anteriores do backup do pacote
                       and not p.name.startswith(PREFIXO_PACOTE)
-                      and (copiar_midias or not p.name.startswith(PREFIXOS_MIDIA))]
+                      # nem mídia baixada do modelo antigo: foi gerada com as fontes
+                      # do original, e a variante tem as dela
+                      and not p.name.startswith(PREFIXOS_MIDIA)]
 
-    midias = _midias(aprof_dir)
+    recursos = _recursos_com_link(aprof_dir)
+    locais = _midias_locais(aprof_dir)
     avisos, pendencias = [], []
 
     locs_atuais = aid_localizacoes(fm)
@@ -200,11 +222,17 @@ def planejar(aprof_dir: Path, *, fontes: list[str], slugs: list[str],
                 f"contém a nota {md.name!r}, que deixa de existir. garantir_fontes() só "
                 f"ADICIONA fonte, nunca remove — apague a nota antiga no NotebookLM antes "
                 f"de gerar de novo, ou o modelo verá duas versões do mesmo assunto.")
-        if midias:
+        if recursos:
             avisos.append(
-                f"mídia gerada com o conjunto de fontes antigo: {midias}. Renomeada junto "
-                f"(senão o pacote regeraria e queimaria quota), e marcada como obsoleta "
-                f"no pacote.")
+                f"recurso(s) do NotebookLM gerado(s) com o conjunto de fontes antigo: "
+                f"{recursos}. Os links continuam no pacote, marcados como obsoletos em "
+                f"`notebooklm_midias_obsoletas`: gere de novo e troque o link com "
+                f"`registrar_recurso.py --forcar`.")
+    if locais:
+        avisos.append(
+            f"mídia baixada do modelo antigo ainda na pasta: {locais}. "
+            + ("Viaja junto, renomeada, mas " if modo == "ampliar" else "NÃO é copiada, e ")
+            + "não conta como recurso gerado: o que vale agora é o link no pacote.")
 
     return {**item, "status": "AMPLIAR" if modo == "ampliar" else "DERIVAR",
             "nivel": info["nivel"], "concurso": conc, "base_novo": base_novo,
@@ -212,7 +240,10 @@ def planejar(aprof_dir: Path, *, fontes: list[str], slugs: list[str],
             "localizacoes": localizacoes if escreve_loc else [],
             "origem": str(aprof_dir), "destino": str(destino),
             "movimentos": [{"de": str(p), "para": n} for p, n in movimentos],
-            "midias": midias,
+            # o que o pacote diz que já foi gerado — é daqui que sai a marca de
+            # obsolescência, e não mais dos arquivos da pasta
+            "recursos_com_link": recursos,
+            **({"midias_locais": locais} if locais else {}),
             **({"avisos": avisos} if avisos else {}),
             **({"pendencias": pendencias} if pendencias else {})}
 
@@ -244,9 +275,8 @@ def executar(item: dict, *, fontes: list[str],
         for p in item.get("pendencias", []):
             if "notebook já criado" in p and antiga:
                 marcas["notebooklm_fonte_obsoleta"] = antiga
-        if item.get("midias"):
-            marcas["notebooklm_midias_obsoletas"] = ", ".join(
-                n.split("-")[0] for n in item["midias"])
+        if item.get("recursos_com_link"):
+            marcas["notebooklm_midias_obsoletas"] = ",".join(item["recursos_com_link"])
         if marcas:
             pack.write_text(atualizar_frontmatter(pack.read_text(encoding="utf-8"), marcas),
                             encoding="utf-8")
@@ -281,8 +311,9 @@ def executar(item: dict, *, fontes: list[str],
     txt = reescrever_wikilinks_flashcards(txt, item["base_novo"])
     alvo.write_text(txt, encoding="utf-8")
 
-    # o pacote inteiro (nome do notebook, arquivo_*, lista de fontes, prompts) sai do
-    # GERADOR, com o nome-base novo. O ampliador nunca o escreve na mão.
+    # o pacote inteiro (nome do notebook, lista de fontes, prompts) sai do GERADOR,
+    # com o nome-base novo, e herda os links dos recursos. O ampliador nunca o
+    # escreve na mão.
     nlp.gerar_para_pasta(destino, assunto_dir, concurso=item["concurso"],
                          materia=materia, tpl=tpl)
 
@@ -320,7 +351,9 @@ def main():
     ap.add_argument("--raiz-links", type=Path, default=None,
                     help="raiz para reescrever wikilink (default: a pasta CONCURSOS acima)")
     ap.add_argument("--copiar-midias", action="store_true",
-                    help="no modo derivar, copia também as mídias já geradas")
+                    help="SEM EFEITO desde a 0.19.0 (aceita só para não quebrar comando "
+                         "antigo; gera aviso). Recurso do NotebookLM é link no pacote, "
+                         "e o pacote não é copiado numa derivação.")
     ap.add_argument("--manter-status", action="store_true",
                     help="não rebaixa `status` para 'revisar'")
     ap.add_argument("--permitir-permutacao", action="store_true")
@@ -397,8 +430,7 @@ def main():
                       localizacoes=(localizacao_do_mapa(a.parent.name, mapas)
                                     if mapas else args.localizacao),
                       posicao=args.posicao, modo=args.modo, concurso=args.concurso,
-                      permitir_permutacao=args.permitir_permutacao,
-                      copiar_midias=args.copiar_midias)
+                      permitir_permutacao=args.permitir_permutacao)
              for a in alvos]
 
     ok = [i for i in itens if i["status"] in ("AMPLIAR", "DERIVAR")]
@@ -422,9 +454,19 @@ def main():
     resumo = {}
     for i in itens:
         resumo[i["status"]] = resumo.get(i["status"], 0) + 1
+    avisos = []
+    if args.copiar_midias:
+        # flag que não faz mais nada tem de DIZER que não fez: aceitar calado
+        # deixaria o usuário achando que a variante levou os recursos do original
+        avisos.append(
+            "--copiar-midias não tem mais efeito: mídia do NotebookLM não é guardada "
+            "no vault. O recurso gerado é um link no pacote, e o pacote não é copiado "
+            "numa derivação — a variante nasce sem recurso e gera os dela.")
+        sys.stderr.write(f"AVISO: {avisos[-1]}\n")
     print(json.dumps({
         "modo": args.modo.upper(),
         "execucao": "APLICADO" if aplicar else "DRY-RUN (nada escrito)",
+        **({"avisos": avisos} if avisos else {}),
         "slugs_derivados": avisos_slug,
         "raiz_links": str(raiz),
         "resumo": resumo,
