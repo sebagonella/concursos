@@ -352,15 +352,18 @@ class PortaCLI:
         formato pronto é `--append` — então é por ele que o prompt do pacote vai.
 
         Em cartões e teste, quantidade e dificuldade seguem o roteiro do pacote:
-        Standard/Medium para revisão, More/Hard no nível detalhado.
+        Standard/Medium para revisão, More/Hard no nível detalhado. A duração do
+        áudio também: Default na revisão, Longer no detalhado — mandar `long`
+        sempre gerava, no nível `padrao`, um áudio mais longo do que o roteiro pede.
         """
         sub = SUBCOMANDO[tipo]
         idioma = ["--language", opcoes.get("idioma") or self.idioma]
         variante = opcoes.get("variante") or ""
+        detalhado = opcoes.get("nivel") == "detalhado"
         if tipo == "audio":
             return ["generate", sub, prompt, "-n", nb, "--no-wait", *idioma,
                     "--format", variante or "deep-dive",
-                    "--length", opcoes.get("duracao") or "long"]
+                    "--length", opcoes.get("duracao") or ("long" if detalhado else "default")]
         if tipo == "video":
             return ["generate", sub, prompt, "-n", nb, "--no-wait", *idioma,
                     "--format", variante or "explainer"]
@@ -370,7 +373,6 @@ class PortaCLI:
                         "--format", "custom"]
             return ["generate", sub, "-n", nb, "--no-wait", *idioma,
                     "--format", variante, "--append", prompt]
-        detalhado = opcoes.get("nivel") == "detalhado"
         return ["generate", sub, prompt, "-n", nb, "--no-wait",
                 "--quantity", "more" if detalhado else "standard",
                 "--difficulty", "hard" if detalhado else "medium"]

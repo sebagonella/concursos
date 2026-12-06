@@ -2134,6 +2134,24 @@ def test_cada_subcomando_recebe_so_o_que_aceita():
         assert padrao[padrao.index("--difficulty") + 1] == "medium"
 
 
+def test_duracao_do_audio_segue_o_nivel():
+    """O roteiro do pacote pede áudio de duração Default na revisão e Longer no nível
+    detalhado. A automação mandava `--length long` para os dois — no `padrao`, um
+    áudio mais longo (e mais caro em cota) do que o pacote manda gerar. Duração pedida
+    explicitamente continua valendo sobre o nível."""
+    with tempfile.TemporaryDirectory() as d:
+        exe, estado = _cli_falsa(Path(d))
+        if exe is None:
+            return
+        porta = porta_mod.PortaCLI(exe)
+        for opcoes in ({"nivel": "padrao"}, {"nivel": "detalhado"},
+                       {"nivel": "padrao", "duracao": "short"}):
+            r = porta.gerar("nb-1", "audio", "o prompt do pacote", opcoes)
+            assert r.estado == porta_mod.PENDENTE, r.detalhe
+        duracoes = [a[a.index("--length") + 1] for a in _chamadas(estado, "generate")]
+        assert duracoes == ["default", "long", "short"], duracoes
+
+
 def test_relatorio_de_formato_pronto_leva_o_prompt_por_append():
     """Na biblioteca o prompt posicional só vale para `--format custom`: nos outros
     formatos ela usa o prompt embutido e descarta o posicional, e com `briefing-doc`
