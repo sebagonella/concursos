@@ -638,6 +638,38 @@ def test_link_invalido_nao_conta_como_recurso_registrado():
         assert rel["midia"]["com_link_registrado"] == []
 
 
+def test_pacote_a_conferir_fecha_com_o_registrador_real():
+    """O que a migração grava é o que o `registrar_recurso.py` lê: a lista de
+    `notebooklm_midias_migradas` só tem chave de recurso, e registrar o link de
+    cada uma leva o pacote de `conferir` para `criado`. Lista com nome que o
+    registrador não conhece deixaria o pacote em `conferir` para sempre."""
+    with tempfile.TemporaryDirectory() as d:
+        conc, bkp = _cenario(Path(d))
+        rel, rc = mig.migrar(conc, bkp, aplicar=True)
+        assert rc == 0, rel.get("erro")
+        crase = _aprof(conc, "crase")
+        assert 'notebooklm_midias_migradas: "audio,video"' in _fm(crase)
+
+        def registrar(recurso: str) -> dict:
+            r = _rodar("registrar_recurso.py", "--pasta", crase, "--recurso", recurso,
+                       "--link", f"{URL_NB}?artifactId={recurso}")
+            assert r.returncode == 0, r.stdout + r.stderr
+            return json.loads(r.stdout)
+
+        primeiro = registrar("audio")
+        assert primeiro.get("falta_conferir") == ["video"], primeiro
+        assert "notebooklm_status: conferir" in _fm(crase)
+        registrar("video")
+        assert "notebooklm_status: criado" in _fm(crase)
+
+        # e a migração, rodada de novo, não desfaz o que o registrador gravou
+        pacote = (crase / "_fonte-notebooklm.md").read_bytes()
+        rel, rc = mig.migrar(conc, bkp, aplicar=True)
+        assert rc == 0, rel.get("erro")
+        assert (crase / "_fonte-notebooklm.md").read_bytes() == pacote
+        assert rel["pacotes"]["regenerados"] == [] and rel["pacotes"]["a_conferir"] == []
+
+
 # --------------------------------------------------------------------------- #
 # Concurso e matéria: do pacote, da nota, ou a pasta é pulada
 # --------------------------------------------------------------------------- #
