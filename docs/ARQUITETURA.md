@@ -82,7 +82,7 @@ Como o id **é** o conjunto de fontes e o id **é** o path, não existe "adicion
 
 A renomeação é feita por `ampliar_aprofundamento.py`, em dois modos que diferem apenas em mover ou copiar: **ampliar** (o id antigo deixa de existir; o texto vira a semente da mescla) e **derivar** (os dois convivem). Modelar as duas operações como um script só, e não dois, veio de constatar que o trabalho mecânico é idêntico — o que muda é `shutil.move` × `shutil.copy2` e o que **não** viaja na cópia.
 
-A cópia deliberadamente **não** leva `notebooklm_url`, o sidecar de estado nem a mídia. O motivo é o inverso do que faz a herança existir no modo ampliar: duas pastas apontando para o mesmo notebook fariam a `concurso-notebooklm` subir a nota da variante para dentro do notebook do original — porque `garantir_fontes()` sobe fonte **pelo nome e só adiciona, nunca remove**. Essa mesma característica é a razão de o ampliar emitir pendência nomeada em vez de tentar consertar sozinho: remover fonte do notebook exigiria importar a dependência frágil (`notebooklm-py`), que por decisão de projeto mora só na skill irmã.
+A cópia deliberadamente **não** leva `notebooklm_url`, o sidecar de estado nem os links dos recursos (`notebooklm_link_*`) — e nenhuma mídia: desde a `concurso-aprofunda` 0.19.0 nada é baixado, e `--copiar-midias` ficou sem efeito. O motivo é o inverso do que faz a herança existir no modo ampliar: duas pastas apontando para o mesmo notebook fariam a `concurso-notebooklm` subir a nota da variante para dentro do notebook do original — porque `garantir_fontes()` sobe fonte **pelo nome e só adiciona, nunca remove**. Essa mesma característica é a razão de o ampliar emitir pendência nomeada em vez de tentar consertar sozinho: remover fonte do notebook exigiria importar a dependência frágil (`notebooklm-py`), que por decisão de projeto mora só na skill irmã.
 
 A ordem das fontes é **significativa e nunca canonicalizada**. Ordenar alfabeticamente parece limpeza, mas renomearia material que ninguém pediu para mexer — quatro pastas do vault já estão fora de ordem alfabética. A ordem codifica cronologia de composição: a fonte 1 é aquela de onde o texto foi escrito, as seguintes completam. Daí acrescentar **no fim** ser o padrão, e conjunto igual em outra ordem ser pendência em vez de escolha silenciosa.
 
@@ -163,9 +163,11 @@ quiser o link fino preenche um `mapa-aliases.json` opcional.
 
 **O pacote NotebookLM é página por assunto, não por pacote.** Hoje são 158 pacotes no
 vault para 121 assuntos: entre `padrao--X` e `detalhado--X` do mesmo assunto, só o
-prompt de áudio difere — o resto é nome de arquivo. Uma página por pacote daria ~95% de
-conteúdo repetido, então as versões viram abas. E é a única página do site cuja razão
-de existir é uma **ação**: são 158 roteiros prontos e um punhado de mídias geradas, ou
+prompt de áudio diferia quando a decisão foi tomada — o resto era nome de arquivo. Uma
+página por pacote daria ~95% de conteúdo repetido, então as versões viram abas. (Desde a
+`concurso-aprofunda` 0.19.0 os seis prompts mudam com o nível; as abas ficaram, porque
+fontes, roteiro e perguntas continuam os mesmos.) E é a única página do site cuja razão
+de existir é uma **ação**: eram 158 roteiros prontos e um punhado de mídias geradas, ou
 seja, o gargalo nunca foi ter o roteiro, é executá-lo. Daí o botão de copiar em cada
 prompt — e, depois, a `concurso-notebooklm`, que ataca o mesmo gargalo por baixo.
 
@@ -183,7 +185,9 @@ de uma página que talvez ainda não tenha sido gerada. Com um passo só, o reso
 não conseguia ver além dos assuntos irmãos da mesma matéria, e todo wikilink que
 atravessasse matéria ou apontasse para documento morria por construção. O índice tem
 três classes de alvo, porque nem todo alvo é página: página, artefato embutido
-(flashcards, que viram âncora do quiz) e arquivo copiado (mídia, anexo).
+(flashcards, que viram âncora do quiz) e arquivo copiado (anexo). Mídia do NotebookLM
+**não** é alvo desde a `concurso-publica` 0.27.0: o site não a copia — o recurso é um
+link para fora, guardado no pacote.
 
 Cuidado que vale registrar: o índice de nomes resolve por *basename*, e nomes repetem
 entre escopos (`lingua-portuguesa` existe no comum e em cada cargo do BB;

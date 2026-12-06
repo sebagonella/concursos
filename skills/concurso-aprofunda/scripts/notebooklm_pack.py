@@ -4,11 +4,17 @@ notebooklm_pack.py - Subsistema C (camada manual) da skill concurso-aprofunda.
 
 Para cada assunto já aprofundado, gera um "_fonte-notebooklm.md": o pacote de
 embarque para criar, MANUALMENTE, um notebook por assunto no NotebookLM —
-com as fontes a subir, prompts prontos (podcast) e roteiro de cliques.
+com as fontes a subir, um prompt pronto e o roteiro de cliques de cada um dos
+recursos de `recursos_notebooklm.RECURSOS` (áudio, vídeo, mapa mental, cartões,
+teste e relatório), nos dois níveis.
+
+Nenhum recurso é baixado para o vault: o pacote guarda o LINK de cada um, numa
+chave `notebooklm_link_<recurso>` do frontmatter, gravada pelo
+`registrar_recurso.py` e herdada aqui a cada regeneração.
 
 Arquitetura de duas camadas (decidida com o usuário):
   - Esta é a CAMADA MANUAL (garantida): não depende de nenhuma API frágil.
-  - A camada automatizada (notebooklm-py) virá depois e reusa este mesmo pacote.
+  - A camada automatizada (skill `concurso-notebooklm`) reusa este mesmo pacote.
 
 Decisão de design: UM notebook POR ASSUNTO (não por matéria), para manter o
 material focado e a qualidade dos derivados alta, e para casar com o
@@ -36,6 +42,9 @@ from aprofundamento_id import (  # noqa: E402
 from renomear_aprof import frontmatter_sem_linha_vazia  # noqa: E402
 from assuntos_do_topico import TASKS_MARCADOR  # noqa: E402
 from backup import caminho_de_backup  # noqa: E402
+from recursos_notebooklm import (  # noqa: E402
+    RECURSOS, CHAVES, CHAVES_LINK, chave_link, titulo_secao,
+)
 
 
 def slug(texto: str) -> str:
@@ -214,57 +223,161 @@ def clausula_fonte(nota: str) -> str:
     return f'Baseie-se na nota "{nota}" deste notebook.'
 
 
-def montar_prompt_audio(assunto: str, materia: str, nivel: str = "padrao",
-                        nota: str = "") -> str:
+# --------------------------------------------------------------------------- #
+# Um prompt por recurso, nos dois níveis
+# --------------------------------------------------------------------------- #
+# `padrao` pede REVISÃO (o que mais cai, direto ao ponto); `detalhado` pede
+# tratamento EXAUSTIVO (casos especiais, exceções, exemplos resolvidos,
+# divergências). Antes só o áudio variava: um aprofundamento detalhado saía com
+# mapa mental, vídeo e relatório de revisão.
+#
+# Três limites valem para todos, e há teste para cada um:
+#   - a âncora é `clausula_fonte(nota)` — nunca o livro, a página ou a obra;
+#   - o prompt cabe no campo "Customize" do Estúdio (550 caracteres no pior caso
+#     real de título e de nome de nota);
+#   - todo recurso da tabela tem prompt aqui, e nada aqui fica fora da tabela.
+def montar_prompt_audio(assunto: str, nivel: str = "padrao", nota: str = "") -> str:
     fonte = f" {clausula_fonte(nota)}" if nota else ""
     if nivel == "detalhado":
         return (
-            f"Faca um episodio APROFUNDADO sobre {assunto} para concurso publico."
-            f"{fonte} Trate os casos especiais e as excecoes, nao so a regra "
-            f"geral. Traga exemplos resolvidos comentando o raciocinio e mencione "
-            f"as divergencias entre autores quando existirem. Publico: candidato "
-            f"que ja domina o basico e quer fechar o assunto."
+            f"Faça um episódio APROFUNDADO sobre {assunto} para concurso público."
+            f"{fonte} Trate os casos especiais e as exceções, não só a regra "
+            f"geral. Traga exemplos resolvidos comentando o raciocínio e mencione "
+            f"as divergências entre autores quando existirem. Público: candidato "
+            f"que já domina o básico e quer fechar o assunto."
         )
     return (
         f"Foque em {assunto} para um concurso público.{fonte} Explique as regras "
-        f"principais de forma didática, com exemplos práticos, e destaque as pegadinhas "
-        f"e os erros mais comuns que bancas exploram. Priorize o que mais cai em prova "
-        f"objetiva. Use linguagem clara, como uma aula de revisao para quem ja estudou "
-        f"o basico. Evite enrolacao e frases de efeito; va direto ao ponto."
+        f"principais de forma didática, com exemplos práticos, e destaque as "
+        f"pegadinhas e os erros mais comuns que as bancas exploram. Priorize o que "
+        f"mais cai em prova objetiva. Tom de aula de revisão para quem já estudou o "
+        f"básico: direto ao ponto, sem enrolação."
     )
 
 
-def montar_prompt_mindmap(assunto: str, nota: str = "") -> str:
+def montar_prompt_video(assunto: str, nivel: str = "padrao", nota: str = "") -> str:
+    fonte = f" {clausula_fonte(nota)}" if nota else ""
+    if nivel == "detalhado":
+        return (
+            f"Faça uma videoaula COMPLETA sobre {assunto} para concurso público."
+            f"{fonte} Percorra o assunto inteiro: regra geral, casos especiais e "
+            f"exceções. Resolva um exemplo de cada caso, passo a passo, e mostre "
+            f"onde a banca costuma inverter a regra. Público: candidato que já "
+            f"domina o básico e quer esgotar o assunto."
+        )
+    return (
+        f"Faça uma videoaula de revisão sobre {assunto} para quem estuda para "
+        f"concurso.{fonte} Enfatize as regras que mais caem e mostre 2 ou 3 exemplos "
+        f"resolvidos passo a passo. Dedique um trecho às pegadinhas clássicas de "
+        f"banca. Público: candidato que já viu o básico e quer fixar e evitar erros."
+    )
+
+
+def montar_prompt_mapa_mental(assunto: str, nivel: str = "padrao", nota: str = "") -> str:
     # aqui a cláusula vai na FRENTE: a frase de abertura termina em dois-pontos que
     # introduzem a lista de ramos, e encaixar no meio partiria a enumeração
     fonte = f"{clausula_fonte(nota)} " if nota else ""
+    if nivel == "detalhado":
+        return (
+            f"{fonte}Construa o mapa mental COMPLETO de {assunto} com estes ramos "
+            f"centrais: (1) CONCEITO; (2) REGRAS gerais; (3) CASOS ESPECIAIS e "
+            f"exceções, um nó por caso; (4) EXEMPLOS resolvidos; (5) PEGADINHAS de "
+            f"prova; (6) DIVERGÊNCIAS entre autores; (7) CONEXÕES com outros "
+            f"assuntos. Não deixe de fora nenhum subtópico da nota. Rótulos curtos."
+        )
     return (
         f"{fonte}Construa o mapa mental de {assunto} com estes ramos centrais: "
-        f"(1) CONCEITO/definicao; (2) REGRAS gerais; (3) CASOS ESPECIAIS e excecoes; "
-        f"(4) PEGADINHAS de prova; (5) CONEXOES com outros assuntos. "
-        f"Sob cada ramo, agrupe os subtopicos como nos-filhos, do mais cobrado ao menos. "
-        f"Priorize o que cai em concurso e mantenha os rotulos curtos."
+        f"(1) CONCEITO/definição; (2) REGRAS gerais; (3) CASOS ESPECIAIS e exceções; "
+        f"(4) PEGADINHAS de prova; (5) CONEXÕES com outros assuntos. "
+        f"Sob cada ramo, agrupe os subtópicos como nós-filhos, do mais cobrado ao "
+        f"menos. Priorize o que cai em concurso e mantenha os rótulos curtos."
     )
 
 
-def montar_prompt_video(assunto: str, nota: str = "") -> str:
+def montar_prompt_cartoes(assunto: str, nivel: str = "padrao", nota: str = "") -> str:
     fonte = f" {clausula_fonte(nota)}" if nota else ""
+    if nivel == "detalhado":
+        return (
+            f"Crie cartões de estudo que ESGOTEM {assunto} para concurso público."
+            f"{fonte} Um conceito por cartão: frente com pergunta direta, verso com "
+            f"a resposta curta e o porquê. Além das regras gerais, faça um cartão "
+            f"para cada caso especial, cada exceção e cada divergência entre autores "
+            f"que a nota registra. Não crie cartão sobre o que a nota não traz."
+        )
     return (
-        f"Faca um video-aula explicativo sobre {assunto} para quem estuda para "
-        f"concurso.{fonte} Enfatize as regras que mais caem e mostre 2-3 exemplos "
-        f"resolvidos passo a passo. Dedique um trecho as pegadinhas classicas da banca. "
-        f"Publico: candidato que ja viu o basico e quer fixar e evitar erros."
+        f"Crie cartões de estudo de {assunto} para revisão de concurso público."
+        f"{fonte} Um conceito por cartão: frente com pergunta direta, verso com "
+        f"resposta curta. Cubra as regras que mais caem e as pegadinhas clássicas "
+        f"de banca. Não repita cartão nem crie cartão sobre o que a nota não traz."
     )
 
 
-def montar_prompt_report(assunto: str, nota: str = "") -> str:
+def montar_prompt_teste(assunto: str, nivel: str = "padrao", nota: str = "") -> str:
     fonte = f" {clausula_fonte(nota)}" if nota else ""
+    if nivel == "detalhado":
+        return (
+            f"Monte um teste EXIGENTE sobre {assunto}, no estilo de prova objetiva "
+            f"de concurso.{fonte} Cobre os casos especiais e as exceções, não só a "
+            f"regra geral, com alternativas erradas que diferem da certa por um "
+            f"detalhe. No gabarito, explique por que a certa está certa e por que "
+            f"cada errada está errada."
+        )
     return (
-        f"Gere um guia de estudos de {assunto} para concurso.{fonte} Use esta estrutura: "
-        f"1) Resumo das regras essenciais; 2) Quadro de casos (obrigatorio/proibido/"
-        f"facultativo, quando aplicavel); 3) Lista de pegadinhas com exemplo de cada; "
-        f"4) 5 dicas rapidas de memorizacao. Seja objetivo e use exemplos curtos."
+        f"Monte um teste de revisão sobre {assunto}, no estilo de prova objetiva de "
+        f"concurso.{fonte} Questões de múltipla escolha sobre as regras que mais "
+        f"caem, com alternativas erradas plausíveis, construídas sobre as pegadinhas "
+        f"clássicas de banca. Explique o gabarito de cada questão em uma frase."
     )
+
+
+def montar_prompt_relatorio(assunto: str, nivel: str = "padrao", nota: str = "") -> str:
+    fonte = f" {clausula_fonte(nota)}" if nota else ""
+    if nivel == "detalhado":
+        return (
+            f"Gere um guia de estudos COMPLETO de {assunto} para concurso.{fonte} "
+            f"Estrutura: 1) Regras, da geral às exceções; 2) Quadro de casos "
+            f"especiais; 3) Exemplos resolvidos com o raciocínio; 4) Pegadinhas de "
+            f"banca, com exemplo de cada; 5) Divergências entre autores, se a nota "
+            f"registrar; 6) Questões para treinar, com gabarito comentado."
+        )
+    return (
+        f"Gere um guia de estudos de {assunto} para concurso.{fonte} Use esta "
+        f"estrutura: 1) Resumo das regras essenciais; 2) Quadro de casos "
+        f"(obrigatório/proibido/facultativo, quando aplicável); 3) Lista de "
+        f"pegadinhas com exemplo de cada; 4) 5 dicas rápidas de memorização. Seja "
+        f"objetivo e use exemplos curtos."
+    )
+
+
+# Recurso -> quem escreve o prompt dele. As chaves são as de `RECURSOS`: recurso
+# novo na tabela sem função aqui derruba o gerador na importação, não na 92ª pasta.
+PROMPTS = {
+    "audio": montar_prompt_audio,
+    "video": montar_prompt_video,
+    "mapa_mental": montar_prompt_mapa_mental,
+    "cartoes": montar_prompt_cartoes,
+    "teste": montar_prompt_teste,
+    "relatorio": montar_prompt_relatorio,
+}
+assert set(PROMPTS) == set(CHAVES), "recurso sem prompt, ou prompt sem recurso"
+
+# Marcadores que o template de antes desta tabela usava. Um `--template` próprio,
+# escrito contra eles, continua sendo preenchido.
+MARCADORES_ANTIGOS = {"PROMPT_MINDMAP": "mapa_mental", "PROMPT_REPORT": "relatorio"}
+
+
+def recursos_por_extenso() -> str:
+    """"resumo em áudio, resumo em vídeo, … e relatório" — da tabela, na ordem dela."""
+    nomes = [r.rotulo.lower() for r in RECURSOS]
+    return ", ".join(nomes[:-1]) + " e " + nomes[-1]
+
+
+def tabela_recursos() -> str:
+    """A tabela da seção "Como registrar": recurso, `--recurso` e chave do link."""
+    linhas = ["| Recurso | `--recurso` | Chave no frontmatter |", "|---|---|---|"]
+    linhas += [f"| {r.icone} {r.rotulo} | `{r.chave}` | `{chave_link(r.chave)}` |"
+               for r in RECURSOS]
+    return "\n".join(linhas)
 
 
 def montar_perguntas(assunto: str) -> str:
@@ -292,26 +405,35 @@ def montar_lista_fontes(assunto_md: Path, leis: list[str], fm: dict) -> str:
 
 
 # chaves do pacote que o gerador NÃO sabe reconstruir: são escritas por fora, à mão
-# pelo usuário ou pela automação. `notebooklm_url` e `notebooklm_status` têm lugar
-# fixo no template; qualquer outra `notebooklm_*` é reemitida no bloco EXTRA.
-CAMPOS_FIXOS_NB = ("notebooklm_url", "notebooklm_status")
-CHAVE_NB = re.compile(r"^(notebooklm_[a-z0-9_]+):\s*(.*)$", re.MULTILINE)
+# pelo usuário, pelo `registrar_recurso.py` ou pela automação. `notebooklm_url`,
+# `notebooklm_status` e os links dos recursos têm lugar fixo no template; qualquer
+# outra `notebooklm_*` é reemitida no bloco EXTRA.
+CAMPOS_FIXOS_NB = ("notebooklm_url", "notebooklm_status") + CHAVES_LINK
+# `[ \t]*`, e não `\s*`: com MULTILINE o `\s*` atravessa a quebra de linha, e uma
+# chave de valor vazio SEM aspas (`notebooklm_link_audio:`) herdava a linha seguinte
+# inteira como valor — e a chave seguinte deixava de existir. Com seis chaves de
+# link em sequência, apagar um link à mão passaria o do vizinho para o lugar dele.
+CHAVE_NB = re.compile(r"^(notebooklm_[a-z0-9_]+):[ \t]*(.*)$", re.MULTILINE)
 
 
 def herdar_campos(destino: Path) -> dict:
     """Lê do pack existente tudo que o gerador não sabe reconstruir.
 
-    Devolve `{"url":…, "status":…, "extras": {chave: valor}}`. O corpo do pacote é
-    100% derivável do assunto — fontes, prompts, roteiro, perguntas —, mas o bloco
-    `notebooklm_*` não: ele é escrito por FORA, pelo usuário que cola o link ou pela
-    automação que registra o notebook criado. Sem herdar, a regeneração manda tudo
-    para o `.bak.md` e o site perde o botão "Abrir no NotebookLM" sem erro nenhum.
+    Devolve `{"url":…, "status":…, "links": {recurso: link}, "extras": {chave:
+    valor}}`. O corpo do pacote é 100% derivável do assunto — fontes, prompts,
+    roteiro, perguntas —, mas o bloco `notebooklm_*` não: ele é escrito por FORA,
+    pelo usuário que cola o link ou pela automação que registra o notebook criado.
+    Sem herdar, a regeneração manda tudo para o `.bak.md` e o site perde os botões
+    "Abrir" sem erro nenhum.
+
+    O `status` volta como estava gravado — inclusive os valores antigos (`completo`,
+    `parcial`): traduzi-los é trabalho da migração, não de uma regeneração.
 
     Herda por PREFIXO, não por lista: campo novo que a automação passe a gravar
     sobrevive sozinho, sem precisar lembrar de vir aqui. Foi justamente esquecer de
     estender esta função que apagaria `notebooklm_id` na primeira regeração.
     """
-    vazio = {"url": "", "status": "nao-criado", "extras": {}}
+    vazio = {"url": "", "status": "nao-criado", "links": {}, "extras": {}}
     if not destino.exists():
         return vazio
     try:
@@ -332,8 +454,18 @@ def herdar_campos(destino: Path) -> dict:
     return {
         "url": achados.get("notebooklm_url", ""),
         "status": achados.get("notebooklm_status", "nao-criado"),
+        "links": {c: achados[chave_link(c)] for c in CHAVES if chave_link(c) in achados},
         "extras": {k: v for k, v in achados.items() if k not in CAMPOS_FIXOS_NB},
     }
+
+
+def bloco_links_nb(links: dict) -> str:
+    """As chaves de link dos recursos, TODAS, na ordem da tabela.
+
+    Vazia entre aspas até haver link: a chave existir no lugar de sempre é o que
+    deixa colar o endereço à mão sem adivinhar o nome dela.
+    """
+    return "\n".join(f'{chave_link(c)}: "{links.get(c, "")}"' for c in CHAVES)
 
 
 def bloco_extras_nb(extras: dict) -> str:
@@ -463,22 +595,32 @@ def gerar_para_pasta(pasta: Path, subdir: Path, *, concurso: str = "", materia: 
         "TAG_ASSUNTO": subdir.name,
         "SLUG_ASSUNTO": base,
         "LISTA_FONTES": montar_lista_fontes(assunto_md, leis, fm),
-        "PROMPT_AUDIO": montar_prompt_audio(assunto, materia, nivel, nota),
-        "PROMPT_MINDMAP": montar_prompt_mindmap(assunto, nota),
-        "PROMPT_VIDEO": montar_prompt_video(assunto, nota),
-        "PROMPT_REPORT": montar_prompt_report(assunto, nota),
         "PERGUNTAS_CHAT": montar_perguntas(assunto),
+        "RECURSOS_POR_EXTENSO": recursos_por_extenso(),
+        "TABELA_RECURSOS": tabela_recursos(),
     }
+    # um título e um prompt por recurso, da tabela — nos dois níveis
+    for r in RECURSOS:
+        ctx[f"TITULO_{r.chave.upper()}"] = titulo_secao(r)
+        ctx[f"PROMPT_{r.chave.upper()}"] = PROMPTS[r.chave](assunto, nivel, nota)
+    for marcador, chave in MARCADORES_ANTIGOS.items():
+        ctx[marcador] = ctx[f"PROMPT_{chave.upper()}"]
     destino = pasta / "_fonte-notebooklm.md"
 
-    # Campos que o USUÁRIO preenche à mão viajam do pack antigo para o novo.
-    # Sem isso, a regeneração manda o link do notebook para o `.bak.md` e o
-    # botão "Abrir no NotebookLM" desaparece do site sem erro nenhum — é a
-    # única informação do pacote que não dá para regerar.
+    # Campos que o USUÁRIO preenche viajam do pack antigo para o novo. Sem isso, a
+    # regeneração manda o link do notebook e os dos recursos para o `.bak.md`, e
+    # os botões "Abrir" desaparecem do site sem erro nenhum — são a única
+    # informação do pacote que não dá para regerar.
     herdado = herdar_campos(destino)
     ctx["NOTEBOOKLM_URL"] = herdado["url"]
     ctx["NOTEBOOKLM_STATUS"] = herdado["status"]
-    ctx["NOTEBOOKLM_EXTRA"] = bloco_extras_nb(herdado["extras"])
+    ctx["NOTEBOOKLM_LINKS"] = bloco_links_nb(herdado["links"])
+    extras = dict(herdado["extras"])
+    if "{NOTEBOOKLM_LINKS}" not in tpl:
+        # `--template` próprio, de antes dos links: sem o marcador não há lugar
+        # fixo, e o link já registrado sumiria. Vai no bloco dos demais campos.
+        extras.update({chave_link(c): v for c, v in herdado["links"].items()})
+    ctx["NOTEBOOKLM_EXTRA"] = bloco_extras_nb(extras)
 
     novo = preencher(tpl, ctx)
     bak = desceu = None

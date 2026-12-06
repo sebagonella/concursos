@@ -9,9 +9,9 @@ Skills do [Claude Code](https://claude.com/claude-code) que automatizam a prepar
 | Skill | Etapa | O que faz |
 |---|---|---|
 | **`concurso-prep`** | 1 | Do **edital** → estrutura completa de estudos: cronograma adaptativo (até 4 fases, conforme o prazo), mapas por matéria, análise da banca, histórico do órgão, leis baixadas (MD+PDF), sinergias entre concursos |
-| **`concurso-aprofunda`** | 2 | Do **livro de referência** → um `.md` por assunto (resumo próprio + páginas do livro + citações curtas), flashcards (Obsidian/Anki) e o pacote para gerar podcast/mapa mental/vídeo/report no NotebookLM. Aceita **várias fontes** por aprofundamento, e sabe **acrescentar uma fonte ao que já está escrito** |
-| **`concurso-publica`** | 3 | Do **vault** → site estático navegável com **todo** o conteúdo do concurso, espelhando a organização em COMUM e cargos: edital, cronograma, mapas de matéria, leis, histórico, sinergia, discursiva e o aprofundamento — com o podcast tocando, o vídeo rodando, flashcards como quiz e os prompts do NotebookLM a um toque |
-| **`concurso-notebooklm`** | 3+ | Executa os pacotes NotebookLM que a Etapa 2 deixou prontos: cria o notebook, sobe as fontes, gera as mídias e salva os arquivos com o nome que o site reconhece. **Opcional** — o modo manual continua valendo, e a biblioteca usada não é oficial |
+| **`concurso-aprofunda`** | 2 | Do **livro de referência** → um `.md` por assunto (resumo próprio + páginas do livro + citações curtas), flashcards (Obsidian/Anki) e o pacote para gerar seis recursos no NotebookLM — resumo em áudio, resumo em vídeo, mapa mental, cartões de estudo, teste e relatório —, guardados por **link**, sem baixar mídia. Aceita **várias fontes** por aprofundamento, e sabe **acrescentar uma fonte ao que já está escrito** |
+| **`concurso-publica`** | 3 | Do **vault** → site estático navegável com **todo** o conteúdo do concurso, espelhando a organização em COMUM e cargos: edital, cronograma, mapas de matéria, leis, histórico, sinergia, discursiva e o aprofundamento — com os recursos do NotebookLM a um link de distância, flashcards como quiz e os prompts do pacote a um toque. Só leitura: nada se marca nem se envia pelo site |
+| **`concurso-notebooklm`** | 3+ | Executa os pacotes NotebookLM que a Etapa 2 deixou prontos: cria o notebook, sobe as fontes e gera as mídias. Ainda baixa os arquivos, que o site não publica mais — o que vale é o link de cada recurso, registrado pela Etapa 2. **Opcional** — o modo manual continua valendo, e a biblioteca usada não é oficial |
 | **`concurso-afere`** | 5 | Mede o material já aprofundado contra a **prova real** (caderno + gabarito oficial): quantas questões o conteúdo responde, por nível `padrao`/`detalhado`, onde falha e o que corrigir. Afere uma matéria, várias ou todas as de um cargo |
 | **`concurso-radar`** | — | Acompanha **notícias e atos oficiais** do concurso (feeds de imprensa, busca do gov.br, contrato no PNCP, arquivo no site da banca) e registra o que há de novo numa linha do tempo, com fonte, data e se está confirmado em fonte oficial. Roda uma vez por dia sem interação e só chama a IA quando há item novo. **Só informa** — não reconcilia edital nem mexe no plano de estudo |
 
@@ -53,9 +53,9 @@ flowchart TB
         direction LR
         subgraph MAN["<b>manual</b> — o caminho garantido"]
             direction TB
-            n1["Sobe as fontes e<br/>cola os 4 prompts"]
-            n2["Baixa podcast .m4a ·<br/>vídeo .mp4 · mapa .png ·<br/>report .md"]
-            n3["Cola a URL em<br/><code>notebooklm_url:</code>"]
+            n1["Sobe as fontes e<br/>cola os 6 prompts"]
+            n2["Gera áudio · vídeo · mapa mental ·<br/>cartões · teste · relatório<br/><i>nada é baixado</i>"]
+            n3["<b>registrar_recurso</b><br/>grava o link de cada um em<br/><code>notebooklm_link_*:</code>"]
             n1 --> n2 --> n3
         end
         subgraph AUTO["<b>concurso-notebooklm</b> — opcional"]
@@ -68,7 +68,7 @@ flowchart TB
         MAN ~~~ AUTO
     end
 
-    vaultC["🗂️ <b>Vault · com as mídias</b><br/>mídia ao lado do assunto, detectada por <b>presença de arquivo</b>"]
+    vaultC["🗂️ <b>Vault · com os links</b><br/>o recurso fica no NotebookLM; o pacote guarda o <b>link</b> de cada um"]
 
     subgraph E3["<b>Etapa 3 · concurso-publica</b> — o vault vira site"]
         direction LR
@@ -149,8 +149,8 @@ Mermaid não renderiza. Por que este desenho e não outro está em
 - **Localização automática no livro**: casa cada assunto do edital com as páginas do livro (via sumário ou densidade de termos), com score de confiança — e marca como pendência o que não achou com segurança.
 - **Vários aprofundamentos por assunto**: o mesmo assunto pode ter versões de fontes diferentes e em dois níveis (padrão para revisão, detalhado para domínio), selecionáveis no site.
 - **Uma matéria, duas visões**: no site, cada matéria abre em **Plano** (os tópicos do edital, com o literal do edital, os subtópicos derivados, o material recomendado, as pegadinhas da banca e a meta de questões) ou **Estudo** (os assuntos aprofundados) — o plano e o conteúdo no mesmo lugar.
-- **Pacote NotebookLM acionável**: cada assunto tem uma página com as fontes a subir e os 4 prompts com botão de copiar, para não precisar reescrevê-los a cada geração.
-- **Site de estudo**: tema claro/escuro, concursos por órgão, escopos COMUM/cargo, assuntos por prioridade, wikilinks do vault virando navegação e download de todas as mídias. Roda offline, sem CDN.
+- **Pacote NotebookLM acionável**: cada assunto tem uma página com as fontes a subir e os 6 prompts com botão de copiar, para não precisar reescrevê-los a cada geração; o que já foi gerado aparece como link para o NotebookLM.
+- **Site de estudo**: tema claro/escuro, concursos por órgão, escopos COMUM/cargo, assuntos por prioridade, wikilinks do vault virando navegação. Nenhuma mídia é copiada para o site; ele roda offline, sem CDN (os recursos do NotebookLM abrem no próprio NotebookLM).
 
 ## Instalação
 

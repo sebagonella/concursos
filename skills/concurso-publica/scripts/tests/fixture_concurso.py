@@ -13,6 +13,9 @@ template nunca escrevia, passou a ser esperada pelo parser. Um segundo fixture
 para o deploy seria a terceira vez. Por isso: um só, aqui.
 """
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 # Identidade do aprofundamento principal do fixture. Exportadas porque a suíte
@@ -22,6 +25,15 @@ from pathlib import Path
 CONCURSO_FIX = "TESTE_2026"
 APROF_CRASE = "padrao--pestana"
 NOME_BASE_CRASE = f"crase--{APROF_CRASE}--{CONCURSO_FIX}"
+
+# Os recursos do NotebookLM que o fixture traz por padrão: dois dos seis, para os
+# outros quatro exercitarem o caminho "sem link". Um endereço em cada host aceito,
+# e o do áudio com `?` e `&` — é o que um endereço real tem, e é o que o HTML
+# precisa escapar.
+LINK_AUDIO_CRASE = "https://notebooklm.google.com/notebook/nb-crase?artifactId=audio-1&hl=pt-BR"
+LINK_MAPA_CRASE = "https://notebook.google.com/notebook/nb-crase/mapa-mental"
+RECURSOS_CRASE = {"audio": LINK_AUDIO_CRASE, "mapa_mental": LINK_MAPA_CRASE}
+URL_NB_CRASE = "https://notebooklm.google.com/notebook/x"
 
 
 def _mat_vault(base: Path, materia: str = "portugues",
@@ -35,61 +47,136 @@ def _mat_vault(base: Path, materia: str = "portugues",
     return base / escopo / "03-APROFUNDAMENTO" / materia
 
 
-def _template_pack() -> str | None:
-    """O `.tpl` real da `concurso-aprofunda`, quando as duas skills convivem.
+def _scripts_da_aprofunda() -> Path | None:
+    """A pasta `scripts/` da `concurso-aprofunda`, quando as duas skills convivem.
 
     Devolve None se a irmã não estiver ao lado (skill instalada sozinha) — mesmo
     precedente de `test_copia_do_aprofundamento_id_nao_divergiu`.
     """
     # parents: [0]=tests [1]=scripts [2]=concurso-publica [3]=skills [4]=repo.
-    # Mesmos candidatos de `test_copia_do_aprofundamento_id_nao_divergiu`.
     aqui = Path(__file__).resolve()
-    rel = Path("assets") / "templates" / "fonte-notebooklm.md.tpl"
-    for cand in (aqui.parents[3] / "concurso-aprofunda" / rel,
-                 aqui.parents[4] / "skills" / "concurso-aprofunda" / rel):
-        if cand.exists():
-            return cand.read_text(encoding="utf-8")
+    for cand in (aqui.parents[3] / "concurso-aprofunda" / "scripts",
+                 aqui.parents[4] / "skills" / "concurso-aprofunda" / "scripts"):
+        if (cand / "notebooklm_pack.py").exists():
+            return cand
     return None
 
 
-def _pack_como_a_aprofunda_gera(slug: str, concurso: str = "TESTE_2026",
-                                assunto: str = "Crase") -> str:
-    """Corpo do pacote no formato REAL, renderizado do template da skill irmã.
+def _template_pack() -> str | None:
+    """O `.tpl` real do pacote, quando a irmã está ao lado; senão None."""
+    scripts = _scripts_da_aprofunda()
+    if scripts is None:
+        return None
+    tpl = scripts.parent / "assets" / "templates" / "fonte-notebooklm.md.tpl"
+    return tpl.read_text(encoding="utf-8") if tpl.exists() else None
 
-    Antes o fixture escrevia a palavra `pack` como corpo, e o teste ad-hoc inventava
-    `- Studio → …` **como bullet** — no template real essa linha é parágrafo. O
-    fixture criou a realidade que o parser exigia, o teste ficou verde, e o vault
-    produziu `roteiro: []` em mapa mental e report. É o mesmo modo de falha do bug
-    do `_GERAL`, e é por isso que o corpo agora vem do template de verdade.
+
+def _rodar_da_aprofunda(script: str, *args, aceitos=(0,)) -> str:
+    """Roda um script da skill irmã como o usuário o roda: pela linha de comando.
+
+    Por processo, e não por `import`: as duas skills têm módulos de MESMO nome
+    (`aprofundamento_id`, `recursos_notebooklm`), e importar os da irmã neste
+    processo faria o teste da cópia sincronizada comparar um módulo consigo mesmo.
     """
-    tpl = _template_pack()
-    if tpl is None:                       # sem a irmã, um mínimo honesto
-        return (f"# Pacote\n\n## 1. Fontes para subir no notebook\n\n"
-                f'Crie um notebook novo chamado **"{concurso} — {assunto}"** e adicione:\n\n'
-                f"1. **`{slug}.md`** — o resumo curado.\n\n"
-                f"## 2. 🎧 Podcast (Audio Overview)\n\n"
-                f"Studio → **Audio Overview** → clique em **Customize**.\n"
-                f"- **Formato:** Deep Dive\n\n```\nP\n```\n\n"
-                f"Salve nesta pasta como **`podcast-{slug}.m4a`**.\n")
-    corpo = tpl.split("---\n", 2)[-1]     # sem o frontmatter, que o chamador monta
-    for chave, valor in (("{CONCURSO}", concurso), ("{ASSUNTO}", assunto),
-                         ("{SLUG_ASSUNTO}", slug), ("{MATERIA}", "Português"),
-                         ("{TAG_ASSUNTO}", slug),
-                         ("{LISTA_FONTES}", f"1. **`{slug}.md`** — o resumo curado."),
-                         ("{PROMPT_AUDIO}", f"Foque em {assunto} para concurso."),
-                         ("{PROMPT_MINDMAP}", "Construa o mapa mental."),
-                         ("{PROMPT_VIDEO}", "Faca um video-aula."),
-                         ("{PROMPT_REPORT}", "Gere um guia de estudos."),
-                         ("{PERGUNTAS_CHAT}", "- O que mais cai?")):
-        corpo = corpo.replace(chave, valor)
-    return corpo
+    caminho = _scripts_da_aprofunda() / script
+    assert caminho.exists(), f"a concurso-aprofunda ao lado não tem `{script}`"
+    r = subprocess.run([sys.executable, str(caminho), *map(str, args)],
+                       capture_output=True, text=True,
+                       env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+    assert r.returncode in aceitos, (
+        f"{script} saiu com {r.returncode}: {r.stderr.strip()[:500]}")
+    return r.stdout
+
+
+def _pacote_minimo(nome_base: str, concurso: str, assunto: str) -> str:
+    """Sem a irmã ao lado, um mínimo honesto — com o frontmatter e as seções que a
+    tabela de recursos define, e nada além. É o que mantém a suíte rodando com a
+    skill instalada sozinha; os testes que dependem do pacote REAL se abstêm."""
+    scripts = str(Path(__file__).resolve().parents[1])
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    from recursos_notebooklm import RECURSOS, chave_link, titulo_secao
+    links = "".join(f'{chave_link(r.chave)}: ""\n' for r in RECURSOS)
+    secoes = "".join(
+        f"## {n}. {titulo_secao(r)}\n\nStudio → **{r.rotulo}** → clique em **Customize**.\n"
+        f"- **Formato:** padrão\n\n```\nPrompt de {r.rotulo} sobre {assunto}.\n```\n\n"
+        for n, r in enumerate(RECURSOS, start=2))
+    return (f'---\ntipo: fonte-notebooklm\nnotebooklm_status: nao-criado\n'
+            f'notebooklm_url: ""\n{links}'
+            f'nome_notebook: "{concurso} — {assunto}"\n---\n'
+            f"# Pacote\n\n## 1. Fontes para subir no notebook\n\n"
+            f"1. **`{nome_base}.md`** — o resumo curado.\n\n{secoes}")
+
+
+def _pack_como_a_aprofunda_gera(aprof_dir: Path, concurso: str = CONCURSO_FIX,
+                                materia: str = "Português") -> str:
+    """Gera o pacote do aprofundamento com o GERADOR REAL da skill irmã, e devolve
+    o texto — frontmatter incluído.
+
+    Três versões desta função existiram, e cada uma deixou passar um defeito:
+    primeiro a palavra `pack` como corpo; depois um corpo com `- Studio → …` **como
+    bullet**, que no template real é parágrafo (o vault produziu `roteiro: []`);
+    por fim o template real preenchido à mão, sob um frontmatter de duas linhas que
+    o gerador nunca escreveu. O pacote passou a carregar no FRONTMATTER o que o
+    site lê (os links dos recursos), então é o frontmatter que não pode mais ser
+    inventado: roda-se `notebooklm_pack.py` na pasta, como no vault.
+    """
+    if _scripts_da_aprofunda() is None:
+        nota = next(p for p in sorted(aprof_dir.glob("*.md"))
+                    if not p.name.startswith(("_", "flashcards-")))
+        (aprof_dir / "_fonte-notebooklm.md").write_text(
+            _pacote_minimo(nota.stem, concurso, f"Crase — {aprof_dir.name}"),
+            encoding="utf-8")
+    else:
+        # `assuntos/` é a pasta-avó do aprofundamento canônico
+        _rodar_da_aprofunda("notebooklm_pack.py", "--assuntos-dir", aprof_dir.parents[1],
+                            "--concurso", concurso, "--materia", materia)
+    return (aprof_dir / "_fonte-notebooklm.md").read_text(encoding="utf-8")
+
+
+def _registrar_recurso(aprof_dir: Path, recurso: str, link: str) -> None:
+    """Registra o link de um recurso como no vault: pelo `registrar_recurso.py`.
+
+    É ele que grava a chave no lugar fixo e passa o notebook a `criado`. Sem a
+    irmã — ou com uma irmã anterior à 0.19.0, que não tem o registrador —, a mesma
+    edição é feita na linha: o valor no lugar da chave vazia, ou a chave nova logo
+    depois de `notebooklm_url` quando o pacote ainda não a traz."""
+    scripts = _scripts_da_aprofunda()
+    if scripts is not None and (scripts / "registrar_recurso.py").exists():
+        _rodar_da_aprofunda("registrar_recurso.py", "--pasta", aprof_dir,
+                            "--recurso", recurso, "--link", link)
+        return
+    pack = aprof_dir / "_fonte-notebooklm.md"
+    linhas = pack.read_text(encoding="utf-8").split("\n")
+    chave, nova = f"notebooklm_link_{recurso}:", f'notebooklm_link_{recurso}: "{link}"'
+    if any(l.startswith(chave) for l in linhas):
+        linhas = [nova if l.startswith(chave) else l for l in linhas]
+    else:
+        i = next(n for n, l in enumerate(linhas) if l.startswith("notebooklm_url:"))
+        linhas.insert(i + 1, nova)
+    pack.write_text("\n".join(linhas).replace("notebooklm_status: nao-criado",
+                                               "notebooklm_status: criado"),
+                    encoding="utf-8")
+
+
+# O pacote do fixture é sempre o mesmo para a mesma combinação de opções (a nota
+# de onde ele sai é fixa), e gerá-lo custa dois ou três processos. A suíte monta o
+# concurso mais de cem vezes: gera-se uma vez por combinação e reusa-se o TEXTO —
+# que continua sendo, byte a byte, a saída do gerador e do registrador reais.
+_PACOTES_GERADOS: dict[tuple, str] = {}
 
 
 # --------------------------------------------------------------------------- #
 # fixtures
 # --------------------------------------------------------------------------- #
-def _montar_concurso(base: Path, com_midias=True, com_url_nb=False, meta=None):
+def _montar_concurso(base: Path, com_recursos=True, com_url_nb=False, meta=None,
+                     com_midia_local=False):
     """Monta um concurso mínimo: 1 cargo, 1 matéria, 2 assuntos.
+
+    `com_recursos` registra no pacote do `crase` o link de dois recursos do
+    NotebookLM (`RECURSOS_CRASE`: áudio e mapa mental); os outros quatro ficam sem
+    link. `com_url_nb` preenche o endereço do notebook. `com_midia_local` deixa na
+    pasta a mídia BAIXADA do modelo anterior — que o site ignora e conta.
 
     `meta` sobrescreve o `.meta.json`. Existe para o `site-model-exemplo.json`
     poder ser regerado daqui com um metadado realista, continuando a ser saída
@@ -136,11 +223,27 @@ def _montar_concurso(base: Path, com_midias=True, com_url_nb=False, meta=None):
         encoding="utf-8")
     (crase / f"flashcards-{NOME_BASE}.csv").write_text("P1;R1;t\nP2;R2;t\n",
                                                        encoding="utf-8")
-    url = 'notebooklm_url: "https://notebooklm.google.com/notebook/x"\n' if com_url_nb else ""
-    (crase / "_fonte-notebooklm.md").write_text(
-        f"---\ntipo: fonte-notebooklm\n{url}---\n"
-        + _pack_como_a_aprofunda_gera(NOME_BASE), encoding="utf-8")
-    if com_midias:
+    # O pacote: gerador real, depois os links pelo registrador real, depois o
+    # endereço do notebook (que no vault quem grava é a `concurso-notebooklm`, no
+    # mesmo lugar fixo do frontmatter). Tem de ser gerado ANTES de existir a
+    # pasta do assunto legado, que o gerador também enxergaria.
+    opcoes = (bool(com_recursos), bool(com_url_nb))
+    if opcoes not in _PACOTES_GERADOS:
+        _pack_como_a_aprofunda_gera(crase)
+        if com_recursos:
+            for recurso, link in RECURSOS_CRASE.items():
+                _registrar_recurso(crase, recurso, link)
+        pack = crase / "_fonte-notebooklm.md"
+        txt = pack.read_text(encoding="utf-8")
+        if com_url_nb:
+            vazia = next(l for l in txt.split("\n") if l.startswith("notebooklm_url:"))
+            assert vazia.split(":", 1)[1].strip() in ('""', ""), vazia
+            txt = txt.replace(vazia, f'notebooklm_url: "{URL_NB_CRASE}"')
+            pack.write_text(txt, encoding="utf-8")
+        _PACOTES_GERADOS[opcoes] = txt
+    (crase / "_fonte-notebooklm.md").write_text(_PACOTES_GERADOS[opcoes],
+                                                encoding="utf-8")
+    if com_midia_local:
         (crase / f"podcast-{NOME_BASE}.m4a").write_bytes(b"AAA")
         (crase / f"mapa-mental-{NOME_BASE}.png").write_bytes(b"PNG")
 
@@ -259,13 +362,13 @@ def _montar_secoes(base: Path):
 
 def dir_aprof_crase(base: Path, materia: str = "portugues",
                     escopo: str = "CARGO-X") -> Path:
-    """A pasta do aprofundamento principal — onde moram o `.md`, os flashcards, as
-    mídias e o pacote.
+    """A pasta do aprofundamento principal — onde moram o `.md`, os flashcards e o
+    pacote (com os links dos recursos).
 
     Existe porque `assuntos/crase` deixou de ser a pasta que guarda arquivos: no
-    layout canônico ela só contém pastas de aprofundamento. Teste que escreve mídia
-    ou lê o pacote quer ESTA pasta, e apontar para a de cima faz o arquivo ser
-    ignorado em silêncio — que é o modo de falha mais caro desta suíte.
+    layout canônico ela só contém pastas de aprofundamento. Teste que lê o pacote
+    quer ESTA pasta, e apontar para a de cima faz o arquivo ser ignorado em
+    silêncio — que é o modo de falha mais caro desta suíte.
     """
     return _mat_vault(base, materia, escopo) / "assuntos" / "crase" / APROF_CRASE
 
