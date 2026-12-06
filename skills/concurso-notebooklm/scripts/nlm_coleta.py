@@ -98,12 +98,18 @@ def main() -> int:
 
     porta = porta_mod.PortaCLI(args.executavel)
     itens, registrados, pendencias, rels = [], 0, 0, []
+    interrompido = None
     for pac, _ in pendentes:
         try:
             rel = exe_mod.coletar(pac, porta, forcar_idade=args.ignorar_idade)
         except porta_mod.ErroDaPorta as e:
-            sys.stderr.write(f"ERRO de rede/auth em {pac.pasta.name}: {e}\n")
-            return 1
+            # Para o laço, mas NÃO a saída: os links já gravados nos pacotes
+            # anteriores têm de aparecer no JSON (ver `porta.interrupcao`).
+            interrompido = porta_mod.interrupcao(
+                f"{pac.pasta.parent.name}/{pac.pasta.name}", e)
+            sys.stderr.write(f"ERRO de rede/auth em {interrompido['em']}: "
+                             f"{interrompido['mensagem']}\n")
+            break
         rels.append(rel)
         registrados += len(rel.registrados)
         pendencias += len(rel.pendencias)
@@ -117,6 +123,8 @@ def main() -> int:
     saida = {"registrados": registrados, "itens": itens}
     if aviso:
         saida["aviso_versao"] = aviso
+    if interrompido:
+        saida["interrompido"] = interrompido
     print(json.dumps(saida, indent=2, ensure_ascii=False))
     if any(i["ainda_gerando"] for i in itens):
         sys.stderr.write("\nAinda há geração em voo. Rode este mesmo comando de novo "
@@ -128,6 +136,11 @@ def main() -> int:
     if pendencias:
         sys.stderr.write(f"\nATENÇÃO: {pendencias} recurso(s) ficaram SEM registro porque "
                          "o pacote já tem outro link — veja `pendencias` no JSON.\n")
+    if interrompido:
+        sys.stderr.write(f"\nINTERROMPIDO em {interrompido['em']}: as gerações em voo "
+                         "continuam anotadas. Resolva a causa (sessão vencida: "
+                         "`notebooklm login`) e repita o comando.\n")
+        return 1
     # Mesmo motivo do nlm_run: o código de saída é do relatório, não recomputado.
     return max((r.codigo_saida for r in rels), default=0)
 

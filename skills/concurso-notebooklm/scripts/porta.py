@@ -48,7 +48,13 @@ TIPO_DA_CLI = {"audio": "audio", "video": "video", "report": "relatorio",
 # A faixa da `notebooklm-py` contra a qual o ciclo foi verificado ponta a ponta:
 # `[mínima, teto)`. É a MESMA do `requirements.txt`, e há teste que compara as duas —
 # o `pip` lê uma, o aviso de versão lê a outra.
-FAIXA_VERIFICADA = ((0, 7, 3), (0, 8))
+#
+# Subiu de 0.7.x para 0.8.7 em 2026-12-06. O piso é a versão EXATA que rodou contra a
+# conta (criar, subir fontes, pedir e coletar um relatório, conferir, compartilhar):
+# as 0.8.0–0.8.6 nunca foram exercitadas aqui, e a 0.7.3 deixou de renovar a sessão
+# depois que o produto mudou de endereço. O que foi e o que não foi executado está no
+# `requirements.txt`.
+FAIXA_VERIFICADA = ((0, 8, 7), (0, 9))
 
 # O `code` com que a CLI marca recusa por quota (`cli/error_handler.py` e
 # `cli/services/artifact_generation.py` da 0.7.3).
@@ -243,6 +249,26 @@ class ErroDaPorta(RuntimeError):
         self.do_servidor = do_servidor
 
 
+_CONTA = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
+
+def interrupcao(onde: str, erro: "ErroDaPorta") -> dict:
+    """O erro que PAROU o comando, pronto para entrar no JSON de saída.
+
+    Antes, `nlm_run.py` e `nlm_conferir.py` saíam com exit 1 e stdout VAZIO: quem
+    chamava (a skill, um script, o site) recebia "saída que não é JSON" e ficava sem
+    saber o que já tinha sido feito nos pacotes anteriores do mesmo laço — e sem o
+    `code` da CLI, que é o que distingue sessão vencida (`AUTH_REQUIRED`) de rede.
+    Foi assim que a primeira conferência real, com a sessão vencida, devolveu nada.
+
+    O `codigo` só sai se tiver cara de código (o envelope é da CLI, mas o campo é
+    texto livre); e a mensagem passa por um filtro de endereço de e-mail, porque a
+    CLI cita a conta em alguns erros e conta não é dado de saída desta skill.
+    """
+    codigo = erro.codigo if re.fullmatch(r"[A-Z][A-Z0-9_]*", erro.codigo or "") else ""
+    return {"em": onde, "codigo": codigo, "mensagem": _CONTA.sub("<conta>", str(erro))}
+
+
 class PortaCLI:
     """Adaptador sobre o executável `notebooklm`."""
 
@@ -281,7 +307,7 @@ class PortaCLI:
 
     @staticmethod
     def versao(executavel: str = "notebooklm") -> str:
-        """A versão que o executável declara (`0.7.3`), ou `""` se não deu para ler.
+        """A versão que o executável declara (`0.8.7`), ou `""` se não deu para ler.
 
         Não levanta: a checagem de versão é aviso, e um `--version` que falha não
         pode ser o que derruba o comando.
@@ -335,9 +361,11 @@ class PortaCLI:
     def _args_de_geracao(self, nb: str, tipo: str, prompt: str, opcoes: dict) -> list:
         """Os argumentos de `generate <sub>`, com o que CADA subcomando aceita.
 
-        Conferido no `--help` de cada um, na 0.7.3. Até a 0.6.0 havia uma lista só
-        (`--no-wait --language` para tudo): servia a áudio, vídeo e relatório, e
-        seria erro de uso em `quiz` e `flashcards`, que não têm `--language`.
+        Conferido no `--help` de cada um, na 0.7.3 e de novo na 0.8.7. Até a 0.6.0
+        havia uma lista só (`--no-wait --language` para tudo): servia a áudio, vídeo e
+        relatório, e era erro de uso em `quiz` e `flashcards`, que na 0.7.x não tinham
+        `--language`. A 0.8 passou a aceitá-lo nos dois; a skill segue sem mandar,
+        porque gerar cartões e teste com ele nunca foi exercitado contra a conta.
 
             audio       [PROMPT] --format --length --language --no-wait
             video       [PROMPT] --format --language --no-wait
