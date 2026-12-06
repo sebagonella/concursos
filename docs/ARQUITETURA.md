@@ -13,7 +13,7 @@ opcional sobre a segunda:
 4. **`concurso-notebooklm`** — camada **opcional** que executa os pacotes do NotebookLM. Ver "NotebookLM manual, automação como camada opcional".
 5. **`concurso-afere`** — mede o material contra a **prova real**. É a única etapa que olha para trás: com o caderno e o gabarito oficial, apura quantas questões o conteúdo escrito responde, compara os níveis `padrao` e `detalhado` e aponta o que corrigir. O script prepara o determinístico (versão do caderno, faixa de questões, gabarito, casamento de matéria) e **o agente julga** — nota que script inventa é nota que não vale.
 6. **`concurso-radar`** — fora das etapas, ao lado delas: acompanha notícias e atos oficiais do concurso e registra o que há de novo em `_COMUM/09-RADAR/`. É a única que **roda sem ninguém pedir** — uma vez por dia, por timer — e nem assim é um serviço: é um job que consulta as fontes, termina, e só chama o agente quando há item novo. Ver "O radar corre ao lado, e só informa".
-7. **`concurso-planeja`** — o plano de estudo de **uma pessoa**. Começa por um questionário de perfil que a pessoa responde (na nota do vault ou por mensagem) e guarda tudo o que é dela em `{CARGO}/10-ESTUDO/{PESSOA}/`. Ver "O estudo é por pessoa".
+7. **`concurso-planeja`** — o plano de estudo de **uma pessoa**. Começa por um questionário de perfil que a pessoa responde (na nota do vault ou por mensagem); a cada período, um check-in curto vira o plano daqueles dias. Guarda tudo o que é dela em `{CARGO}/10-ESTUDO/{PESSOA}/`. Ver "O estudo é por pessoa".
 
 ## O fluxo completo, do edital ao site no ar
 
@@ -255,7 +255,7 @@ Até a `concurso-planeja` o vault tinha um cronograma por cargo e caixas de marc
 
 **O questionário é contrato.** As perguntas moram num lugar só (`CAMPOS`, no `perfil.py`), e dele saem a nota do vault (uma resposta por linha `campo:: valor`), o texto para mandar por mensagem e o roteiro que o agente usa para transcrever a resposta que voltou. A nota guarda o que a pessoa escreveu; normalizar é da leitura, e o que não casa com as opções é pendência — nunca chute.
 
-**O plano é do script, o texto é do agente.** O cronograma da `concurso-prep` é prosa escrita pelo modelo, com uma rotina suposta. O planejador (0.2.0) faz a aritmética — peso de cada matéria, domínio da pessoa, horas declaradas para o período, revisões, simulados — e o agente escreve só as orientações e os temas de discursiva.
+**O plano é do script, o texto é do agente.** O cronograma da `concurso-prep` é prosa escrita pelo modelo, com uma rotina suposta. O planejador (`planejar.py`) faz a aritmética — peso de cada matéria (a matriz da prova do cargo, que a `concurso-prep` grava no `.meta.json`), domínio da pessoa, tempo declarado no check-in para cada dia, revisões, simulados — e a mesma entrada dá o mesmo plano. É um **ciclo**, não uma grade: a próxima sessão vai para a matéria mais atrasada em relação à sua fatia, contando o que foi feito, e o que não foi feito volta de onde parou. Ao agente fica o texto: transcrever as respostas e, mais adiante, as orientações e os temas de discursiva.
 
 ## Fluxo de dados entre as skills
 

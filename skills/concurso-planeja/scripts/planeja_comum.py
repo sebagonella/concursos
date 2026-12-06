@@ -107,6 +107,19 @@ def discursiva_presente(meta: dict, cargo: str) -> bool:
     return isinstance(d, dict) and d.get("presente") is True
 
 
+def nome_do_cargo(meta: dict, cargo: str) -> str:
+    """O nome do cargo como o edital o escreve; sem ele, o slug."""
+    for c in meta.get("cargos_gerados") or []:
+        if isinstance(c, dict) and c.get("slug") == cargo and c.get("nome_completo"):
+            return str(c["nome_completo"])
+    for c in meta.get("cargos_validados") or []:
+        if isinstance(c, dict) and cargo in (c.get("slug"), c.get("sigla")) and c.get("nome"):
+            return str(c["nome"])
+    if meta.get("cargo_slug") == cargo and isinstance(meta.get("cargo"), str):
+        return meta["cargo"]
+    return cargo
+
+
 def duracao_da_prova(meta: dict) -> str:
     """A duração como o edital a escreve, ou "" (o texto da pergunta se vira sem ela)."""
     ep = meta.get("estrutura_prova") or {}

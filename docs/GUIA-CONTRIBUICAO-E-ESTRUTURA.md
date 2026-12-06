@@ -14,7 +14,7 @@ O fluxo tem três etapas encadeadas, mais uma camada opcional:
 4. **`concurso-notebooklm`** (camada opcional sobre a Etapa 2) — **executa** os pacotes que a `concurso-aprofunda` preparou: cria o notebook, sobe as fontes, gera os recursos **pedidos** (áudio, vídeo, relatório, cartões e teste; nada é gerado sem `--recursos`) e registra no pacote o **link** de cada um, pela mesma regra do `registrar_recurso.py` da `concurso-aprofunda`. Nada é baixado. Também confere notebooks que já existem (`nlm_conferir.py` preenche os links que faltam) e os compartilha com as contas do `.notebooklm.json` do concurso. Roda **sob demanda**, por assunto ou por matéria. A biblioteca usada (`notebooklm-py`) **não é oficial** e quebra sem aviso, então a automação é sempre **opcional** e o modo manual segue completo.
 5. **`concurso-afere`** (Etapa 5) — a única que **olha para trás**: com a prova real (caderno + gabarito oficial), mede quantas questões o material aprofundado responde, por nível `padrao`/`detalhado`, e aponta o que corrigir. Afere **uma matéria, várias (`--materia`) ou todas as de um cargo (`--cargo`)**; na **Quadrix**, que divide a prova por área, afere **uma área por vez**, com o vínculo questão → matéria julgado pelo agente. O script prepara o determinístico e **o agente julga** — nota inventada por script não vale nada.
 6. **`concurso-radar`** (fora das etapas) — acompanha **notícias e atos oficiais** de um concurso que já tem pasta no vault e registra o que há de novo em `_COMUM/09-RADAR/`: uma linha do tempo e uma nota por item relevante, com fonte, data e a marca de confirmado (ou não) em fonte oficial. O coletor é determinístico e **não usa IA**; o agente só é chamado quando há item novo, para classificar e resumir; a escrita é de um gravador que não sobrescreve nada. Roda sob demanda ou **uma vez por dia sem interação**, por timer, através do runner headless do vault. **Só informa**: edital publicado vira aviso com ação sugerida, e quem roda a reconciliação é uma pessoa.
-7. **`concurso-planeja`** (por pessoa) — o plano de estudo de **uma pessoa**: cadastra quem estuda o cargo em `{CARGO}/10-ESTUDO/{PESSOA}/` e cuida do questionário de perfil (nota no vault, texto para mensagem, transcrição com simulação, leitura com pendências). O plano do período vem na 0.2.0. O progresso de cada pessoa mora na pasta dela — as caixas das notas de conteúdo são de uma pessoa só.
+7. **`concurso-planeja`** (por pessoa) — o plano de estudo de **uma pessoa**: cadastra quem estuda o cargo em `{CARGO}/10-ESTUDO/{PESSOA}/`, cuida do questionário de perfil e do check-in de cada período (nota no vault, texto para mensagem, transcrição com simulação, leitura com pendências) e monta o plano do período por script. O progresso de cada pessoa mora na pasta dela — as caixas das notas de conteúdo são de uma pessoa só.
 
 O repositório é versionado no GitHub e instalado localmente no Claude Code do usuário.
 
@@ -49,10 +49,12 @@ skills/
 │   ├── SKILL.md
 │   ├── assets/templates/  # afericao-materia.md.tpl
 │   └── scripts/           # prova_id, gabarito, casar_materias, build/validar_afericao
-├── concurso-planeja/      # por pessoa — questionário de perfil → 10-ESTUDO/{PESSOA}/
+├── concurso-planeja/      # por pessoa — perfil e check-in → plano do período em 10-ESTUDO/{PESSOA}/
 │   ├── SKILL.md
 │   ├── assets/templates/  # perfil.md.tpl (a moldura; as perguntas vêm do perfil.py)
 │   ├── scripts/           # perfil (CAMPOS, questionário, ler, preencher),
+│   │                      # checkin, planejar (ciclo, revisões, simulado),
+│   │                      # conteudo (matriz, mapas, assuntos), progresso,
 │   │                      # iniciar_pessoa, planeja_comum
 │   └── examples/          # respostas-exemplo.json
 └── concurso-radar/        # fora das etapas — notícias e atos oficiais → 09-RADAR

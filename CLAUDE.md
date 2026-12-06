@@ -13,7 +13,7 @@ Coleção de 7 skills que automatizam a preparação para concursos públicos br
 4. **`concurso-notebooklm`** (opcional sobre Etapa 2): executa pacotes via `notebooklm-py` (não-oficial; modo manual sempre completo).
 5. **`concurso-afere`** (Etapa 5): prova real + gabarito → mede cobertura por nível `padrao`/`detalhado` (script prepara, agente julga).
 6. **`concurso-radar`** (fora do fluxo de etapas, 1x ao dia sem interação): fontes de notícia e atos oficiais → linha do tempo e notas em `_COMUM/09-RADAR/` (coletor sem IA, agente classifica, gravador escreve; só informa, nunca reconcilia).
-7. **`concurso-planeja`** (por pessoa, sob demanda): questionário de perfil → `{CARGO}/10-ESTUDO/{PESSOA}/` (perfil na nota do vault ou por mensagem, transcrito com simulação; o plano do período vem na 0.2.0). O progresso é de cada pessoa, nunca das caixas das notas de conteúdo.
+7. **`concurso-planeja`** (por pessoa, sob demanda): questionário de perfil e check-in de cada período → `{CARGO}/10-ESTUDO/{PESSOA}/` (respostas na nota do vault ou por mensagem, transcritas com simulação) → plano do período calculado por script (ciclo pesado pela matriz da prova, revisões, simulado, discursiva). O progresso é de cada pessoa, nunca das caixas das notas de conteúdo.
 
 ## Tabela de despacho (leia sob demanda antes de agir)
 
@@ -106,6 +106,10 @@ mesmo nos dois lugares, então dá para saltar direto.
 - Resposta fora das opções é pendência, nunca chute
 - Nome de pessoa só no vault
 - O perfil nasce na versão viva e com pasta de cargo
+- Sem matriz da prova, sem plano
+- O progresso é lido pelo id, nunca pela prosa
+- Plano com caixa marcada não se regera
+- Revisão atrasada é absorvida, nunca acumula
 
 **`concurso-afere`** — [skills/concurso-afere/CONVENCOES.md](skills/concurso-afere/CONVENCOES.md)
 

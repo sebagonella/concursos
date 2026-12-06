@@ -1,6 +1,6 @@
 ---
 name: concurso-planeja
-version: 0.1.0
+version: 0.2.0
 description: >
   Use quando o usuário quiser montar o PLANO DE ESTUDO de uma pessoa para um concurso que
   já tem pasta no vault — começando pelo cadastro de quem vai estudar e pelo questionário
@@ -9,12 +9,14 @@ description: >
   `{CARGO}/10-ESTUDO/{PESSOA}/`, porque o progresso é de cada uma: duas pessoas podem
   estudar o mesmo cargo. O questionário sai como nota no vault e como texto para mandar
   por mensagem a quem não usa o Obsidian; a resposta colada na conversa é transcrita e
-  gravada com simulação antes. Nada é planejado sem o perfil respondido, e nada é gerado
-  sem pedido. Nesta versão (0.1.0) a skill cadastra a pessoa e cuida do questionário; o
-  plano do período chega na 0.2.0. Triggers - "montar o plano de estudo da X", "cadastrar
-  quem vai estudar o concurso", "questionário de estudo", "perfil de estudo", "mandar o
-  questionário para a X", "registrar as respostas da X", "rotina de estudo da X", "o
-  perfil da X está completo?".
+  gravada com simulação antes. A cada período, um check-in curto (o tempo de cada dia e o
+  que foi feito do plano anterior) vira o plano daqueles dias: um ciclo pesado pela matriz
+  da prova e pelo nível da pessoa, com revisões espaçadas, simulado completo e discursiva,
+  calculado por script. Nada é planejado sem o perfil e o check-in respondidos, e nada é
+  gerado sem pedido. Triggers - "montar o plano de estudo da X", "plano da semana da X",
+  "cadastrar quem vai estudar o concurso", "questionário de estudo", "perfil de estudo",
+  "mandar o questionário para a X", "registrar as respostas da X", "check-in da X",
+  "rotina de estudo da X", "o que a X fez do plano", "o perfil da X está completo?".
 ---
 
 # concurso-planeja
@@ -23,10 +25,11 @@ Planeja o estudo **de uma pessoa** para um concurso que já existe no vault. O p
 nasce do nada: nasce do perfil que a própria pessoa respondeu e, depois, do que ela fez
 nos planos anteriores e nos simulados.
 
-> **Estado desta versão (0.1.0):** cadastra a pessoa, gera o questionário e grava as
-> respostas. **O plano do período ainda não é gerado** — chega na 0.2.0 (`planejar.py`,
-> com o check-in curto de cada período). Se pedirem o plano agora, diga isso e ofereça o
-> perfil, que é o que ele vai ler.
+> **Estado desta versão (0.2.0):** cadastra a pessoa, cuida do questionário de perfil, do
+> check-in de cada período e monta o plano. **Ainda não:** o painel da pessoa
+> (`00-PAINEL.md`), os temas prováveis de discursiva (o plano aponta para a nota de
+> discursiva do cargo), as fases pela data da prova e o simulado montado do banco de
+> questões (`concurso-simula`) — até lá o simulado é uma prova anterior do cargo.
 
 ## Pré-condições
 
@@ -35,6 +38,11 @@ nos planos anteriores e nos simulados.
 2. A pasta do cargo existe (`{CONCURSO}/{CARGO}/`). A versão leve de um concurso sem edital
    (`gerado_sem: ["pasta do cargo", …]`, como a ANPD prevista) não tem: o perfil nasce
    depois da reconciliação com o edital. O questionário em texto pode ser respondido antes.
+3. Para o **plano**: a matriz da prova do cargo no `.meta.json`
+   (`estrutura_prova_por_cargo[CARGO].objetiva` — quantas questões e quanto vale cada
+   matéria). Quem grava é a concurso-prep: `scripts/matriz_prova.py <CONCURSO> --cargo
+   <CARGO>` (simula; `--aplicar` com o ok do dono). Sem ela o planejador recusa — peso
+   inventado é pior que peso ausente.
 
 Os scripts ficam em `scripts/`, relativos a esta pasta. Todos simulam por padrão, gravam
 só com `--aplicar` e devolvem um JSON no stdout (código 0 = feito ou nada a fazer; 1 = o
@@ -45,7 +53,7 @@ resultado não é o que a simulação previu; 2 = recusado, nada gravado).
 O nome real das pessoas e as respostas delas (rotina, cansaço, ansiedade…) **ficam só no
 vault**. Não vão para o repositório, PR, log, commit nem prompt de subagente. A pasta da
 pessoa usa um **apelido** combinado com o dono. O JSON de respostas que você monta para
-`perfil.py preencher` vai para um arquivo temporário fora do vault e do repositório (a
+`perfil.py preencher` e `checkin.py preencher` vai para um arquivo temporário fora do vault e do repositório (a
 pasta de rascunho da sessão) e é apagado depois.
 
 ## Fluxo
@@ -99,6 +107,63 @@ python3 scripts/perfil.py ler <perfil.md>
 Devolve as respostas normalizadas, a tabela de matérias e as `pendencias`. `completo: true`
 quer dizer que o planejador tem tudo o que precisa.
 
+### 5. O check-in do período
+
+Cada plano cobre um período que a pessoa escolhe (de 1 a 28 dias; uma semana é o usual) e
+nasce de um check-in curto. Crie a nota do período (simule e, com o ok, `--aplicar`):
+
+```bash
+python3 scripts/checkin.py novo --pessoa-dir <…/10-ESTUDO/APELIDO> --inicio AAAA-MM-DD --fim AAAA-MM-DD
+python3 scripts/checkin.py mensagem <checkins/AAAA-MM-DD--AAAA-MM-DD.md>   # para mandar por mensagem
+```
+
+O check-in pergunta o **tempo de cada dia** (e, se quiser, o horário), **o que foi feito
+do plano anterior** — a lista vem pronta, numerada; quem usa o Obsidian pode só marcar as
+caixas no próprio plano —, um assunto difícil para rever e o que mudou. Resposta por
+mensagem: transcreva com as palavras da pessoa num JSON
+`{"dias": {"AAAA-MM-DD": {"tempo": "1h30", "horario": "20h"}}, "campos": {"feitos": "1, 3-5", "rever": "…", "mudou": "…"}}`
+e grave com `checkin.py preencher <nota> --respostas <arquivo.json>` (simula; `--aplicar`).
+Tempo que não se entende ("uma tarde") e número fora da lista são recusados — volte à
+pessoa. Período que cruza outro plano ou check-in é recusado: cada dia é de um plano só.
+
+Se `mudou` disser algo que muda o perfil (rotina, meta, uma matéria que ficou fácil),
+atualize o perfil com `perfil.py preencher --forcar` **antes** de planejar.
+
+### 6. O plano
+
+```bash
+python3 scripts/planejar.py <checkins/AAAA-MM-DD--AAAA-MM-DD.md>            # simula
+python3 scripts/planejar.py <checkins/AAAA-MM-DD--AAAA-MM-DD.md> --aplicar  # grava
+```
+
+A aritmética é do script, e a mesma entrada dá o mesmo plano. Mostre ao dono a `agenda`
+do JSON (dia a dia), o `ciclo` (sessões por matéria), as `pendencias` (o que não coube) e
+os `avisos`. O que o plano agenda, e por quê:
+
+- **Estudo**, uma sessão do tamanho do foco declarado por **unidade**: um assunto
+  aprofundado do tópico (ligado pelo `topico_id` que o assunto declara; o nível
+  `detalhado` antes do `padrão`) ou, sem assunto, o tópico do mapa. Depois, questões da
+  banca. A ordem é a do mapa.
+- **Ciclo, não grade**: cada matéria tem uma fatia proporcional a `pontos na prova ×
+  (1 − domínio)`, com o domínio do nível declarado (0 → 0; 1 → 0,25; 2 → 0,5; 3 → 0,8). A
+  próxima sessão vai para a matéria mais atrasada em relação à sua fatia, contando o que
+  foi **feito**. O que não foi feito volta, de onde parou.
+- **Revisões** de 15 min a +1, +7 e +30 dias do estudo feito, até 1/3 do dia. Atrasada é
+  absorvida pela etapa seguinte; 60 dias depois do estudo a unidade sai das revisões.
+- **Simulado completo** quando vence (`simulado_a_cada_semanas` desde o último feito), no
+  dia com mais tempo que comporte a duração da prova — o dia inteiro é dele —, com uma
+  prova anterior **do cargo** ainda não feita, e a correção no dia seguinte.
+- **Discursiva**, uma a cada 7 dias, se o cargo tem e a pessoa topou.
+- **Revisão pedida** no check-in, no primeiro dia com tempo.
+
+Saem dois arquivos: `planos/<período>.md` (o que a pessoa lê e marca) e
+`planos/<período>.json` (o que é cada item, pelo id). Plano do período que já existe é
+`PULADO`; `--forcar` regera com backup fora do vault, e é recusado se alguma caixa já foi
+marcada — regerar apagaria o progresso.
+
+O que a pessoa fez é lido das caixas do plano (`[x]`; a data do `✅` do plugin Tasks, se
+houver) e dos números de `feitos::` no check-in seguinte. Os dois valem.
+
 ## Quando o edital sai (reconciliação)
 
 A pasta da pessoa fica na versão anterior. Na versão nova, o perfil nasce trazendo as
@@ -113,9 +178,15 @@ Vai o texto das respostas; da tabela, só as matérias que existem nas duas vers
 nova fica como pendência — o nível dela é pergunta para a pessoa. O relatório do
 `reconciliar.py` (concurso-prep) lista as pessoas e traz este comando.
 
+Os planos e check-ins ficam na versão anterior, e o planejador da nova os lê pela cadeia
+`reconciliado_de`: a unidade estudada na prevista, com a mesma chave na oficial, não volta.
+Grave a matriz da prova da oficial (passo 10.4b da concurso-prep) antes do primeiro plano.
+
 ## O que esta skill não faz
 
 - Não lê nem marca as caixas das notas de conteúdo (assuntos, mapas, `99-Status.md`): elas
   são de uma pessoa só, e o progresso de cada pessoa é dela (ver `CONVENCOES.md`).
 - Não cria evento em agenda externa: o plano fica no vault (e no site, quando publicado).
-- Não gera plano nesta versão.
+- Não monta nem corrige simulado a partir de um banco de questões (é da `concurso-simula`,
+  que vem a seguir): o simulado do plano é uma prova anterior do cargo.
+- Não escreve a matriz da prova: lê a que a concurso-prep gravou.

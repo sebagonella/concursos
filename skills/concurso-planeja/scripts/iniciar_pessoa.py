@@ -38,7 +38,8 @@ sys.path.insert(0, str(AQUI))
 import perfil                                               # noqa: E402
 from planeja_comum import (                                 # noqa: E402
     ARQ_PERFIL, PASTA_ESTUDO, RE_SLUG, ErroPlaneja, caminho_legivel, cargos_do_concurso,
-    discursiva_presente, gravar_atomico, ler_meta, materias_do_cargo, pasta_da_pessoa,
+    discursiva_presente, gravar_atomico, ler_meta, materias_do_cargo, nome_do_cargo,
+    pasta_da_pessoa,
     slug_pessoa, substituido_por, tags_da_vizinhanca,
 )
 
@@ -46,18 +47,6 @@ SAIDA_OK, SAIDA_DIVERGIU, SAIDA_RECUSADO = 0, 1, 2
 TEMPLATE = AQUI.parent / "assets" / "templates" / "perfil.md.tpl"
 RE_MARCADOR = re.compile(r"\{[A-Z_]+\}")
 TAG_AREA, TAG_ESTUDO = "area/carreira", "concurso/estudo"
-
-
-def nome_do_cargo(meta: dict, cargo: str) -> str:
-    for c in meta.get("cargos_gerados") or []:
-        if isinstance(c, dict) and c.get("slug") == cargo and c.get("nome_completo"):
-            return str(c["nome_completo"])
-    for c in meta.get("cargos_validados") or []:
-        if isinstance(c, dict) and cargo in (c.get("slug"), c.get("sigla")) and c.get("nome"):
-            return str(c["nome"])
-    if meta.get("cargo_slug") == cargo and isinstance(meta.get("cargo"), str):
-        return meta["cargo"]
-    return cargo
 
 
 def renderizar(meta: dict, concurso: str, cargo: str, pessoa: str, tags: list[str],

@@ -40,9 +40,13 @@ concurso-afere ──> 00-AFERICAO-*.md ──> publica
 concurso-radar ──> _COMUM/09-RADAR/   ──> publica (seção Radar, só leitura)
 
 concurso-planeja ──> {CARGO}/10-ESTUDO/{PESSOA}/ ──> concurso-planeja (o planejador lê o
-                     perfil.md (respostas)           perfil e os planos da própria pessoa);
-                                                     publica (conhece a pasta e não publica)
-lê: .meta.json (materias[].cargos_ids, banca, estrutura_prova) e as tags das notas do cargo
+                     perfil.md (respostas)           perfil, os check-ins e os planos da
+                     checkins/<período>.md           própria pessoa, nesta versão e nas
+                     planos/<período>.md + .json     anteriores); publica (conhece a pasta
+                                                     e não publica)
+lê: .meta.json (materias[].cargos_ids, banca, estrutura_prova, estrutura_prova_por_cargo
+    [CARGO].objetiva), os mapas (`## N. Título`), os assuntos (`topico_id`), as provas
+    anteriores e as tags das notas do cargo
 ```
 
 Uma leitura que **não** existe, e é o engano comum: a `concurso-aprofunda` não abre
@@ -633,3 +637,42 @@ A leitura devolve `respostas` (valores canônicos: listas para escolha múltipla
 para o número de semanas, pares de datas ISO para `datas_sem_estudo`), `materias`,
 `pendencias` (campo ou matéria e o problema) e `completo`. Valor fora das opções é
 pendência, nunca chute.
+
+**O check-in** (`checkins/AAAA-MM-DD--AAAA-MM-DD.md`, um por período, de 1 a 28 dias; o nome
+e o frontmatter dizem o mesmo período, e períodos não se cruzam) é a entrada de cada plano.
+Frontmatter: `tipo: checkin-de-estudo`, `status` (`pendente` → `respondido`), `pessoa`,
+`concurso`, `cargo`, `inicio`, `fim`, `plano_anterior` (o nome do plano cujos itens ele
+lista, ou vazio), `checkin_versao`, `data`, `data_atualizacao`, `tags`. No corpo, o contrato:
+
+- `| dia <!-- dia:AAAA-MM-DD --> | tempo | horário |` — uma linha por dia. O tempo é o que a
+  pessoa escreveu (`1h30`, `50 min`, `0`); a leitura dá minutos, e o que não se entende é
+  pendência.
+- `N. descrição <!-- item:AAAA-MM-DD.N -->` — a lista do plano anterior, numerada, com o id.
+- `feitos::` (os números da lista, `todos` ou `nenhum`; em branco = marcou no plano),
+  `rever::` e `mudou::` (texto livre, opcionais).
+
+**O plano** (`planos/AAAA-MM-DD--AAAA-MM-DD.md` e `.json`, o mesmo período do check-in) é
+gravado pelo `planejar.py` e nunca regerado por cima de caixa marcada. O `.md` é o que a
+pessoa lê e marca: um item por linha, `- [ ] … <!-- plano:AAAA-MM-DD.N -->`. O `.json` diz
+o que é cada item, e é o que o próximo plano lê:
+
+| Campo do item | Valor |
+|---|---|
+| `id` | `AAAA-MM-DD.N` — o dia e a ordem no dia; o mesmo do comentário no `.md` |
+| `data`, `minutos` | o dia planejado e a duração |
+| `tipo` | `estudo`, `revisao`, `simulado`, `correcao`, `revisao_pedida`, `discursiva` |
+| `resumo` | a descrição curta, que o check-in seguinte lista |
+| `materia_id`, `unidade` | (estudo, revisão) a unidade é `materia_id/topico_id[/assunto]` |
+| `topico_id`, `assunto` | (estudo) o tópico do mapa e o assunto aprofundado, ou `null` |
+| `etapa` | (revisão) 1, 7 ou 30 |
+| `prova` | (simulado) o nome do PDF da prova anterior usada, ou `null` |
+
+Além dos itens: `planejador_versao`, `pessoa`, `concurso`, `cargo`, `inicio`, `fim`,
+`data`, `entradas` (o SHA-256 do perfil e do check-in e a data da matriz) e o `ciclo` e as
+`pendencias` do período.
+
+**O que foi feito** é a união de duas fontes, sempre pelo id: a caixa marcada no plano
+(`[x]`; o `[-]` do plugin Tasks é cancelado e não conta), com a data do `✅ AAAA-MM-DD` que o
+plugin escreve, ou a data planejada; e o número em `feitos::` do check-in. A leitura segue a
+cadeia `reconciliado_de`: a pasta da pessoa numa versão anterior do concurso é lida, nunca
+escrita.
