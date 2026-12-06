@@ -3,9 +3,11 @@
 Etapa 3: transforma a estrutura de um concurso no vault em **site estático**
 navegável. Publica todo o conteúdo abaixo da pasta do concurso — edital, análise da
 banca, cronograma, mapas de matéria, materiais e leis, histórico, sinergia,
-discursiva, títulos e o aprofundamento — com mídias embutidas (podcast, mapa mental,
-vídeo, report), quiz de flashcards e os pacotes do NotebookLM. Uso local/rede
-doméstica; site só leitura (o vault é a fonte de verdade).
+discursiva, títulos e o aprofundamento — com os seis recursos do NotebookLM **por
+link** (resumo em áudio, resumo em vídeo, mapa mental, cartões de estudo, teste e
+relatório; nenhuma mídia é copiada), quiz de flashcards e os prompts do pacote do
+NotebookLM prontos para copiar. Uso local/rede doméstica; site só leitura (o vault é
+a fonte de verdade).
 
 ```bash
 # coletar o modelo do site a partir de um concurso
@@ -24,7 +26,7 @@ edital) e **Estudo** (os assuntos aprofundados). No Plano, cada tópico traz o l
 do edital e o checklist derivado à vista, e a um clique o material recomendado, as
 pegadinhas da banca, a meta de questões e o que mais o mapa tiver escrito.
 
-Versão atual: **0.26.0** — o quiz lê os flashcards como o plugin Spaced Repetition lê: aceita o separador `?`, frente e verso de várias linhas e `:::`; contador e quiz usam o mesmo leitor, e baralho sem cartão legível sai em aviso e em `baralhos_sem_cartao`. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
+Versão atual: **0.27.0** — os recursos do NotebookLM viram **link**: seis por aprofundamento, com botão "Abrir" ou o caminho até o prompt. Nenhuma mídia é copiada (a que sobrar nas pastas é contada no JSON do build), endereço fora do NotebookLM vira aviso, e o site é só leitura garantido por teste. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
 que é o que permite ao `deploy.sh` reconstruir todo o build antes de enviar — sem isso,
 concurso construído numa sessão anterior era republicado com o conteúdo daquela data).
 Na 0.13.0: a ficha do aprofundamento mostra onde **cada** fonte foi

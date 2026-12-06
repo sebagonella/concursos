@@ -2,6 +2,67 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.27.0] - 2026-12-05
+
+O recurso do NotebookLM deixa de ser um arquivo no vault e passa a ser um **link**.
+Vem junto com a `concurso-aprofunda` 0.19.0, que é quem escreve os links no pacote.
+
+### Mudado
+- **Os recursos vêm dos seis campos de link do pacote** (`notebooklm_link_audio`,
+  `_video`, `_mapa_mental`, `_cartoes`, `_teste`, `_relatorio`), não mais da
+  presença de arquivo na pasta. No modelo, `midias` (8 tipos, nome de arquivo) deu
+  lugar a `recursos` (6 chaves, link ou `null`), no assunto — a união dos
+  aprofundamentos — e em cada aprofundamento.
+- **Nenhuma mídia é copiada para o build e nenhuma rota de mídia é registrada.** O
+  site copiava cada arquivo a cada build (um podcast passava de 70 MB), embutia
+  áudio, vídeo e imagem do mapa, e colava o `report-*.md` no fim do resumo. Saem a
+  pasta `media/<id>/`, os players, o lightbox do mapa e o botão de baixar mídia.
+- **Bloco "Recursos no NotebookLM" em cada aprofundamento**: os seis recursos, cada
+  um com **Abrir** (`target="_blank" rel="noopener noreferrer"`) quando há link ou
+  **ver prompt**, que leva ao cartão daquele prompt na página do pacote. A âncora do
+  prompt leva o aprofundamento (`prompt-<recurso>--<id>`), e o JS abre a aba certa
+  quando o alvo está numa aba fechada.
+- **Página do pacote com os seis prompts**, botão de copiar em cada um e o link do
+  que já foi gerado. Saem "Salvar como `<arquivo>`", o checklist e a frase "Nada
+  gerado ainda" — sem link não se afirma que nada foi gerado, só que nenhum link foi
+  registrado. Entra o estado do notebook (`notebooklm_status`), que era coletado e
+  nunca exibido.
+- Selos do card e da página do assunto refletem os links; `n_com_podcast` virou
+  `n_com_audio` e `n_com_midia` virou `n_com_recurso`.
+- `notebooklm_url` passa pela mesma conferência de endereço dos links de recurso.
+
+### Adicionado
+- **Conferência do endereço na leitura**: só `https` e só `notebook.google.com` ou
+  `notebooklm.google.com`, exatos. O que não passa não vira botão e entra em
+  `avisos`, no modelo e no JSON de resultado do build.
+- **Mídia baixada ainda nas pastas é ignorada e contada**: `midia_local_ignorada`
+  (`arquivos`, `bytes`, `pastas`) no modelo e no JSON do build, e `midia_local` em
+  cada aprofundamento. Reconhecida pelos prefixos do `CATALOGO_MIDIAS`, inclusive
+  `report-*.md`.
+- **Leitura do pacote do formato anterior** (0.18.0: quatro seções, `arquivo_*`,
+  "Arquivos gerados", checklist): os quatro prompts são publicados, a página diz
+  quais recursos ficaram sem prompt e avisa que o roteiro de baixar não vale mais.
+  Estados antigos (`completo`, `parcial`, com ou sem aspas) são exibidos como estão.
+- `scripts/recursos_notebooklm.py`, cópia sincronizada da `concurso-aprofunda`.
+- Convenção **"O site mostra; quem marca é o vault"**, com o teste que a garante: o
+  HTML e o JS gerados não têm `<form`, `<input`, `<textarea`, `<select`, `fetch(`,
+  `XMLHttpRequest` nem `sendBeacon`, e o único uso de `localStorage` é o tema.
+
+### Corrigido
+- Seção avulsa do pacote cujo título coincidisse com a chave de um recurso (uma
+  seção "Audio" do usuário) herdaria o link dele: a chave do cartão avulso passa a
+  levar o prefixo `extra-`.
+- `test_pack_antigo_sem_as_chaves_novas_nao_quebra` escrevia o pacote antigo na pasta
+  do **assunto** e conferia a página do pacote da fixture, que continuava lá — o
+  assert final passava sem olhar para o pacote antigo.
+
+### Testes
+- A fixture passa a gerar o pacote com o **gerador real** (`notebooklm_pack.py`) e a
+  registrar os links com o **registrador real** (`registrar_recurso.py`), por linha
+  de comando; antes preenchia o template à mão sob um frontmatter de duas linhas.
+- `examples/site-model-exemplo.json` regerado da fixture (estava no layout legado).
+- 196 testes (eram 189).
+
 ## [0.26.0] - 2026-12-05
 
 ### Corrigido

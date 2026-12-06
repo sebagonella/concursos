@@ -1,6 +1,7 @@
 /* site.js — interações mínimas do site de estudo.
-   Sem dependências, sem armazenamento: o site é só leitura (o progresso
-   de verdade vive no vault). O quiz é prática rápida, não revisão espaçada. */
+   Sem dependências e sem rede: o site é só leitura (o progresso de verdade vive
+   no vault). Nada é enviado nem marcado daqui, e a única coisa guardada no
+   navegador é a escolha do tema. O quiz é prática rápida, não revisão espaçada. */
 
 (function () {
   "use strict";
@@ -79,26 +80,6 @@
     if (pos) pos.setAttribute("aria-live", "polite");
 
     mostrar();
-  }
-
-  /* ---------------- Lightbox do mapa mental ---------------- */
-  function iniciarLightbox() {
-    var caixa = document.querySelector(".lightbox");
-    if (!caixa) return;
-    var alvo = caixa.querySelector("img");
-
-    document.querySelectorAll(".mapa-mental img").forEach(function (img) {
-      img.addEventListener("click", function () {
-        alvo.src = img.src;
-        caixa.classList.add("aberto");
-      });
-    });
-
-    function fechar() { caixa.classList.remove("aberto"); }
-    caixa.addEventListener("click", fechar);
-    document.addEventListener("keydown", function (ev) {
-      if (ev.key === "Escape") fechar();
-    });
   }
 
   /* ---------------- Tema claro / escuro ----------------
@@ -203,14 +184,31 @@
                 bloco.getAttribute("data-aprof") === alvo);
             });
           }
-          // pausa mídia do bloco que saiu de vista
-          document.querySelectorAll(
-            ".aprof:not(.ativo) audio, .aprof:not(.ativo) video," +
-            ".visao:not(.ativo) audio, .visao:not(.ativo) video"
-          ).forEach(function (m) { try { m.pause(); } catch (e) {} });
         });
       });
     });
+  }
+
+  /* ---------------- Âncora dentro de aba fechada ----------------
+     "ver prompt" leva da página do assunto ao cartão do prompt na página do
+     pacote, que tem uma aba por aprofundamento. Âncora dentro de aba fechada não
+     rola a lugar nenhum (o painel está com `display: none`), então a aba que
+     contém o alvo é aberta antes. Roda DEPOIS de `iniciarSeletorAprof`, que é
+     quem liga o clique das abas. Nada é guardado. */
+  function iniciarAncoraEmAba() {
+    var id = "";
+    try { id = decodeURIComponent((window.location.hash || "").slice(1)); }
+    catch (e) { return; }
+    if (!id) return;
+    var alvo = document.getElementById(id);
+    var painel = alvo && alvo.closest(".aprof");
+    if (!painel || painel.classList.contains("ativo")) return;
+    var chave = painel.getAttribute("data-aprof");
+    var abas = document.querySelectorAll(".seletor-aprof .aba[data-alvo]");
+    for (var i = 0; i < abas.length; i++) {
+      if (abas[i].getAttribute("data-alvo") === chave) { abas[i].click(); break; }
+    }
+    alvo.scrollIntoView();
   }
 
   /* ---------------- Copiar prompt ----------------
@@ -308,9 +306,9 @@
   document.addEventListener("DOMContentLoaded", function () {
     iniciarTema();
     iniciarSeletorAprof();
+    iniciarAncoraEmAba();
     iniciarCopiar();
     iniciarDetalhesDoPlano();
     document.querySelectorAll(".quiz").forEach(iniciarQuiz);
-    iniciarLightbox();
   });
 })();
