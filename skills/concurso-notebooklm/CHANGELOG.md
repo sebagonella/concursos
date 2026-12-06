@@ -46,10 +46,14 @@ da `notebooklm-py` 0.7.3, e as formas de JSON e do endereço, no código-fonte d
   nunca escolha — nem com `--forcar`; link diferente já registrado não é trocado sem
   `--forcar`, que guarda o pacote num `.bak`. `--dry-run` lê o notebook e não escreve
   nada. Acha também o mapa mental feito à mão, e o notebook criado à mão (de que o
-  pacote só tem o `notebooklm_url`).
+  pacote só tem o `notebooklm_url`). E recupera a geração que a coleta deu por
+  perdida depois do teto de 6 h e que só tinha demorado: a mensagem da desistência
+  passa a mandar conferir antes de pedir de novo.
 - **Compartilhamento com pessoas**: as contas ficam em `<CONCURSO>/.notebooklm.json`
   (`{"compartilhar_com": [...]}`), no vault. O `nlm_run.py` compartilha o notebook que
-  cria e o `nlm_conferir.py` o que confere, como leitor
+  cria (logo depois de criar, antes de subir as fontes: se o envio de uma fonte cai,
+  a execução seguinte já não o trata como recém-criado) e o `nlm_conferir.py` o que
+  confere, como leitor
   (`share add --permission viewer --no-notify`), só para quem ainda não tem acesso
   (`share status`). `--sem-compartilhar` pula; `--concurso-dir` diz a raiz quando ela
   não se acha pelo `.meta.json`. **Nenhuma conta aparece** em stdout, stderr, JSON,

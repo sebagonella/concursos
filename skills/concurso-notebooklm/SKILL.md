@@ -153,7 +153,9 @@ Coletar antes ou depois de retomar dá no mesmo. O que não pode é não coletar
 em voo só vira link pela `nlm_coleta.py`, e o `nlm_run.py` termina lembrando disso
 sempre que há geração em voo nos pacotes que percorreu — inclusive quando para na
 quota. Tarefa que segue pendente **6 h** depois do pedido é dada por perdida pela
-coleta e volta a ser pedida no run seguinte; `--ignorar-idade` a segura.
+coleta e voltaria a ser pedida no run seguinte; `--ignorar-idade` a segura. **Antes
+de pedir de novo, rode `nlm_conferir.py`**: "perdida" pode ser só "demorou", e se o
+recurso estiver no notebook o link é registrado e ele não é regerado.
 
 Pacote sem recurso a pedir **e** sem notebook não é tocado — nem notebook, nem fontes —
 e sai no JSON, em `sem_nada_a_fazer`, com o motivo. Para só criar o notebook e subir
