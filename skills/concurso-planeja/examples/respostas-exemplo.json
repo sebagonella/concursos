@@ -1,0 +1,27 @@
+{
+  "campos": {
+    "nome_no_plano": "Pessoa A",
+    "compromissos_fixos": "trabalho de segunda a sexta, das 8h às 17h",
+    "horas_semana": "de 5 a 10 h",
+    "melhor_horario": "noite, manhã",
+    "foco_minutos": "50 min",
+    "datas_sem_estudo": "24/12 a 01/01; 15/02",
+    "concursos_anteriores": "nunca",
+    "conhece_banca": "não",
+    "formacao_experiencia": "administração; atendimento em loja",
+    "como_aprende": "videoaula, questões",
+    "onde_estuda": "celular, papel",
+    "tem_impressora": "sim",
+    "anki": "aceito usar",
+    "simulado_a_cada_semanas": "3",
+    "simulado_curto": "sim",
+    "discursiva_ja_treinou": "não",
+    "discursiva_por_semana": "sim",
+    "meta": "passar nesta edição",
+    "observacoes": "rende pouco depois das 22h"
+  },
+  "materias": {
+    "lingua-portuguesa": {"nivel": 2, "gosta": "sim"},
+    "vendas-e-negociacao": {"nivel": 1, "gosta": "não"}
+  }
+}

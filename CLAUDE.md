@@ -6,13 +6,14 @@
 
 ## O que é este projeto
 
-Coleção de 6 skills que automatizam a preparação para concursos públicos brasileiros gerando conteúdo estruturado no vault (`30_AREAS/CARREIRA/CONCURSOS/`):
+Coleção de 7 skills que automatizam a preparação para concursos públicos brasileiros gerando conteúdo estruturado no vault (`30_AREAS/CARREIRA/CONCURSOS/`):
 1. **`concurso-prep`** (Etapa 1): edital → cronograma, mapas por matéria, análise de banca, histórico, leis e sinergias (suporta previsto e retificação).
 2. **`concurso-aprofunda`** (Etapa 2): livro de referência → `.md` por assunto (Modelo 2, sem texto integral), flashcards e pacote NotebookLM.
 3. **`concurso-publica`** (Etapa 3): concurso → site estático só leitura em Python (sem Node; vault é a única fonte de verdade).
 4. **`concurso-notebooklm`** (opcional sobre Etapa 2): executa pacotes via `notebooklm-py` (não-oficial; modo manual sempre completo).
 5. **`concurso-afere`** (Etapa 5): prova real + gabarito → mede cobertura por nível `padrao`/`detalhado` (script prepara, agente julga).
 6. **`concurso-radar`** (fora do fluxo de etapas, 1x ao dia sem interação): fontes de notícia e atos oficiais → linha do tempo e notas em `_COMUM/09-RADAR/` (coletor sem IA, agente classifica, gravador escreve; só informa, nunca reconcilia).
+7. **`concurso-planeja`** (por pessoa, sob demanda): questionário de perfil → `{CARGO}/10-ESTUDO/{PESSOA}/` (perfil na nota do vault ou por mensagem, transcrito com simulação; o plano do período vem na 0.2.0). O progresso é de cada pessoa, nunca das caixas das notas de conteúdo.
 
 ## Tabela de despacho (leia sob demanda antes de agir)
 
@@ -97,6 +98,14 @@ mesmo nos dois lugares, então dá para saltar direto.
 - Selo de recurso no card só para o que existe
 - Índice de nomes é para wikilink; navegação é calculada
 - Cores só via variáveis de tema
+
+**`concurso-planeja`** — [skills/concurso-planeja/CONVENCOES.md](skills/concurso-planeja/CONVENCOES.md)
+
+- O progresso é da pessoa, não da nota de conteúdo
+- A pergunta mora num lugar só
+- Resposta fora das opções é pendência, nunca chute
+- Nome de pessoa só no vault
+- O perfil nasce na versão viva e com pasta de cargo
 
 **`concurso-afere`** — [skills/concurso-afere/CONVENCOES.md](skills/concurso-afere/CONVENCOES.md)
 

@@ -4195,6 +4195,30 @@ def test_pasta_conhecida_e_nao_publicada_nao_gera_aviso():
         assert _rodar(limpo)["avisos"] == []
 
 
+def test_estudo_por_pessoa_e_conhecido_e_fica_fora_do_site_e_da_barra():
+    """`{CARGO}/10-ESTUDO/{PESSOA}/` é da concurso-planeja: perfil, planos e simulados
+    de UMA pessoa. Até a 0.29.0 a pasta virava aviso de "fora da árvore" a cada build;
+    e as caixas dos planos não podem entrar na barra do cargo, onde somariam o
+    progresso de duas pessoas que estudam o mesmo cargo."""
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026")
+        antes = {e["nome"]: e.get("progresso_tarefas") for e in _escopos(_rodar(base))}
+        pessoa = base / "CARGO-X" / "10-ESTUDO" / "PESSOA-A"
+        (pessoa / "planos").mkdir(parents=True)
+        (pessoa / "perfil.md").write_text(
+            "---\ntipo: perfil-de-estudo\nstatus: pendente\n---\n\n# Perfil PERFIL-NAO-PUBLICAR\n\n"
+            "horas_semana:: 5-10\n", encoding="utf-8")
+        (pessoa / "planos" / "2026-12-07--2026-12-13.md").write_text(
+            "# Plano\n\n- [x] estudar\n- [ ] revisar\n- [ ] questões\n", encoding="utf-8")
+        out = Path(d) / "site"
+        r = _construir(base, out)
+        assert _avisos_de_arvore(r["avisos"]) == [], r["avisos"]
+        todo = "\n".join(p.read_text(encoding="utf-8") for p in out.rglob("*.html"))
+        assert "PERFIL-NAO-PUBLICAR" not in todo, "o perfil da pessoa foi publicado"
+        depois = {e["nome"]: e.get("progresso_tarefas") for e in _escopos(_rodar(base))}
+        assert depois == antes, f"as caixas do plano da pessoa entraram na barra: {antes} → {depois}"
+
+
 def test_pasta_da_raiz_sem_nada_reconhecido_vira_um_aviso_so():
     """Na raiz toda pasta é candidata a escopo; a que não tem seção nem matéria
     era descartada calada. Um aviso pela pasta — não um por filho dela."""

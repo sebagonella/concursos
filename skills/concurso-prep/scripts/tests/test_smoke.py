@@ -2429,6 +2429,35 @@ def test_reconciliar_aponta_o_transporte_do_radar_e_para_de_apontar_quando_feito
             "radar já levado não é pendência"
 
 
+def test_reconciliar_aponta_o_perfil_de_cada_pessoa_e_para_quando_levado():
+    """O estudo por pessoa (`{CARGO}/10-ESTUDO/{PESSOA}/`, da concurso-planeja) fica na
+    anterior; até a 1.19.1 o relatório nem o mencionava, e o perfil de quem estudava a
+    prevista sumia de vista no dia do edital. Um comando por pessoa, e a pendência sai
+    quando o perfil já existe na nova."""
+    with tempfile.TemporaryDirectory() as d:
+        ant, nova = _par_para_reconciliar(Path(d) / "c")
+        for pessoa in ("PESSOA-A", "PESSOA-B"):
+            pp = ant / "CARGO-X" / "10-ESTUDO" / pessoa / "perfil.md"
+            pp.parent.mkdir(parents=True)
+            pp.write_text("---\ntipo: perfil-de-estudo\n---\n\nhoras_semana:: 5-10\n", encoding="utf-8")
+        (nova / "CARGO-X").mkdir(parents=True, exist_ok=True)
+        r, j = _reconciliar("--anterior", ant, "--nova", nova)
+        assert r.returncode == 0, r.stdout + r.stderr
+        pl = [p for p in j["pendencias_de_outras_skills"] if p["skill"] == "concurso-planeja"]
+        assert len(pl) == 1 and "CARGO-X/PESSOA-A, CARGO-X/PESSOA-B" in pl[0]["o_que"], pl
+        cmds = pl[0]["comando"].split("\n")
+        assert len(cmds) == 2 and all("iniciar_pessoa.py" in c and "--cargo CARGO-X" in c
+                                      and f"--concurso-dir {nova.resolve()}" in c for c in cmds), cmds
+        assert f"--copiar-respostas-de {ant.resolve()}/CARGO-X/10-ESTUDO/PESSOA-A/perfil.md" in cmds[0], cmds
+
+        levado = nova / "CARGO-X" / "10-ESTUDO" / "PESSOA-A" / "perfil.md"
+        levado.parent.mkdir(parents=True)
+        levado.write_text("x", encoding="utf-8")
+        r, j = _reconciliar("--anterior", ant, "--nova", nova)
+        pl = [p for p in j["pendencias_de_outras_skills"] if p["skill"] == "concurso-planeja"]
+        assert len(pl) == 1 and "PESSOA-A" not in pl[0]["o_que"] and "PESSOA-B" in pl[0]["o_que"], pl
+
+
 def test_reconciliar_conflito_fica_o_da_nova_e_forcar_guarda_no_backup():
     with tempfile.TemporaryDirectory() as d:
         ant, nova = _par_para_reconciliar(Path(d) / "c")

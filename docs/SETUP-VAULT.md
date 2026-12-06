@@ -40,6 +40,9 @@ referência única e é conferida por teste contra o código:
 │       ├── 02-CRONOGRAMA/
 │       ├── 03-MAPAS-MATERIAS/  # mapas específicos do cargo (.md planos)
 │       ├── 07-DISCURSIVA/
+│       ├── 10-ESTUDO/          # uma pasta por pessoa (concurso-planeja)
+│       │   └── PESSOA-A/
+│       │       └── perfil.md   # questionário de perfil respondido
 │       └── 99-Status.md
 └── BB_2027_PREVISTO/           # concurso sem edital ainda
 ```

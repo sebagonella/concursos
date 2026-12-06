@@ -399,7 +399,7 @@ concurso-prep/
 
 ## 📜 Changelog
 
-Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.19.1** — o relatório da reconciliação traz o comando que leva o radar para a pasta nova (`radar_transportar.py`, da `concurso-radar`). Na 1.19.0: a reconciliação não renomeia mais pasta; a oficial nasce ao lado, a versão vira metadado (`versoes.py`) e `reconciliar.py` amarra as duas, sem escrever na anterior.
+Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.19.2** — o relatório da reconciliação lista as pessoas com perfil de estudo na versão anterior (`10-ESTUDO/`, da `concurso-planeja`) e traz o comando que leva o perfil de cada uma; na 1.19.1, o comando do transporte do radar.
 
 ---
 

@@ -13,9 +13,10 @@ Skills do [Claude Code](https://claude.com/claude-code) que automatizam a prepar
 | **`concurso-publica`** | 3 | Do **vault** → site estático navegável com **todo** o conteúdo do concurso, espelhando a organização em COMUM e cargos: edital, cronograma, mapas de matéria, leis, histórico, sinergia, discursiva e o aprofundamento — com os recursos do NotebookLM a um link de distância, flashcards como quiz e os prompts do pacote a um toque. Só leitura: nada se marca nem se envia pelo site |
 | **`concurso-notebooklm`** | 3+ | Executa os pacotes NotebookLM que a Etapa 2 deixou prontos: cria o notebook, sobe as fontes, gera os recursos **pedidos** (áudio, vídeo, relatório, cartões e teste — nada sem pedido explícito) e registra no pacote o **link** de cada um. Nada é baixado. Confere notebooks que já existem, preenchendo os links que faltam, e os compartilha com as contas do concurso. **Opcional** — o modo manual continua valendo, e a biblioteca usada não é oficial |
 | **`concurso-afere`** | 5 | Mede o material já aprofundado contra a **prova real** (caderno + gabarito oficial): quantas questões o conteúdo responde, por nível `padrao`/`detalhado`, onde falha e o que corrigir. Afere uma matéria, várias ou todas as de um cargo |
+| **`concurso-planeja`** | — | Plano de estudo **por pessoa**: cada pessoa que estuda um cargo tem a própria pasta (`10-ESTUDO/{PESSOA}/`) e responde um **questionário de perfil** — rotina, horas por semana, nível em cada matéria do cargo, como aprende, simulados, discursiva e meta —, na nota do vault ou por mensagem. Nesta versão cadastra a pessoa e cuida do questionário; o plano do período vem em seguida |
 | **`concurso-radar`** | — | Acompanha **notícias e atos oficiais** do concurso (feeds de imprensa, busca do gov.br, contrato no PNCP, arquivo no site da banca) e registra o que há de novo numa linha do tempo, com fonte, data e se está confirmado em fonte oficial. Roda uma vez por dia sem interação e só chama a IA quando há item novo. **Só informa** — não reconcilia edital nem mexe no plano de estudo |
 
-Cada etapa consome a saída da anterior; a `concurso-radar` corre ao lado, sem etapa.
+Cada etapa consome a saída da anterior; a `concurso-radar` corre ao lado, sem etapa, e a `concurso-planeja` é de cada pessoa que estuda.
 
 ## O fluxo, do edital ao site no ar
 
@@ -271,6 +272,7 @@ Cada skill tem a mesma anatomia: `SKILL.md` é o orquestrador que o Claude execu
 | `concurso-notebooklm` | [`SKILL.md`](skills/concurso-notebooklm/SKILL.md) | [`README.md`](skills/concurso-notebooklm/README.md) | [`CHANGELOG.md`](skills/concurso-notebooklm/CHANGELOG.md) |
 | `concurso-afere` | [`SKILL.md`](skills/concurso-afere/SKILL.md) | [`README.md`](skills/concurso-afere/README.md) | [`CHANGELOG.md`](skills/concurso-afere/CHANGELOG.md) |
 | `concurso-radar` | [`SKILL.md`](skills/concurso-radar/SKILL.md) | [`README.md`](skills/concurso-radar/README.md) | [`CHANGELOG.md`](skills/concurso-radar/CHANGELOG.md) |
+| `concurso-planeja` | [`SKILL.md`](skills/concurso-planeja/SKILL.md) | [`README.md`](skills/concurso-planeja/README.md) | [`CHANGELOG.md`](skills/concurso-planeja/CHANGELOG.md) |
 
 ### Subagents da Etapa 1
 

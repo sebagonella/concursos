@@ -1161,6 +1161,11 @@ ARVORE = (
     # o radar é notícia: consulta-se, não se estuda — e por isso fica por último
     Entrada("escopo", "09-RADAR/", "concurso-radar", True, "seção Radar",
             ("09", "Radar", "radar", "consulta", "radar")),
+    # o estudo é por pessoa: as caixas dos planos são o progresso de UMA pessoa, e
+    # somá-las à barra do cargo misturaria duas pessoas que estudam o mesmo cargo
+    Entrada("escopo", "10-ESTUDO/", "concurso-planeja", False,
+            "estudo por pessoa (perfil, planos, simulados): dado pessoal, fora da barra "
+            "do cargo; a página de estudo por pessoa ainda não existe"),
     Entrada("escopo", "99-Status.md", "concurso-prep", False,
             "lido para a barra de tarefas do escopo; não vira página"),
 )
