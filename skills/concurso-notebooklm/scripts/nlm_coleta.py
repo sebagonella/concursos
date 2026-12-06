@@ -1,22 +1,27 @@
 #!/usr/bin/env python3
 """
-nlm_coleta.py — baixa o que ficou pronto e salva com o nome que o site reconhece.
+nlm_coleta.py — registra no pacote o LINK de cada recurso que ficou pronto.
 
     nlm_coleta.py --aprofundamento <.../assuntos/crase/padrao--pestana>
     nlm_coleta.py --assuntos-dir <.../lingua-portuguesa/assuntos>
     nlm_coleta.py --assuntos-dir <...> --nivel padrao --assunto crase
 
-Roda quantas vezes quiser: o que já está no disco é pulado, e o que ainda está
-gerando continua no sidecar para a próxima passada.
+Nada é baixado: o recurso fica no notebook, e o que se grava é o endereço dele, em
+`notebooklm_link_<recurso>` — o mesmo campo que o `registrar_recurso.py` da
+`concurso-aprofunda` grava à mão, e que o site transforma no botão "Abrir".
+
+Roda quantas vezes quiser: o que já foi registrado sai do sidecar, e o que ainda
+está gerando continua nele para a próxima passada.
+
+Link DIFERENTE já registrado para o recurso não é trocado: vira pendência no JSON,
+com os dois endereços. A exceção é a geração pedida com `--forcar` no `nlm_run`,
+que substitui o link anterior e guarda o pacote como estava num `.bak`.
 
 Tarefa que segue pendente além do teto (`executor.IDADE_MAXIMA_H` horas de relógio
 depois do pedido) é dada por perdida e sai do sidecar — o `nlm_run` seguinte a pede
 de novo. `--ignorar-idade` segura a tarefa, para a geração que só está demorando.
 
-A extensão do arquivo salvo sai dos BYTES, não da declaração — o site casa prefixo e
-extensão, então nome errado não vira outro tipo de mídia, vira invisível.
-
-Códigos de saída: 0 tudo coletado · 1 rede/auth · 2 degradação parcial ·
+Códigos de saída: 0 tudo coletado · 1 rede/auth · 2 degradação parcial ou pendência ·
 3 argumentos inválidos.
 """
 from __future__ import annotations
@@ -31,20 +36,13 @@ sys.path.insert(0, str(AQUI))
 
 import executor as exe_mod      # noqa: E402
 import pacote as pac_mod        # noqa: E402
-import plano as plano_mod       # noqa: E402
 import porta as porta_mod       # noqa: E402
-from nlm_run import pacotes_alvo  # noqa: E402
+from nlm_run import alvo_e_filtros, identificar, pacotes_alvo  # noqa: E402
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    alvo = ap.add_mutually_exclusive_group(required=True)
-    alvo.add_argument("--assuntos-dir", type=Path)
-    alvo.add_argument("--aprofundamento", type=Path)
-    ap.add_argument("--assunto", action="append", default=[],
-                    help="restringe a estes slugs (repetível; com --assuntos-dir)")
-    ap.add_argument("--nivel", choices=plano_mod.NIVEIS, default=None,
-                    help="só os aprofundamentos deste nível (com --assuntos-dir)")
+    alvo_e_filtros(ap)
     ap.add_argument("--ignorar-idade", action="store_true",
                     help="não desistir de tarefa antiga (padrão: desiste "
                          f"{exe_mod.IDADE_MAXIMA_H} h depois do pedido)")
@@ -71,8 +69,7 @@ def main() -> int:
         print(json.dumps({
             "modo": "dry-run",
             "com_tarefas_em_voo": len(pendentes),
-            "itens": [{"assunto": p.pasta.parent.name,
-                       "pacote": p.pasta.name,
+            "itens": [{**identificar(p),
                        "tarefas": [{"tipo": t["tipo"], "pedido_em": t.get("pedido_em")}
                                    for t in ts]}
                       for p, ts in pendentes],
@@ -80,7 +77,7 @@ def main() -> int:
         return 0
 
     if not pendentes:
-        print(json.dumps({"coletadas": 0,
+        print(json.dumps({"registrados": 0,
                           "nota": "nenhuma geração em voo — nada a coletar"},
                          indent=2, ensure_ascii=False))
         return 0
@@ -98,7 +95,7 @@ def main() -> int:
         sys.stderr.write(f"AVISO: {aviso}\n\n")
 
     porta = porta_mod.PortaCLI(args.executavel)
-    itens, baixadas, falhou, rels = [], 0, False, []
+    itens, registrados, pendencias, rels = [], 0, 0, []
     for pac, _ in pendentes:
         try:
             rel = exe_mod.coletar(pac, porta, forcar_idade=args.ignorar_idade)
@@ -106,26 +103,31 @@ def main() -> int:
             sys.stderr.write(f"ERRO de rede/auth em {pac.pasta.name}: {e}\n")
             return 1
         rels.append(rel)
-        baixadas += len(rel.baixadas)
-        falhou = falhou or bool(rel.falhas)
-        itens.append({"assunto": pac.pasta.parent.name,
-                      "pacote": pac.pasta.name, "baixadas": rel.baixadas,
+        registrados += len(rel.registrados)
+        pendencias += len(rel.pendencias)
+        itens.append({**identificar(pac), "registrados": rel.registrados,
+                      "inalterados": rel.inalterados, "pendencias": rel.pendencias,
                       "falhas": rel.falhas,
-                      "ainda_gerando": pac_mod.ler(pac.caminho).status == "gerando"})
+                      # o que diz se ainda há o que esperar é o sidecar: o estado do
+                      # pacote pode seguir `conferir` com uma geração em voo
+                      "ainda_gerando": bool(exe_mod.em_voo(pac.pasta))})
 
-    saida = {"coletadas": baixadas, "itens": itens}
+    saida = {"registrados": registrados, "itens": itens}
     if aviso:
         saida["aviso_versao"] = aviso
     print(json.dumps(saida, indent=2, ensure_ascii=False))
     if any(i["ainda_gerando"] for i in itens):
         sys.stderr.write("\nAinda há geração em voo. Rode este mesmo comando de novo "
                          "em alguns minutos.\n")
-    elif baixadas:
-        sys.stderr.write("\nPronto. Republique o site para o material aparecer:\n"
+    elif registrados:
+        sys.stderr.write("\nPronto: os links estão no pacote. Republique o site para "
+                         "os botões aparecerem:\n"
                          "  skills/concurso-publica — site_collector + site_builder\n")
+    if pendencias:
+        sys.stderr.write(f"\nATENÇÃO: {pendencias} recurso(s) ficaram SEM registro porque "
+                         "o pacote já tem outro link — veja `pendencias` no JSON.\n")
     # Mesmo motivo do nlm_run: o código de saída é do relatório, não recomputado.
-    pior = max((r.codigo_saida for r in rels), default=0)
-    return max(pior, 2) if falhou else pior
+    return max((r.codigo_saida for r in rels), default=0)
 
 
 if __name__ == "__main__":

@@ -1,26 +1,28 @@
 #!/usr/bin/env python3
 """
-nlm_run.py — cria o notebook, sobe as fontes e dispara as gerações.
+nlm_run.py — cria o notebook, sobe as fontes e dispara as gerações PEDIDAS.
 
-    # um aprofundamento
+    # ver como está cada recurso — não gera nada, não toca a rede
     nlm_run.py --aprofundamento <.../assuntos/crase/padrao--pestana>
-    # a matéria inteira
-    nlm_run.py --assuntos-dir <.../lingua-portuguesa/assuntos> --leis-dir <...>
+    # pedir recursos: nada é gerado sem `--recursos`
+    nlm_run.py --aprofundamento <...> --recursos audio
+    nlm_run.py --assuntos-dir <.../lingua-portuguesa/assuntos> --leis-dir <...> \
+        --recursos audio:debate,relatorio,cartoes,teste
     # só um nível, só alguns assuntos, no máximo 10 pacotes com trabalho
-    nlm_run.py --assuntos-dir <...> --nivel padrao --assunto crase --limite 10
-    # escolher o que gerar (padrão: podcast:deep-dive)
-    nlm_run.py --aprofundamento <...> --midias podcast:debate,report
-    # conferir sem tocar em nada
-    nlm_run.py --assuntos-dir <...> --dry-run
+    nlm_run.py --assuntos-dir <...> --recursos tudo --nivel padrao --assunto crase --limite 10
+    # conferir o plano sem tocar em nada
+    nlm_run.py --assuntos-dir <...> --recursos video --dry-run
 
 NÃO espera a geração terminar: são minutos por item, e 66 itens seriam horas com um
-processo segurando a sessão. Ao final, o relatório diz o comando da coleta.
+processo segurando a sessão. Ao final, o relatório diz o comando da coleta — que
+grava no pacote o LINK de cada recurso pronto. Nada é baixado.
 
-Retomar é repetir o comando. O que já está no disco é pulado, e o que já foi PEDIDO
-e ainda não foi coletado também — o sidecar de cada pacote guarda os pedidos em voo.
+Retomar é repetir o comando. O recurso que já tem link (ou mídia antiga na pasta) é
+pulado, e o que já foi PEDIDO e ainda não foi coletado também — o sidecar de cada
+pacote guarda os pedidos em voo.
 
 Códigos de saída, no padrão do `fetch_lei.py`:
-    0  tudo que foi pedido foi disparado
+    0  tudo que foi pedido foi disparado (ou nada foi pedido)
     1  rede/auth — instalar não resolve
     2  degradação parcial (biblioteca ausente, ou alguma falha isolada)
     3  argumentos inválidos
@@ -36,6 +38,7 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
 
+import contas as contas_mod     # noqa: E402
 import executor as exe_mod      # noqa: E402
 import pacote as pac_mod        # noqa: E402
 import plano as plano_mod       # noqa: E402
@@ -65,11 +68,28 @@ def pacotes_alvo(args) -> list:
     return achados
 
 
-def montar_planos(alvos: list, midias: list, forcar: bool) -> tuple[list, list, list]:
+def alvo_e_filtros(ap: argparse.ArgumentParser) -> None:
+    """Os argumentos que escolhem os pacotes — os mesmos nos três comandos."""
+    alvo = ap.add_mutually_exclusive_group(required=True)
+    alvo.add_argument("--assuntos-dir", type=Path, help="a matéria inteira")
+    alvo.add_argument("--aprofundamento", type=Path, help="uma pasta {nivel}--{fonte}")
+    ap.add_argument("--assunto", action="append", default=[],
+                    help="restringe a estes slugs (repetível; com --assuntos-dir)")
+    ap.add_argument("--nivel", choices=plano_mod.NIVEIS, default=None,
+                    help="só os aprofundamentos deste nível (com --assuntos-dir)")
+
+
+def identificar(pac) -> dict:
+    """Assunto e pacote, para todo item de todo JSON: o nome da pasta
+    (`padrao--pestana`) repete em todos os assuntos."""
+    return {"assunto": pac.pasta.parent.name, "pacote": pac.pasta.name}
+
+
+def montar_planos(alvos: list, recursos: list, forcar: bool) -> tuple[list, list, list]:
     """Planeja TUDO antes de tocar na rede: o dry-run tem de ser o mesmo cálculo.
 
     Devolve `(planos, ociosos, erros)`. `planos` são os pacotes a executar;
-    `ociosos`, os que não têm mídia a pedir nem notebook a manter, e por isso não
+    `ociosos`, os que não têm recurso a pedir nem notebook a manter, e por isso não
     são tocados (ver `plano.situacao`). O plano consulta o sidecar de cada pacote:
     o que já foi pedido e ainda não foi coletado não é tarefa.
     """
@@ -80,41 +100,68 @@ def montar_planos(alvos: list, midias: list, forcar: bool) -> tuple[list, list, 
         except ValueError as e:
             erros.append((str(caminho), str(e)))
             continue
-        tarefas, pulados = plano_mod.planejar(pac, midias, forcar=forcar,
+        tarefas, pulados = plano_mod.planejar(pac, recursos, forcar=forcar,
                                               em_voo=exe_mod.em_voo(pac.pasta))
-        destino = (ociosos if plano_mod.situacao(pac, tarefas, midias) == plano_mod.OCIOSO
+        destino = (ociosos if plano_mod.situacao(pac, tarefas, recursos) == plano_mod.OCIOSO
                    else planos)
         destino.append((pac, tarefas, pulados))
     return planos, ociosos, erros
 
 
+def mostrar_situacao(alvos: list) -> int:
+    """Sem `--recursos`: o retrato de cada pacote, e mais nada.
+
+    Não gera, não cria notebook, não toca a rede e não exige a biblioteca. Até a
+    0.6.0 este mesmo comando, sem flag nenhuma, pedia um podcast por pacote — a cota
+    do dia saía por um comando que parecia consulta.
+    """
+    itens, erros = [], []
+    for caminho in alvos:
+        try:
+            pac = pac_mod.ler(caminho)
+        except ValueError as e:
+            erros.append((str(caminho), str(e)))
+            continue
+        itens.append({**identificar(pac), "notebook": pac.nome_notebook,
+                      "ja_tem_id": bool(pac.notebook_id), "status": pac.status,
+                      "recursos": plano_mod.retrato(pac, exe_mod.em_voo(pac.pasta))})
+    print(json.dumps({"modo": "situacao", "pacotes": len(itens), "a_disparar": 0,
+                      "itens": itens, "erros": erros}, indent=2, ensure_ascii=False))
+    sys.stderr.write(
+        "\nNada foi gerado: nenhum recurso foi pedido. Para gerar, diga quais:\n"
+        f"  --recursos {','.join(plano_mod.GERAVEIS)}   (ou `tudo`; `nada` só cria o "
+        "notebook e sobe as fontes)\n")
+    return 2 if erros else 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
-    alvo = ap.add_mutually_exclusive_group(required=True)
-    alvo.add_argument("--assuntos-dir", type=Path, help="a matéria inteira")
-    alvo.add_argument("--aprofundamento", type=Path, help="uma pasta {nivel}--{fonte}")
-    ap.add_argument("--assunto", action="append", default=[],
-                    help="restringe a estes slugs (repetível; com --assuntos-dir)")
-    ap.add_argument("--nivel", choices=plano_mod.NIVEIS, default=None,
-                    help="só os aprofundamentos deste nível (com --assuntos-dir)")
+    alvo_e_filtros(ap)
     ap.add_argument("--leis-dir", type=Path, default=None)
-    ap.add_argument("--midias", default=None,
-                    help="ex.: podcast:deep-dive,report · `nada` · `tudo`")
-    ap.add_argument("--publicar", action="store_true",
-                    help="ativa o link público do notebook (padrão: não)")
+    ap.add_argument("--recursos", default=None,
+                    help=f"o que gerar: {', '.join(plano_mod.GERAVEIS)} (ex.: "
+                         "audio:debate,relatorio) · `tudo` · `nada`. Sem esta flag "
+                         "nada é gerado: o comando só mostra a situação")
     ap.add_argument("--limite", type=int, default=0,
                     help="teto de pacotes COM TRABALHO nesta execução (0 = sem teto); "
                          "pacote já concluído não gasta o teto")
     ap.add_argument("--forcar", action="store_true",
-                    help="regera mesmo com o arquivo já presente (o que está em voo "
-                         "não é pedido de novo)")
+                    help="regera mesmo com o recurso já registrado; o link novo "
+                         "substitui o anterior na coleta, com backup do pacote (o que "
+                         "está em voo não é pedido de novo)")
+    ap.add_argument("--sem-compartilhar", action="store_true",
+                    help="não compartilha o notebook criado com as contas do "
+                         f"`{contas_mod.ARQUIVO}` do concurso")
+    ap.add_argument("--concurso-dir", type=Path, default=None,
+                    help=f"a raiz do concurso, onde fica o `{contas_mod.ARQUIVO}` "
+                         "(padrão: a pasta acima do pacote que tem `.meta.json`)")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--executavel", default="notebooklm")
     args = ap.parse_args()
 
     try:
-        midias = plano_mod.parse_midias(args.midias)
-    except plano_mod.MidiaInvalida as e:
+        recursos = plano_mod.parse_recursos(args.recursos)
+    except plano_mod.RecursoInvalido as e:
         sys.stderr.write(f"ERRO: {e}\n")
         return 3
 
@@ -127,27 +174,31 @@ def main() -> int:
         sys.stderr.write("Nenhum pacote encontrado. Confira o caminho.\n")
         return 3
 
-    planos, ociosos, erros = montar_planos(alvos, midias, args.forcar)
-    planos = plano_mod.aplicar_limite(planos, args.limite, midias)
+    if recursos is None:
+        return mostrar_situacao(alvos)
+
+    planos, ociosos, erros = montar_planos(alvos, recursos, args.forcar)
+    planos = plano_mod.aplicar_limite(planos, args.limite, recursos)
     # Pulado não é silêncio: o pacote que não foi tocado vai no JSON, com o motivo.
-    sem_nada = [{"assunto": p.pasta.parent.name, "pacote": p.pasta.name,
-                 "pulados": [{"tipo": k, "motivo": m} for k, m in pl]}
+    sem_nada = [{**identificar(p), "pulados": [{"tipo": k, "motivo": m} for k, m in pl]}
                 for p, _, pl in ociosos]
+    contas = contas_mod.carregar(alvos[0].parent, args.concurso_dir,
+                                 desligado=args.sem_compartilhar)
 
     if args.dry_run:
         print(json.dumps({
             "modo": "dry-run",
             "pacotes": len(planos),
             "a_disparar": sum(len(t) for _, t, _ in planos),
-            "itens": [{"assunto": p.pasta.parent.name,
-                       "pacote": p.pasta.name,
+            "itens": [{**identificar(p),
                        "notebook": p.nome_notebook,
                        "ja_tem_id": bool(p.notebook_id),
-                       "situacao": plano_mod.situacao(p, ts, midias),
+                       "situacao": plano_mod.situacao(p, ts, recursos),
                        "tarefas": [t.rotulo for t in ts],
                        "pulados": [{"tipo": k, "motivo": m} for k, m in pl]}
                       for p, ts, pl in planos],
             "sem_nada_a_fazer": sem_nada,
+            "compartilhamento": contas.resumo(),
             "erros": erros,
         }, indent=2, ensure_ascii=False))
         return 0
@@ -158,9 +209,9 @@ def main() -> int:
                           "sem_nada_a_fazer": sem_nada}, indent=2, ensure_ascii=False))
         if sem_nada:
             sys.stderr.write(
-                f"\nNada a fazer: {len(sem_nada)} pacote(s) sem mídia a pedir e sem "
+                f"\nNada a fazer: {len(sem_nada)} pacote(s) sem recurso a pedir e sem "
                 "notebook a manter — nenhum foi tocado.\nPara só criar o notebook e "
-                "subir as fontes: --midias nada.\n")
+                "subir as fontes: --recursos nada.\n")
         if erros:
             sys.stderr.write(f"\n{len(erros)} pacote(s) ilegível(is) — veja `erros`.\n")
         return 2 if erros else 0
@@ -182,11 +233,11 @@ def main() -> int:
 
     ja_em_voo = sum(len(exe_mod.em_voo(p.pasta)) for p, _, _ in planos)
     porta = porta_mod.PortaCLI(args.executavel)
-    relatorios, quota, falhou = [], False, bool(erros)
+    relatorios, quota, falhou = [], False, bool(erros) or contas.problema
     for pac, tarefas, pulados in planos:
         try:
             rel = exe_mod.executar(pac, tarefas, porta, leis_dir=args.leis_dir,
-                                   publicar=args.publicar)
+                                   contas=contas.para_a_porta())
         except porta_mod.ErroDaPorta as e:
             sys.stderr.write(f"ERRO de rede/auth em {pac.pasta.name}: {e}\n")
             return 1
@@ -202,15 +253,16 @@ def main() -> int:
         "pacotes": len(relatorios),
         "disparadas": total,
         "erros": erros,
-        "itens": [{"assunto": p.pasta.parent.name,
-                   "pacote": p.pasta.name, "notebook_id": r.notebook_id,
+        "itens": [{**identificar(p), "notebook_id": r.notebook_id,
                    "url": r.url, "criou_notebook": r.criou_notebook,
                    "fontes_subidas": r.fontes_subidas,
                    "fontes_faltando": r.fontes_faltando,
                    "disparadas": r.disparadas, "pulados": r.pulados,
-                   "sem_quota": r.sem_quota, "falhas": r.falhas}
+                   "sem_quota": r.sem_quota, "falhas": r.falhas,
+                   **({"compartilhamento": r.compartilhamento} if r.compartilhamento else {})}
                   for p, r in relatorios],
         "sem_nada_a_fazer": sem_nada,
+        "compartilhamento": contas.resumo(),
     }
     if aviso:
         saida["aviso_versao"] = aviso
@@ -223,7 +275,7 @@ def main() -> int:
     pior = max((r.codigo_saida for _, r in relatorios), default=0) if relatorios else 0
     faltando = sorted({n for _, r in relatorios for n in r.fontes_faltando})
 
-    # A instrução de coletar sai SEMPRE que há mídia em voo — inclusive quando a
+    # A instrução de coletar sai SEMPRE que há geração em voo — inclusive quando a
     # execução parou na quota. Era justamente aí que ela faltava: a mensagem da
     # quota dizia só "repita o comando", e repetir pedia de novo o que estava em voo.
     if total or ja_em_voo:
@@ -233,7 +285,8 @@ def main() -> int:
         sys.stderr.write(
             f"\n{' e '.join(partes)}. Elas levam minutos. Colete com:\n"
             f"  python3 {AQUI / 'nlm_coleta.py'} "
-            f"{'--aprofundamento' if args.aprofundamento else '--assuntos-dir'} {onde}\n")
+            f"{'--aprofundamento' if args.aprofundamento else '--assuntos-dir'} {onde}\n"
+            "A coleta grava no pacote o link de cada recurso pronto — nada é baixado.\n")
     if quota:
         sys.stderr.write(
             "\nParou na quota diária. O teto não é informado pelo servidor — o que se\n"
@@ -244,6 +297,7 @@ def main() -> int:
         sys.stderr.write(
             f"\nATENÇÃO: {len(faltando)} fonte(s) declarada(s) NÃO encontrada(s) em disco —\n"
             f"o notebook foi montado sem ela(s): {', '.join(faltando)}\n")
+    avisar_compartilhamento(contas, [r for _, r in relatorios])
     if aviso:
         # Lembrete curto no bloco final, pelo mesmo motivo do de cima: o texto
         # completo saiu antes do JSON, e é o fim da saída que se lê.
@@ -253,6 +307,30 @@ def main() -> int:
     if quota:
         return 4
     return max(pior, 2) if falhou else pior
+
+
+def avisar_compartilhamento(contas, relatorios: list) -> None:
+    """O que houve com o compartilhamento, no fim da saída — em contagens.
+
+    Diz também quando NÃO houve: sem o arquivo de contas o notebook fica só com o
+    dono, e quem esperava o contrário precisa ler isso em algum lugar.
+    """
+    feitos = [r.compartilhamento for r in relatorios if r.compartilhamento]
+    if contas.estado != contas_mod.OK:
+        sys.stderr.write(f"\nCompartilhamento: {contas.motivo}.\n")
+        return
+    if contas.recusadas:
+        sys.stderr.write(f"\nCompartilhamento: {contas.motivo}.\n")
+    if not contas.emails:
+        sys.stderr.write("\nCompartilhamento: a lista de contas está vazia — nenhum "
+                         "notebook foi compartilhado.\n")
+    elif feitos:
+        falhas = sum(c.get("falhas", 0) for c in feitos)
+        sys.stderr.write(
+            f"\nCompartilhamento: {len(feitos)} notebook(s) com {len(contas.emails)} "
+            f"conta(s) como leitora(s)"
+            + (f" — {falhas} adição(ões) falharam; rode nlm_conferir.py para tentar "
+               f"de novo" if falhas else "") + ".\n")
 
 
 if __name__ == "__main__":
