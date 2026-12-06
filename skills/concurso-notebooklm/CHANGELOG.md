@@ -2,6 +2,48 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.7.1] - 2026-12-06
+
+A 0.7.0 saiu sem ter sido executada contra o NotebookLM. Esta é a versão do primeiro
+uso real — com a `notebooklm-py` 0.8.7, porque a 0.7.3 já não renovava a sessão — e
+do que ele mostrou.
+
+### Mudou
+- **A faixa verificada da `notebooklm-py` sobe de `>=0.7.3,<0.8` para `>=0.8.7,<0.9`**
+  (`requirements.txt` e `FAIXA_VERIFICADA`). O piso é a versão exata que rodou contra
+  a conta; 0.8.0–0.8.6 nunca foram exercitadas aqui.
+  - **Executado contra a conta, pelos comandos da skill:** `create`, `share add`
+    (leitoras, sem aviso), `source list`, `source add` (5 fontes),
+    `generate report --no-wait`, `artifact list` até `completed` e o link gravado no
+    pacote; e o `nlm_conferir.py` em 16 notebooks que já existiam (18 links, por
+    recurso). O link por recurso abre direto o recurso.
+  - **Não executado na 0.8.7:** `generate audio|video|quiz|flashcards` e a recusa por
+    quota (`RATE_LIMITED`). Cobertos pela comparação com o `--help` e pelo dublê.
+- **O dublê dos testes passa a espelhar o `--help` da 0.8.7.** O teste que compara os
+  dois achou 16 opções novas em 7 subcomandos e 3 valores de escolha novos (`--later` nos cinco `generate`,
+  `--language`/`--images`/`--text-only` em cartões e teste, `--question-types` no
+  teste, `--label`/`--status` no `source list`, `--fallback-fetch` e
+  `--cleanup-on-failure` no `source add`, `short` no vídeo, `fantasy-map` e `file` na
+  listagem). **Nenhuma opção que a skill manda sumiu.** A skill segue sem mandar
+  `--language` a cartões e teste: a 0.8 aceita, mas isso não foi exercitado.
+
+### Corrigido
+- **Queda de rede ou de sessão deixava o stdout vazio.** `nlm_run.py`,
+  `nlm_coleta.py` e `nlm_conferir.py` — **3 de 3** — escreviam o erro só no stderr e
+  saíam com exit 1 e **0 byte** de JSON, mesmo depois de ter processado pacotes. Foi
+  o que a primeira conferência real devolveu, com a sessão vencida desde julho. Agora
+  o laço para, o JSON sai com o que foi feito e com `interrompido` (`em`, `codigo`,
+  `mensagem`), e o exit continua 1. A conta que a CLI cite na mensagem vira `<conta>`.
+  4 testes novos; os 4 falham no código anterior com `JSONDecodeError`.
+- **`status_id` do dublê estava com `pending` e `in_progress` trocados** em relação
+  ao `ArtifactStatus` da biblioteca (1 e 2). Ninguém lê o campo; fixture corrigida.
+
+### Documentação
+- Login por leitura da sessão do navegador (`login --browser-cookies`, extra
+  `[cookies]`), perfis da biblioteca e o que fazer com sessão vencida. A seção do
+  login pelo Playwright que travava na 0.7.3 ficou como histórico: na 0.8.7 esse
+  caminho não foi testado.
+
 ## [0.7.0] - 2026-12-06
 
 A mídia gerada no NotebookLM **deixa de ser baixada** para o vault: guarda-se o link de

@@ -5,16 +5,19 @@ prontos no vault: cria o notebook, sobe as fontes, gera os recursos **pedidos** 
 registra no pacote o **link** de cada um — que é o que a `concurso-publica` mostra no
 site. Nada é baixado para o vault.
 
-Versão atual: **0.7.0** — nada é baixado: a coleta registra no pacote o link de cada recurso; nada é gerado sem `--recursos`; áudio, vídeo, relatório, cartões e teste automatizados; `nlm_conferir.py` preenche links de notebook que já existe; compartilhamento com as contas do concurso. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
+Versão atual: **0.7.1** — a faixa verificada da `notebooklm-py` sobe para 0.8.7 (ciclo de relatório e conferência executados contra a conta); os três comandos devolvem JSON também quando a rede ou a sessão cai, com `interrompido`. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
 
-O ciclo criar → subir fontes → gerar áudio → acompanhar foi verificado ponta a ponta
-contra o NotebookLM com a `notebooklm-py` **0.7.3**, que é a faixa que o
-`requirements.txt` pina, em 2026-07-31. **O que entrou na 0.7.0 não foi executado
-contra a conta**: o endereço do recurso (`?artifactId=`), a geração de cartões e de
-teste, o `--append` do relatório, a listagem por `type_id` e o compartilhamento
-(`share status`, `share add`) foram conferidos no `--help` e no código-fonte da
-biblioteca, e exercitados contra um executável falso que recusa o que a CLI real
-recusa. Confira no primeiro uso real — a começar por abrir um link registrado.
+**O que foi executado contra a conta, com a `notebooklm-py` 0.8.7 (a faixa que o
+`requirements.txt` pina), em 2026-12-06:** criar o notebook, compartilhá-lo com as
+contas do concurso, subir as fontes, pedir um **relatório**, acompanhar até ficar pronto
+e gravar o link; e o `nlm_conferir.py` em 16 notebooks que já existiam (listagem por
+`type_id`, link por recurso, `share status`, `share add`). O endereço por recurso
+(`?artifactId=`) abre direto o recurso.
+
+**O que não foi:** gerar áudio, vídeo, cartões e teste na 0.8.7, e a recusa por quota.
+Para esses, cada opção que a skill manda foi comparada com o `--help` da 0.8.7 e
+exercitada contra um executável falso que recusa o que a CLI real recusa. O ciclo de
+áudio tinha sido verificado na 0.7.3, em 2026-07-31. Confira no primeiro uso real.
 
 ## O problema que ela resolve
 
@@ -80,6 +83,8 @@ pacotes com trabalho. A lista completa de flags está no [SKILL.md](SKILL.md#tod
   autenticação ou de flag no `generate` sai **2** e não interrompe a matéria.
 - Avisar quando o `notebooklm` encontrado está fora da faixa verificada, antes de
   tocar a rede.
+- Parar quando a rede ou a sessão cai (saída **1**) **sem esvaziar a saída**: o JSON
+  traz o que já foi feito e `interrompido`, com o `code` da CLI.
 
 ## Recursos
 
@@ -126,38 +131,47 @@ sincroniza com o Drive).
 pip install -r skills/concurso-notebooklm/requirements.txt
 ```
 
-## 🛑 O `notebooklm login` trava na 0.7.3 — e não é erro seu
+## Login
+
+A sessão fica em `~/.notebooklm/profiles/<perfil>/`. A skill não escolhe conta: usa o
+**perfil padrão** da biblioteca (`notebooklm profile list`, `notebooklm profile switch
+<nome>`).
+
+**Caminho verificado em 2026-12-06 (0.8.7) — lê a sessão já aberta no navegador, sem
+janela e sem senha; serve a máquina acessada por ssh:**
+
+```bash
+pip install 'notebooklm-py[cookies]'                # traz o rookie-cookies
+notebooklm auth inspect --browser chrome            # quais contas o navegador tem
+notebooklm login --browser-cookies 'chrome::<perfil do Chrome>' \
+    --account <conta> --profile-name <perfil>
+notebooklm auth check                               # "Authentication is valid"
+```
+
+- A leitura reclama de sessão velha? Abra o NotebookLM nesse perfil do navegador uma
+  vez e repita o `login`.
+- O `rookiepy`, que a 0.7.x usava para isso, não serve à 0.8.x.
+- **Não** use `--master-token` em conta pessoal: gera credencial permanente da conta
+  Google inteira.
+- Sessão vencida aparece nos comandos da skill como saída **1** e
+  `interrompido.codigo: "AUTH_REQUIRED"`.
+
+### O `notebooklm login` pelo Playwright travava na 0.7.3
 
 **Sintoma:** o navegador abre, você faz o login com sucesso, mas o terminal fica em
 `Waiting for login (up to 5 minutes)...` até estourar o tempo e desistir.
 
-**Causa, verificada no código instalado:** a 0.7.3 espera que, depois do login, a
-página fique no host antigo —
-`page.wait_for_url(f"{get_base_url()}/**")`, em `cli/services/playwright_login.py`.
-Desde o rebrand **"Gemini Notebook"**, o Google leva a sessão para
-**`notebook.google.com`**, e a URL nunca casa. Não há saída por configuração: a
-variável `NOTEBOOKLM_BASE_URL` é **lista branca** e só aceita
-`notebooklm.google.com` e o host enterprise (`_env.py`). O fix existe no `main` do
-projeto; não na versão do PyPI.
+**Causa, verificada no código da 0.7.3:** ela espera que, depois do login, a página
+fique no host antigo — `page.wait_for_url(f"{get_base_url()}/**")`, em
+`cli/services/playwright_login.py`. Desde o rebrand **"Gemini Notebook"**, o Google
+leva a sessão para **`notebook.google.com`**, e a URL nunca casa. **Na 0.8.7 esse
+caminho não foi testado** — o login usado foi o de cima.
 
-**Só a detecção quebra.** A sessão em si vale para os dois hosts — o `auth check`
-mostra `OSID` tanto em `notebook.google.com` quanto em `notebooklm.google.com` —, e
-as chamadas de RPC funcionam normalmente depois que a credencial está salva.
-
-**Contorno recomendado — não usa Playwright, então não há espera de URL:**
-
-```bash
-pip install 'notebooklm-py[cookies]'
-# faça login na CONTA DEDICADA no seu navegador normal, depois:
-notebooklm login --browser-cookies chrome          # ou 'chrome::<perfil>', firefox, brave…
-notebooklm auth check                              # deve dizer "Authentication is valid"
-```
-
-**Se você já fez o login pelo Playwright e ele expirou esperando**, os cookies estão
-no perfil persistente (`~/.notebooklm/profiles/<perfil>/browser_profile`) — só faltou
-gravar o `storage_state.json`. Feche o navegador e rode
-`scripts/salvar_sessao.py`, que faz exatamente esse último passo e **não escreve nada**
-se a sessão não estiver de pé.
+**Se você fez o login pelo Playwright e ele expirou esperando**, os cookies estão no
+perfil persistente (`~/.notebooklm/profiles/<perfil>/browser_profile`) — só faltou
+gravar o `storage_state.json`. Feche o navegador e rode `scripts/salvar_sessao.py`,
+que faz exatamente esse último passo e **não escreve nada** se a sessão não estiver
+de pé.
 
 ## Testes
 
@@ -173,7 +187,7 @@ Os três comandos e a `PortaCLI` são exercitados contra `scripts/tests/cli_fals
 um `notebooklm` de mentira que os testes passam em `--executavel`: sem rede e sem a
 biblioteca. Ele **recusa o que a CLI real recusa** — opção, valor de escolha fechada
 e argumento a mais, por subcomando, como o Click (exit 2). A lista de cada subcomando
-foi transcrita do `--help` da `notebooklm-py` 0.7.3 e as formas de JSON, lidas no
+foi transcrita do `--help` da `notebooklm-py` 0.8.7 e as formas de JSON, lidas no
 código-fonte dela; onde a biblioteca está instalada na faixa verificada, um teste
 compara a lista com o `--help` do executável real (só `--help`, sem rede). Ao subir a
 faixa, é esse teste que diz o que mudou.

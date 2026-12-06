@@ -1993,7 +1993,7 @@ def test_niveis_sao_os_da_concurso_aprofunda():
 
 # -- N5: a versão da CLI ------------------------------------------------------ #
 def test_versao_fora_da_faixa_avisa_sem_travar():
-    """Nesta máquina há duas instalações: 0.3.4 no PATH e 0.7.3 na `.venv`.
+    """Nesta máquina há duas instalações: 0.3.4 no PATH e a da faixa na `.venv`.
 
     Fora de um projeto com `.venv`, o comando pega a do PATH — a faixa que guarda a
     credencial em outro caminho e aceita outras flags — e nada dizia isso: o sintoma
@@ -2010,7 +2010,7 @@ def test_versao_fora_da_faixa_avisa_sem_travar():
         alvo = ("--assuntos-dir", str(assuntos), "--executavel", exe)
 
         r = _cli("nlm_run.py", *alvo, "--recursos", "audio", "--assunto", "crase")
-        assert "0.3.4" in r.stderr and "0.7.3" in r.stderr, \
+        assert "0.3.4" in r.stderr and ">=0.8.7,<0.9" in r.stderr, \
             f"versão fora da faixa e nenhum aviso: {r.stderr!r}"
         saida = json.loads(r.stdout)
         assert "0.3.4" in saida.get("aviso_versao", ""), saida
@@ -2019,16 +2019,18 @@ def test_versao_fora_da_faixa_avisa_sem_travar():
         assert "0.3.4" in c.stderr, f"a coleta não avisou: {c.stderr!r}"
 
         # dentro da faixa: silêncio
-        (estado / "roteiro.json").write_text(json.dumps({"versao": "0.7.3"}), encoding="utf-8")
+        (estado / "roteiro.json").write_text(json.dumps({"versao": "0.8.7"}), encoding="utf-8")
         r = _cli("nlm_run.py", *alvo, "--recursos", "audio", "--assunto", "regencia")
         assert "AVISO" not in r.stderr, r.stderr
         assert "aviso_versao" not in json.loads(r.stdout)
 
 
 def test_aviso_de_versao_cobre_abaixo_acima_e_ilegivel():
-    assert porta_mod.aviso_de_versao("0.7.3") == ""
-    assert porta_mod.aviso_de_versao("0.7.12") == ""
-    for fora in ("0.3.4", "0.7.2", "0.8.0", "1.0.0"):
+    assert porta_mod.aviso_de_versao("0.8.7") == ""
+    assert porta_mod.aviso_de_versao("0.8.12") == ""
+    # 0.7.3 foi a faixa até a 0.7.0 da skill: hoje avisa, porque não renova mais a
+    # sessão; 0.8.6 avisa porque o piso é a versão que de fato rodou contra a conta
+    for fora in ("0.3.4", "0.7.3", "0.8.6", "0.9.0", "1.0.0"):
         assert fora in porta_mod.aviso_de_versao(fora), fora
     # versão ilegível não é versão boa: avisa, sem inventar número
     assert porta_mod.aviso_de_versao(""), "versão ilegível passou em silêncio"
@@ -2061,13 +2063,16 @@ def _falsa(*argv: str, pasta: Path) -> subprocess.CompletedProcess:
 def test_duble_recusa_o_que_a_cli_real_recusa():
     """O dublê aceitava QUALQUER opção em qualquer subcomando. Foi por isso que a
     skill anunciou por meses `report:briefing` e `report:blog` — que a CLI real não
-    tem — com a suíte verde, e é por isso que mandar `--language` ao `quiz` passaria
-    sem ninguém ver. Agora ele responde como o Click: exit 2 e o erro no stderr."""
+    tem — com a suíte verde, e é por isso que mandar `--length` ao `quiz` passaria
+    sem ninguém ver. Agora ele responde como o Click: exit 2 e o erro no stderr.
+
+    Na 0.7.x os dois primeiros casos eram `--language` em `quiz` e em `flashcards`;
+    a 0.8 passou a aceitá-lo nos dois, e a lista seguiu o `--help` real."""
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         recusados = [
-            (("generate", "quiz", "p", "-n", "nb", "--language", "pt_BR"), "No such option: --language"),
-            (("generate", "flashcards", "p", "-n", "nb", "--language", "pt_BR"), "No such option: --language"),
+            (("generate", "quiz", "p", "-n", "nb", "--length", "long"), "No such option: --length"),
+            (("generate", "flashcards", "p", "-n", "nb", "--format", "brief"), "No such option: --format"),
             (("generate", "mind-map", "um prompt", "-n", "nb"), "unexpected extra argument"),
             (("generate", "mind-map", "-n", "nb", "--no-wait"), "No such option: --no-wait"),
             (("generate", "report", "p", "-n", "nb", "--format", "briefing"), "Invalid value for '--format'"),
@@ -2088,6 +2093,7 @@ def test_duble_recusa_o_que_a_cli_real_recusa():
         aceitos = [
             ("generate", "quiz", "p", "-n", "nb", "--no-wait", "--quantity", "more", "--difficulty", "hard"),
             ("generate", "flashcards", "p", "-n", "nb", "--no-wait"),
+            ("generate", "flashcards", "p", "-n", "nb", "--no-wait", "--language", "pt_BR", "--text-only"),
             ("generate", "report", "-n", "nb", "--format", "briefing-doc", "--append", "p", "--language", "pt_BR"),
             ("generate", "audio", "p", "-n", "nb", "--no-wait", "--language", "pt_BR", "--format", "debate", "--length", "long"),
             ("generate", "video", "p", "-n", "nb", "--no-wait", "--language", "pt_BR", "--format", "brief"),
@@ -2862,6 +2868,118 @@ def test_skill_md_documenta_toda_flag_dos_comandos():
     assert not faltando, f"flags fora do SKILL.md: {faltando}"
     for morta in ("--midias", "--publicar"):
         assert morta not in txt, f"o SKILL.md ainda cita {morta}, que não existe mais"
+
+
+def test_conferir_com_sessao_vencida_devolve_json_e_exit_1():
+    """A primeira conferência real (2026-12-06) pegou a sessão vencida: exit 1 e
+    stdout VAZIO. Quem chama lê JSON — saída vazia é "não sei o que houve". O erro
+    que parou o comando sai em `interrompido`, com o `code` da CLI, e a conta citada
+    numa mensagem de erro não chega à saída."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        caminho = _pacote_com_notebook(d)
+        exe, estado = _cli_falsa(d, {"erro_em": {"artifact list": ["AUTH_REQUIRED"]}})
+        if caminho is None or exe is None:
+            return
+        antes = caminho.read_bytes()
+        r = _cli("nlm_conferir.py", "--aprofundamento", str(caminho.parent),
+                 "--executavel", exe, "--sem-compartilhar")
+        assert r.returncode == 1, (r.returncode, r.stderr)
+        saida = json.loads(r.stdout)            # era aqui que quebrava: stdout vazio
+        assert saida["pacotes"] == 0 and saida["itens"] == [], saida
+        parou = saida["interrompido"]
+        assert parou["codigo"] == "AUTH_REQUIRED", parou
+        assert parou["em"] == "crase/padrao--pestana", parou
+        assert "notebooklm login" in parou["mensagem"], parou
+        assert "INTERROMPIDO" in r.stderr and "notebooklm login" in r.stderr, r.stderr
+        assert caminho.read_bytes() == antes, "o pacote mudou numa conferência que não leu nada"
+
+    e = porta_mod.ErroDaPorta(f"NOTEBOOKLM_ERROR: no access for {ANA}",
+                              codigo="codigo com espaço", do_servidor=f"no access for {ANA}")
+    limpo = porta_mod.interrupcao("crase/padrao--pestana", e)
+    assert ANA not in json.dumps(limpo) and "<conta>" in limpo["mensagem"], limpo
+    assert limpo["codigo"] == "", "código que não tem cara de código saiu no JSON"
+
+
+def test_conferir_interrompido_mostra_o_que_ja_tinha_feito():
+    """A queda no SEGUNDO pacote não pode apagar o primeiro da saída: o link dele já
+    está gravado no pacote. Antes o comando saía sem imprimir nada, e o que foi feito
+    só se descobria abrindo os arquivos."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        assuntos = _montar_concurso(d, [("crase", "padrao--pestana"),
+                                        ("regencia", "padrao--pestana")])
+        exe, estado = _cli_falsa(d, {
+            "artefatos": {"nb-1": [_art("a-1", "audio")], "nb-2": [_art("a-2", "audio")]},
+            "erro_em": {"artifact list": ["ok", "AUTH_REQUIRED"]}})
+        if assuntos is None or exe is None:
+            return
+        pacotes = {}
+        for n, assunto in enumerate(("crase", "regencia"), 1):
+            pacotes[assunto] = assuntos / assunto / "padrao--pestana" / "_fonte-notebooklm.md"
+            pac_mod.gravar_campos(pacotes[assunto], {
+                "notebooklm_id": f"nb-{n}", "notebooklm_url": plano_mod.url_do_notebook(f"nb-{n}"),
+                "notebooklm_status": "criado"})
+        r = _cli("nlm_conferir.py", "--assuntos-dir", str(assuntos), "--executavel", exe,
+                 "--sem-compartilhar")
+        assert r.returncode == 1, (r.returncode, r.stderr)
+        saida = json.loads(r.stdout)
+        assert saida["pacotes"] == 1 and saida["registrados"] == 1, saida
+        assert saida["itens"][0]["assunto"] == "crase", saida["itens"]
+        assert saida["interrompido"]["em"] == "regencia/padrao--pestana", saida["interrompido"]
+        assert pac_mod.ler(pacotes["crase"]).link_de("audio") == _link("nb-1", "a-1")
+        assert not pac_mod.ler(pacotes["regencia"]).link_de("audio")
+
+
+def test_run_com_sessao_vencida_devolve_json_e_exit_1():
+    """O mesmo defeito, no comando que gera: a `create` recusada por falta de sessão
+    saía com exit 1 e stdout vazio. Nada pode ter sido pedido nem gravado."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        assuntos = _montar_concurso(d, [("crase", "padrao--pestana")])
+        exe, estado = _cli_falsa(d, {"erro_em": {"create": ["AUTH_REQUIRED"]}})
+        if assuntos is None or exe is None:
+            return
+        caminho = assuntos / "crase" / "padrao--pestana" / "_fonte-notebooklm.md"
+        antes = caminho.read_bytes()
+        r = _cli("nlm_run.py", "--aprofundamento", str(caminho.parent), "--executavel", exe,
+                 "--recursos", "audio", "--sem-compartilhar")
+        assert r.returncode == 1, (r.returncode, r.stderr)
+        saida = json.loads(r.stdout)            # era aqui que quebrava: stdout vazio
+        assert saida["pacotes"] == 0 and saida["disparadas"] == 0, saida
+        assert saida["interrompido"]["codigo"] == "AUTH_REQUIRED", saida["interrompido"]
+        assert saida["interrompido"]["em"] == "crase/padrao--pestana", saida["interrompido"]
+        assert _chamadas(estado, "generate") == [], "pediu geração sem ter notebook"
+        assert caminho.read_bytes() == antes, "o pacote mudou sem o notebook ter sido criado"
+
+
+def test_coleta_com_sessao_vencida_devolve_json_e_guarda_as_tarefas():
+    """Terceiro comando, mesmo defeito: a coleta que cai na leitura dos recursos saía
+    com stdout vazio. O que já foi coletado aparece, e a geração em voo do pacote que
+    não deu para ler continua anotada — sessão vencida não é motivo para pedir de novo."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        assuntos = _montar_materia(d, [("crase", "padrao--pestana"),
+                                       ("regencia", "padrao--pestana")])
+        exe, estado = _cli_falsa(d)
+        if assuntos is None or exe is None:
+            return
+        alvo = ("--assuntos-dir", str(assuntos), "--executavel", exe)
+        r = _cli("nlm_run.py", *alvo, "--recursos", "audio")
+        assert r.returncode == 0 and json.loads(r.stdout)["disparadas"] == 2, (r.stderr, r.stdout)
+        em_voo = _sidecar(assuntos / "regencia" / "padrao--pestana")["tarefas"]
+        assert em_voo, "o cenário precisa de uma geração em voo no segundo pacote"
+
+        (estado / "roteiro.json").write_text(json.dumps(
+            {"erro_em": {"artifact list": ["ok", "AUTH_REQUIRED"]}}), encoding="utf-8")
+        c = _cli("nlm_coleta.py", *alvo)
+        assert c.returncode == 1, (c.returncode, c.stderr)
+        saida = json.loads(c.stdout)            # era aqui que quebrava: stdout vazio
+        assert saida["registrados"] == 1 and len(saida["itens"]) == 1, saida
+        assert saida["interrompido"]["codigo"] == "AUTH_REQUIRED", saida["interrompido"]
+        assert saida["interrompido"]["em"] == "regencia/padrao--pestana", saida["interrompido"]
+        assert _sidecar(assuntos / "regencia" / "padrao--pestana")["tarefas"] == em_voo, \
+            "a tarefa em voo foi descartada por causa de uma sessão vencida"
 
 
 def _run_standalone():

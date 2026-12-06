@@ -178,7 +178,7 @@ bash scripts/install.sh --list
 - Python 3.10+
 - `poppler-utils` (`pdftotext`) — para ler editais e livros em PDF
 - Opcionais: `reportlab` (leis em PDF), `tesseract-ocr` (livros escaneados), `python-docx` (editais .docx)
-- Só para a **automação** do NotebookLM (Etapa 4), que é opcional: `notebooklm-py>=0.7.3,<0.8` — cliente **não-oficial**, que roda sobre endpoints internos do Google e quebra sem aviso. A faixa é pinada de propósito, e a credencial dá acesso à **conta inteira**: use uma conta dedicada e nunca guarde o arquivo de sessão no repositório nem no vault, que sincroniza com o Drive. Detalhe em [`skills/concurso-notebooklm/requirements.txt`](skills/concurso-notebooklm/requirements.txt)
+- Só para a **automação** do NotebookLM (Etapa 4), que é opcional: `notebooklm-py>=0.8.7,<0.9` — cliente **não-oficial**, que roda sobre endpoints internos do Google e quebra sem aviso. A faixa é pinada de propósito, e a credencial dá acesso à **conta inteira**: use uma conta dedicada e nunca guarde o arquivo de sessão no repositório nem no vault, que sincroniza com o Drive. Detalhe em [`skills/concurso-notebooklm/requirements.txt`](skills/concurso-notebooklm/requirements.txt)
 
 ```bash
 pip install -r skills/concurso-prep/requirements.txt

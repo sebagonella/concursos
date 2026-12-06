@@ -8,7 +8,7 @@ nem a fiação dos comandos — e foi exatamente aí que moraram os defeitos de 
 mensagem que `_rodar` compõe e o plano que o `nlm_run` monta.
 
 **Ele recusa o que a CLI real recusa.** Cada subcomando tem a lista das opções que
-o `notebooklm <sub> --help` da 0.7.3 mostra (`COMANDOS`, abaixo), com os valores
+o `notebooklm <sub> --help` da 0.8.7 mostra (`COMANDOS`, abaixo), com os valores
 aceitos das que são de escolha fechada. Opção fora da lista, valor fora da escolha
 ou argumento posicional sobrando terminam em erro de uso — exit 2 e a mensagem do
 Click no stderr —, como na CLI de verdade. Até a 0.6.0 este dublê aceitava qualquer
@@ -17,7 +17,8 @@ real não tem, com a suíte inteira verde. Há teste que compara `COMANDOS` com 
 `--help` do executável real, quando ele está instalado na faixa verificada.
 
 As formas de JSON abaixo NÃO foram inventadas: foram lidas no código-fonte da
-`notebooklm-py` 0.7.3 (a faixa do `requirements.txt`). Fixture que inventa o que o
+`notebooklm-py` (lidas na 0.7.3 e reconferidas contra a conta com a 0.8.7, a
+faixa do `requirements.txt`, em 2026-12-06). Fixture que inventa o que o
 gerador não produz é teste que se autoconfirma.
 
     create <titulo> --json            {"notebook": {"id", "title", "created_at"}}
@@ -54,13 +55,15 @@ gerador não produz é teste que se autoconfirma.
 
 O roteiro e o estado vivem na pasta de `NLM_FALSA_DIR`:
 
-    roteiro.json    {"versao": "0.7.3",
+    roteiro.json    {"versao": "0.8.7",
                      "generate": ["ok", "quota", …],     n-ésima resposta
                      "status_artefato": "completed",
                      "artefatos": {"nb-1": [{"id", "type_id", "status", "title"}]},
                      "compartilhados": {"nb-1": ["a@example.com"]},
                      "share_add": ["ok", "erro", …],      n-ésima resposta
-                     "share_status": "erro"}              a leitura de acessos cai
+                     "share_status": "erro",              a leitura de acessos cai
+                     "erro_em": {"artifact list": ["ok", "AUTH_REQUIRED"]}}
+                                                          n-ésima resposta do subcomando
     chamadas.jsonl  uma linha por invocação, com o argv — é dele que o teste afirma
     estado.json     notebooks, fontes, artefatos e acessos criados até aqui
 
@@ -78,6 +81,13 @@ Respostas possíveis do `generate` (além do fim da lista, vale "ok"):
     lixo      stdout que não é JSON
     dorme     demora 3 s — para estourar o timeout da porta
 
+`erro_em` derruba QUALQUER subcomando, na n-ésima chamada dele, com o envelope de
+erro do código dado (além do fim da lista, vale "ok"). O de `AUTH_REQUIRED` é o que
+a 0.8.7 devolveu em 2026-12-06 a `artifact list` e a `create` com o
+`NOTEBOOKLM_HOME` vazio — exit 1, stderr vazio, e as chaves `checked_paths` e `help`
+além das três de sempre (`ENVELOPES`, abaixo). Código fora da tabela sai com uma
+mensagem genérica: serve para "a rede caiu", não para afirmar texto da CLI.
+
 Respostas do `share add`: `ok`, ou `erro` — o envelope de erro com o e-mail DENTRO
 da mensagem, que é o que não pode vazar para a saída dos comandos. O `share_status:
 "erro"` faz o mesmo com o `share status`.
@@ -89,40 +99,45 @@ import time
 from pathlib import Path
 
 # --------------------------------------------------------------------------- #
-# o que cada subcomando aceita — transcrito do `--help` da notebooklm-py 0.7.3
+# o que cada subcomando aceita — transcrito do `--help` da notebooklm-py 0.8.7
 # --------------------------------------------------------------------------- #
 # opção → quantos valores consome (0 = flag)
 _NB = {"-n": 1, "--notebook": 1}
 _JSON = {"--json": 0}
 _LISTA = {**_NB, **_JSON, "--limit": 1, "--no-truncate": 0}
 _GERAR = {"--prompt-file": 1, **_NB, "-s": 1, "--source": 1, "--wait": 0, "--no-wait": 0,
-          "--timeout": 1, "--interval": 1, "--retry": 1, **_JSON}
+          "--later": 0, "--timeout": 1, "--interval": 1, "--retry": 1, **_JSON}
+# a 0.8 deu a cartões e teste o idioma e a escolha de imagens que áudio e vídeo já tinham
+_SEM_IMAGEM = {"--language": 1, "--images": 0, "--text-only": 0}
 _QUANTIDADE = {"--quantity": ("fewer", "standard", "more"),
                "--difficulty": ("easy", "medium", "hard")}
 
 # subcomando → (mín. de posicionais, máx. de posicionais, opções, escolhas fechadas)
 COMANDOS = {
     ("create",): (1, 1, {"-u": 0, "--use": 0, **_JSON}, {}),
-    ("source", "list"): (0, 0, _LISTA, {}),
+    ("source", "list"): (0, 0, {**_LISTA, "--label": 1, "--status": 1},
+                         {"--status": ("unknown", "processing", "ready", "error", "preparing")}),
     ("source", "add"): (1, 1, {**_NB, "--type": 1, "--title": 1, "--mime-type": 1,
                                "--request-timeout": 1, "--timeout": 1,
-                               "--follow-symlinks": 0, "--allow-internal": 0, **_JSON},
+                               "--follow-symlinks": 0, "--allow-internal": 0,
+                               "--fallback-fetch": 0, "--cleanup-on-failure": 0, **_JSON},
                         {"--type": ("url", "text", "file", "youtube")}),
     ("generate", "audio"): (0, 1, {**_GERAR, "--format": 1, "--length": 1, "--language": 1},
                             {"--format": ("deep-dive", "brief", "critique", "debate"),
                              "--length": ("short", "default", "long")}),
     ("generate", "video"): (0, 1, {**_GERAR, "--format": 1, "--style": 1,
                                    "--style-prompt": 1, "--language": 1},
-                            {"--format": ("explainer", "brief", "cinematic"),
+                            {"--format": ("explainer", "brief", "cinematic", "short"),
                              "--style": ("auto", "custom", "classic", "whiteboard", "kawaii",
                                          "anime", "watercolor", "retro-print", "heritage",
                                          "paper-craft")}),
     ("generate", "report"): (0, 1, {**_GERAR, "--format": 1, "--language": 1, "--append": 1},
                              {"--format": ("briefing-doc", "study-guide", "blog-post",
                                            "custom")}),
-    ("generate", "quiz"): (0, 1, {**_GERAR, "--quantity": 1, "--difficulty": 1}, _QUANTIDADE),
-    ("generate", "flashcards"): (0, 1, {**_GERAR, "--quantity": 1, "--difficulty": 1},
-                                 _QUANTIDADE),
+    ("generate", "quiz"): (0, 1, {**_GERAR, "--quantity": 1, "--difficulty": 1,
+                                  "--question-types": 1, **_SEM_IMAGEM}, _QUANTIDADE),
+    ("generate", "flashcards"): (0, 1, {**_GERAR, "--quantity": 1, "--difficulty": 1,
+                                        **_SEM_IMAGEM}, _QUANTIDADE),
     # sem posicional, sem `--no-wait`: é por isto que o mapa mental continua manual
     ("generate", "mind-map"): (0, 0, {**_NB, "-s": 1, "--source": 1, "--language": 1,
                                       "--instructions": 1, "--kind": 1, **_JSON},
@@ -130,7 +145,7 @@ COMANDOS = {
     ("artifact", "list"): (0, 0, {**_LISTA, "--type": 1},
                            {"--type": ("all", "audio", "video", "slide-deck", "quiz",
                                        "flashcard", "infographic", "data-table", "mind-map",
-                                       "report")}),
+                                       "report", "fantasy-map", "file")}),
     ("share", "status"): (0, 0, {**_NB, **_JSON}, {}),
     ("share", "add"): (1, 1, {**_NB, "-p": 1, "--permission": 1, "--no-notify": 0,
                               "-m": 1, "--message": 1, **_JSON},
@@ -143,7 +158,19 @@ ROTULO_DO_TIPO = {"audio": "Audio", "video": "Video", "report": "Report", "quiz"
 # `generate <sub>` → o `type_id` do recurso que nasce
 TIPO_DO_SUBCOMANDO = {"audio": "audio", "video": "video", "report": "report",
                       "quiz": "quiz", "flashcards": "flashcards"}
-STATUS_ID = {"in_progress": 1, "pending": 2, "completed": 3, "failed": 4}
+# `ArtifactStatus` (_types/enums.py): PENDING 1, PROCESSING 2 ("in_progress"), COMPLETED 3,
+# FAILED 4. Até a 0.7.0 da skill os dois primeiros estavam trocados aqui — ninguém lê
+# `status_id`, mas o relatório real em geração veio `in_progress` com `status_id: 2`.
+STATUS_ID = {"pending": 1, "in_progress": 2, "completed": 3, "failed": 4}
+# código → o que vai no envelope além de `error` e `code` (transcrito da 0.8.7)
+ENVELOPES = {
+    "AUTH_REQUIRED": {
+        "message": "Auth not found. Run 'notebooklm login' first.",
+        "checked_paths": {"storage_file": "/home/alguem/.notebooklm/profiles/default/"
+                                          "storage_state.json",
+                          "storage_source": "NOTEBOOKLM_HOME", "env_var": None},
+        "help": "Run 'notebooklm login' or set NOTEBOOKLM_AUTH_JSON"},
+}
 
 
 class ErroDeUso(Exception):
@@ -234,7 +261,7 @@ def main(argv: list) -> int:
         (pasta / "estado.json").write_text(json.dumps(estado, indent=2), encoding="utf-8")
 
     if argv[:1] == ["--version"]:
-        print(f"NotebookLM CLI, version {roteiro.get('versao', '0.7.3')}")
+        print(f"NotebookLM CLI, version {roteiro.get('versao', '0.8.7')}")
         return 0
 
     try:
@@ -246,6 +273,17 @@ def main(argv: list) -> int:
         return 2
 
     nb = opcoes.get("-n") or opcoes.get("--notebook") or ""
+
+    fila = roteiro.get("erro_em", {}).get(" ".join(sub))
+    if fila is not None:
+        chave = "n_" + "_".join(sub)
+        i = estado.get(chave, 0)
+        estado[chave] = i + 1
+        gravar()
+        codigo = fila[i] if i < len(fila) else "ok"
+        if codigo != "ok":
+            return _sair({"error": True, "code": codigo,
+                          **ENVELOPES.get(codigo, {"message": "Error: request failed"})}, 1)
 
     if sub == ("create",):
         estado["seq"] += 1
