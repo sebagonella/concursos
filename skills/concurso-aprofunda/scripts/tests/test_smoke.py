@@ -490,11 +490,12 @@ def test_fix_notebooklm_preserva_e_atualiza():
                             "--concurso", "BB_2027_PREVISTO", "--materia", "Português"],
                            capture_output=True, text=True)
         assert r.returncode == 0
-        # backup criado, progresso preservado, pack novo com .m4a
+        # backup criado, progresso preservado, pack novo no lugar do antigo
         assert (base / "_fonte-notebooklm.bak.md").exists()
         assert "MEU PROGRESSO" in (base / "crase.md").read_text(encoding="utf-8")
         novo = (base / "_fonte-notebooklm.md").read_text(encoding="utf-8")
-        assert "podcast-crase.m4a" in novo
+        assert "podcast-crase.mp3" not in novo, "sobrou conteúdo do pacote antigo"
+        assert "`crase.md`" in novo, "a nota do assunto é a fonte do pacote"
         assert "BB_2027_PREVISTO" in novo
 
 
@@ -523,7 +524,8 @@ def test_fix_notebooklm_enxerga_o_layout_de_aprofundamentos():
         assert r.returncode == 0, r.stderr
         assert "Aprofundamentos encontrados: 1" in r.stdout, r.stdout
         novo = (pasta / "_fonte-notebooklm.md").read_text(encoding="utf-8")
-        assert "podcast-crase--padrao--pestana--X_2026.m4a" in novo, novo[:400]
+        assert "podcast-crase.mp3" not in novo, "sobrou conteúdo do pacote antigo"
+        assert "`crase--padrao--pestana--X_2026.md`" in novo, novo[:400]
         assert (pasta / "_fonte-notebooklm.bak.md").exists(), "backup do gerador"
 
 
@@ -873,12 +875,10 @@ def test_pack_declara_nome_do_notebook_e_arquivos_no_frontmatter():
         assert chaves == [(c, '""') for c in rnb.CHAVES_LINK], chaves
         assert fm.index("notebooklm_url:") < fm.index("notebooklm_link_audio:") \
             < fm.index("nome_notebook:"), "os links têm lugar fixo, depois do link do notebook"
-        # Os nomes de arquivo de mídia ainda saem, porque a `concurso-notebooklm`
-        # (que não muda nesta versão) ainda os consome. O site não os lê mais.
-        assert f'arquivo_podcast: "podcast-{base}.m4a"' in pack, "arquivo do podcast"
-        assert f'arquivo_mapa_mental: "mapa-mental-{base}.png"' in pack, "arquivo do mapa mental"
-        assert f'arquivo_video: "video-{base}.mp4"' in pack, "arquivo do vídeo"
-        assert f'arquivo_report: "report-{base}.md"' in pack, "arquivo do report"
+        # Os nomes de arquivo de mídia saíram: nada é baixado, e ninguém mais os
+        # consome (a `concurso-notebooklm` 0.7.0 acha a mídia antiga pelo nome da
+        # convenção). Chave que nomeia arquivo inexistente é contrato falso.
+        assert "arquivo_" not in fm, re.findall(r"^arquivo_\w+", fm, re.MULTILINE)
 
 
 # ---------------- convenção de aprofundamento (aprofundamento_id) ---------------- #
@@ -1872,9 +1872,9 @@ def test_ampliar_renomeia_midia_para_o_pacote_continuar_achando():
     automação regera áudio/vídeo que já existem — queima de quota.
 
     A `concurso-notebooklm` não baixa mais mídia (0.7.0), mas a que já está na pasta
-    de um vault não migrado conta como recurso JÁ FEITO, achada pelo `arquivo_*` do
-    pacote ou pelo nome da convenção: a pasta é MOVIDA, e o que estiver nela vai
-    junto com o nome-base novo. O que mudou é o que conta como "recurso gerado" — ver
+    de um vault não migrado conta como recurso JÁ FEITO, achada pelo nome da
+    convenção (`{prefixo}-{nota do assunto}`): a pasta é MOVIDA, e o que estiver nela
+    vai junto com o nome-base novo. O que mudou é o que conta como "recurso gerado" — ver
     `test_ampliar_marca_como_obsoleto_o_recurso_que_tem_link`."""
     sys.path.insert(0, str(ROOT.parents[1] / "concurso-notebooklm" / "scripts"))
     import pacote as pac_mod
@@ -1885,7 +1885,8 @@ def test_ampliar_renomeia_midia_para_o_pacote_continuar_achando():
         novo = aprof.parent / "padrao--alfa+beta"
         pac = pac_mod.ler(novo / "_fonte-notebooklm.md")
         nome = "podcast-crase--padrao--alfa+beta--X_2026.m4a"
-        assert pac.campos["arquivo_podcast"] == nome
+        assert (novo / nome).is_file(), "a mídia não viajou com o nome novo"
+        assert "arquivo_podcast" not in pac.campos
         assert nome in plano_mod.ja_feito(pac, "audio"), "a mídia renomeada tem de ser achada"
 
 

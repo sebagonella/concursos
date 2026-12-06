@@ -24,12 +24,6 @@ notebooklm_url: "{NOTEBOOKLM_URL}"
 # site. Chaves PLANAS de propósito — o leitor de frontmatter é `k: v` por linha,
 # sem YAML aninhado.
 nome_notebook: "{CONCURSO} — {ASSUNTO}"
-# Nomes de arquivo de mídia do modelo anterior, em que a mídia era baixada. O site
-# não os lê mais; ficam só enquanto a concurso-notebooklm ainda os consome.
-arquivo_podcast: "podcast-{SLUG_ASSUNTO}.m4a"
-arquivo_mapa_mental: "mapa-mental-{SLUG_ASSUNTO}.png"
-arquivo_video: "video-{SLUG_ASSUNTO}.mp4"
-arquivo_report: "report-{SLUG_ASSUNTO}.md"
 ---
 
 # 🎙️ Pacote NotebookLM — {ASSUNTO}
