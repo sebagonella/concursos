@@ -32,14 +32,148 @@ concurso-notebooklm ──> notebooklm_url, notebooklm_status ──> publica
 
 concurso-afere ──> 00-AFERICAO-*.md ──> publica
 
-concurso-radar ──> _COMUM/09-RADAR/   ──> (ninguém: é para o humano ler)
+concurso-radar ──> _COMUM/09-RADAR/   ──> publica (seção Radar, só leitura)
 ```
 
 Uma leitura que **não** existe, e é o engano comum: a `concurso-aprofunda` não abre
 o `.meta.json`. O que ela lê são os mapas.
 
-Outra que não existe: nenhuma skill lê o `09-RADAR/`. O radar informa uma pessoa, e é
-ela quem decide rodar a reconciliação — ver [Radar](#radar-09-radar).
+Outra que não existe: nenhuma skill **age** sobre o `09-RADAR/`. A `concurso-publica`
+o exibe (linha do tempo e itens), e mais nada; o radar informa uma pessoa, e é ela
+quem decide rodar a reconciliação — ver [Radar](#radar-09-radar).
+
+Onde cada pasta e arquivo mora, quem escreve e o que vai para o site está na
+[Árvore de um concurso](#árvore-de-um-concurso), logo abaixo.
+
+---
+
+## Árvore de um concurso
+
+O que existe dentro de `CONCURSOS/{CONCURSO}/`, de ponta a ponta: quem escreve cada
+pasta e arquivo, o que ele contém e se vai para o site. É a referência única — o
+`SETUP-VAULT.md` desenha a árvore, o `SKILL.md` de cada skill detalha a parte dela, e
+os dois apontam para cá.
+
+Foi levantada **lendo o que cada skill escreve** (scripts e templates), não de
+memória. O que não deu para confirmar no código está marcado como *não confirmado*,
+com o motivo — é pendência, não fato.
+
+**As duas primeiras tabelas são dado, não prosa.** O primeiro nível está declarado em
+`ARVORE`, no `site_collector.py` da `concurso-publica`, e um teste compara as duas
+tabelas com ela, linha a linha: caminho, quem escreve e o sim/não do site. Quem
+acrescenta uma pasta muda os dois lugares na mesma PR. O que estiver no primeiro
+nível de um concurso e **não** constar aqui entra em `avisos` no JSON do build
+(nome e lugar) e não é publicado — o build segue.
+
+### Na raiz do concurso
+
+<!-- arvore:concurso -->
+| Caminho | Quem escreve | O que contém | No site |
+|---|---|---|---|
+| `.meta.json` | `concurso-prep` | Metadata do concurso e o conteúdo programático integral (§1) | **não** — metadado; só o recorte do bloco `meta` do modelo chega à capa |
+| `.notebooklm.json` | à mão | Configuração: as contas com quem o notebook é compartilhado. *Não confirmado:* o arquivo é criado por outra mudança, ainda fora deste código — o que se sabe é o nome e a natureza | **não** — configuração, nunca publicada |
+| `00-INDICE.md` | `concurso-prep` | Índice do concurso para o Obsidian | **não** — a navegação do site é calculada |
+| `00-DIFF-*.md` | `concurso-prep` | Relatório da reconciliação (`00-DIFF-PREVISTO-VS-OFICIAL.md`, `00-DIFF-RETIFICACAO.md`) | **não** — lê-se no vault, ao lado da versão anterior |
+| `_COMUM/` | `concurso-prep` | O que vale para todos os cargos | **sim** — escopo: o hub `comum/` |
+| `<CARGO>/` | `concurso-prep` | Uma pasta por cargo, em UPPERCASE (`EDAS-ADMINISTRACAO`) | **sim** — escopo: um hub por cargo |
+
+Toda pasta da raiz que não seja oculta é lida como escopo. Arquivo solto fora desta
+lista, e pasta em que nada foi reconhecido, viram aviso.
+
+### No primeiro nível de um escopo (`_COMUM` ou um cargo)
+
+<!-- arvore:escopo -->
+| Caminho | Quem escreve | O que contém | No site |
+|---|---|---|---|
+| `00-INDICE.md` | `concurso-prep` | Índice da pasta para o Obsidian | **não** — a navegação do site é calculada |
+| `00-DIFF-*.md` | `concurso-prep` | Relatório da reconciliação daquele cargo | **não** — lê-se no vault |
+| `01-EDITAL/` | `concurso-prep` | O edital, o resumo dele, a análise da banca e, no concurso inaugural, o dossiê da base composta | **sim** — seção **Edital** |
+| `02-CRONOGRAMA/` | `concurso-prep` | Cronogramas do cargo (macro, semanal; relativo no modo previsto) | **sim** — seção **Cronograma** |
+| `03-MAPAS-MATERIAS/` | `concurso-prep` | Um mapa de matéria por `.md` (§2), do cargo | **sim** — aba Plano de cada matéria |
+| `03-MAPAS-COMUNS/` | `concurso-prep` | O mesmo, para as matérias comuns a vários cargos (no `_COMUM`) | **sim** — aba Plano de cada matéria |
+| `03-APROFUNDAMENTO/` | `concurso-aprofunda` | Uma pasta por matéria aprofundada (§3). A `concurso-afere` e a `concurso-notebooklm` também escrevem aqui dentro | **sim** — aba Estudo de cada matéria e as páginas de assunto |
+| `04-MATERIAIS/` | `concurso-prep` | Bibliografia, canais, plataformas e as leis baixadas | **sim** — seção **Materiais** |
+| `05-HISTORICO-CONCURSO/` | `concurso-prep` | Concursos anteriores, editais e provas; no concurso inaugural, os editais de referência | **sim** — seção **Histórico do concurso** |
+| `06-SINERGIA/` | `concurso-prep` | Concursos parecidos e as provas deles | **sim** — seção **Sinergia** |
+| `07-DISCURSIVA/` | `concurso-prep` | Guia da prova discursiva do cargo | **sim** — seção **Discursiva** |
+| `08-TITULOS.md` | `concurso-prep` | Avaliação de títulos do cargo, quando o edital prevê. Arquivo solto, não pasta | **sim** — seção **Títulos** |
+| `09-RADAR/` | `concurso-radar` | Notícias e atos oficiais do concurso (só no `_COMUM`) | **sim** — seção **Radar** |
+| `99-Status.md` | `concurso-prep` | Checklist global de progresso do cargo | **não** — é lido (os checkboxes entram na barra de tarefas do escopo), não vira página |
+
+Nomes ocultos (começam com `.`) e backups não são conteúdo nem estrutura: ficam de
+fora sem aviso. Pasta de layout anterior que ainda guarde matéria
+(`{CARGO}/{materia}/assuntos/…`) é publicada como matéria, e também não avisa.
+
+### Dentro de cada pasta
+
+Regra geral de uma **seção** (`01`, `02`, `04` a `09`): a varredura é recursiva; todo
+`.md` vira documento (uma página) e todo outro arquivo vira anexo (copiado para
+`arquivos/`, com a subpasta preservada). Ficam de fora, sem aviso: `00-INDICE*.md`,
+`.json` (dado de trabalho), backups, temporários e tudo o que estiver sob nome oculto.
+Os anexos saem **agrupados por subpasta**, e dois `.md` de mesmo nome em subpastas
+diferentes ganham slugs distintos — nome de arquivo repete entre subpastas.
+
+| Caminho | Quem escreve | O que contém | No site |
+|---|---|---|---|
+| `01-EDITAL/edital-original.pdf` · `edital-proxy.pdf` | `concurso-prep` | O edital (o anterior, como proxy, no modo previsto) | sim — anexo |
+| `01-EDITAL/edital-resumo.md` · `cronograma-oficial.md` · `analise-banca.md` | `concurso-prep` | Templates `edital-resumo`, `cronograma-oficial`, `analise-banca` | sim — documentos |
+| `01-EDITAL/dossie-evidencias.md` | `concurso-prep` (o agente, do template `dossie-base-composta.md.tpl`) | Dossiê do concurso inaugural: certo, provável, especulativo | sim — documento |
+| `01-EDITAL/base-composta.json` | `concurso-prep` (`compor_base.py --out`) | A base composta, no contrato da Etapa 2 | não — dado de trabalho |
+| `01-EDITAL/certos.json` · `equivalencias.json` | o agente da `concurso-prep` | Entradas do `compor_base.py` (`--certos`, `--equivalencias`). *Não confirmado:* o `SKILL.md` dá os nomes, mas a pasta não é fixada por código — é onde a árvore do ensaio da ANPD os tem | não — dado de trabalho |
+| `01-EDITAL/documentos-oficiais/*.pdf` | *não confirmado:* nenhuma skill escreve nem cita esta pasta; existe na árvore do ensaio da ANPD, posta por script avulso | Atos do próprio concurso (portaria de autorização, contrato da banca, termo de referência) | sim — anexos, no grupo **Documentos oficiais** |
+| `02-CRONOGRAMA/cronograma-macro.md` · `cronograma-semanal.md` · `cronograma-relativo.md` | `concurso-prep` | O relativo substitui os de data no modo previsto | sim — documentos |
+| `03-MAPAS-*/{NN}-{materia}.md` | `concurso-prep` (agente `materia-mapper`) | O mapa de uma matéria (§2) | sim — aba Plano; os itens entram nas tarefas |
+| `03-MAPAS-*/00-INDICE.md` | `concurso-prep` | Índice dos mapas, para o Obsidian | não |
+| `04-MATERIAIS/livros-recomendados.md` · `canais-youtube.md` · `plataformas-questoes.md` · `pendencias-material.md` | `concurso-prep` (agente `material-collector`) | Referências, sem reprodução de conteúdo | sim — documentos |
+| `04-MATERIAIS/leis-baixadas/*.md` · `*.pdf` | `concurso-prep` | Cada norma em Markdown e em PDF | sim — documentos e anexos, no grupo **Leis baixadas** |
+| `05-HISTORICO-CONCURSO/concursos-anteriores.md` | `concurso-prep` (agente `historico-researcher`) | Histórico do órgão | sim — documento |
+| `05-HISTORICO-CONCURSO/editais-anteriores/*.pdf` · `provas-anteriores/*.pdf` | `concurso-prep`; em `provas-anteriores/` ficam também o caderno e o gabarito que a `concurso-afere` mede | Editais e provas do próprio órgão | sim — anexos, um grupo por subpasta |
+| `05-HISTORICO-CONCURSO/editais-de-referencia/*.pdf` | `concurso-prep` (modo base composta) | Editais de órgãos análogos, da mesma banca | sim — anexos, no grupo **Editais de referência** |
+| `05-HISTORICO-CONCURSO/editais-de-referencia/*.parsed.json` | o agente `edital-parser`. *Não confirmado:* o caminho de saída é combinado na chamada, não fixado por código — é onde a árvore do ensaio os tem | Cada edital de referência no contrato da Etapa 2 | não — dado de trabalho |
+| `05-HISTORICO-CONCURSO/00-AFERICOES.md` | *não confirmado:* o `SKILL.md` da `concurso-afere` o cita como hub, mas nenhum script o escreve | Que provas já foram aferidas | sim, se existir — documento |
+| `06-SINERGIA/concursos-similares.md` · `provas-baixadas/*.pdf` | `concurso-prep` (agente `sinergia-finder`) | Concursos com matérias em comum e as provas deles | sim — documento e anexos |
+| `07-DISCURSIVA/guia-discursiva.md` | `concurso-prep` | Template `discursiva` | sim — documento |
+| `09-RADAR/00-LINHA-DO-TEMPO.md` | `concurso-radar` (`radar_gravar.py`, só acrescentando) | Uma linha por item de relevância alta ou média | sim — documento, a um clique da seção Radar |
+| `09-RADAR/itens/AAAA-MM-DD-<slug>.md` | `concurso-radar` (`radar_gravar.py`, só criando) | Uma nota por item, com frontmatter (`classe`, `relevancia`, `confirmado_em_fonte_oficial`, `fonte`, `url`, `publicado_em`) | sim — a lista da seção Radar sai do frontmatter; cada nota tem página |
+| `09-RADAR/radar.json` | à mão (ou `--configurar`) | Configuração: termos e fontes | não — configuração |
+| `09-RADAR/.radar-estado.json` · `.radar-classificado.json` · `.radar-ultimo-resultado.json` | `concurso-radar` | Estado do coletor, o último lote do agente e o último resultado do gravador | não — estado |
+
+Dentro de `03-APROFUNDAMENTO/` a regra é outra — não é seção, é a matéria:
+
+| Caminho | Quem escreve | O que contém | No site |
+|---|---|---|---|
+| `{materia}/00-INDICE-{MATERIA}.md` | `concurso-aprofunda` | Índice da matéria | não vira página — é lido (o nome da matéria), e o wikilink para ele leva à página dela |
+| `{materia}/00-COBERTURA-LIVRO.md` | `concurso-aprofunda` (`book_coverage.py`) | O que no livro está fora do edital | sim — bloco "Cobertura desta matéria" |
+| `{materia}/00-PENDENCIAS-FORA-DO-LIVRO.md` · `00-GUIA-NOTEBOOKLM.md` | *não confirmado:* nenhum script nem `SKILL.md` atual os escreve; a `concurso-publica` os lê quando existem (material de versões anteriores) | O que o edital pede e o livro não tem; a ordem sugerida dos assuntos | o primeiro, sim — no bloco de cobertura; o segundo é só lido (prioridade de cada assunto) |
+| `{materia}/COMO-A-BANCA-COBRA-{MATERIA}.md` | `concurso-aprofunda` | A bússola da banca | sim — recolhida, no topo da aba Estudo |
+| `{materia}/00-AFERICAO-{MATERIA}[--sufixo].md` | `concurso-afere` (`build_afericao.py`) | O material medido contra a prova real | sim — recolhida, na aba Estudo |
+| `{materia}/mapa-localizacao.json` | `concurso-aprofunda` (`book_index.py`) | Onde cada assunto está no livro | não — dado de trabalho |
+| `{materia}/mapa-aliases.json` | à mão (opcional) | O link fino tópico do mapa → assuntos | não — é lido |
+| `{materia}/assuntos/{assunto}/{nivel}--{fonte}[+{fonte2}]/` | `concurso-aprofunda` | Um aprofundamento do assunto; vários convivem lado a lado | sim — uma aba na página do assunto |
+| `…/{assunto}--{nivel}--{fonte}--{CONCURSO}.md` | `concurso-aprofunda` | O resumo próprio (§3) | sim — o corpo da aba |
+| `…/flashcards-{…}.md` | `concurso-aprofunda` (`flashcards_gen.py`) | Baralho do Obsidian, com o histórico de revisão dentro | sim — o quiz |
+| `…/flashcards-{…}.csv` · `cards.json` | `concurso-aprofunda` | Baralho do Anki e o insumo do gerador | não |
+| `…/_fonte-notebooklm.md` | `concurso-aprofunda` (`notebooklm_pack.py`) | O pacote do NotebookLM (§4) | sim — a página do pacote e os links dos recursos |
+| `…/_notebooklm-estado.json` | `concurso-notebooklm` (`executor.py`) | Sidecar com o estado da execução | não — estado |
+| `…/` mídia baixada (`podcast-*`, `video-*`, `report-*.md`, …) | `concurso-notebooklm`, ou baixada à mão | Recurso em arquivo, do formato anterior ao link | não — contada em `midia_local_ignorada` |
+
+### O que nunca é conteúdo
+
+| O quê | Como se reconhece | No JSON do build |
+|---|---|---|
+| **Backup** | `*.bak`, `*.bak.md`, `*.N.bak`, `*.N.bak.md` — ao lado do arquivo, em qualquer pasta | contado em `backups_no_conteudo` (`arquivos`, `bytes`) |
+| **Estado e sidecar** | nome oculto (`.radar-estado.json`) ou `_notebooklm-estado.json` | — |
+| **Configuração** | `.notebooklm.json`, `09-RADAR/radar.json` | — |
+| **Dado de trabalho** | qualquer `.json` dentro de uma seção; `mapa-localizacao.json`, `cards.json` | — |
+| **Mídia baixada** | os prefixos do `CATALOGO_MIDIAS`, nas pastas de aprofundamento | contada em `midia_local_ignorada` |
+| **Arcabouço não preenchido** | `.md` que ainda tenha `{MARCADOR}` de template | listado em `descartados_placeholder` |
+
+### Fora da pasta do concurso
+
+`CONCURSOS/.logs/` é da `concurso-prep`: `execucao-{TIMESTAMP}.log` e, por concurso,
+`{ORGAO}_{ANO}/downloads-falhos.md`, `downloads-suspeitos.md` e `pendencias.md`. Fica
+ao lado das pastas de concurso, não dentro delas — o site, que recebe um
+`--concurso-dir`, nunca a vê.
 
 ---
 
@@ -251,14 +385,26 @@ nunca escrito à mão.
 
 Chaves de topo: `concurso`, `dir`, `meta`, `escopos[]`, `cargos[]` (alias de
 compatibilidade), `descartados_placeholder[]`, `baralhos_sem_cartao[]`, `avisos[]`,
-`midia_local_ignorada`, `resumo`.
+`midia_local_ignorada`, `backups_no_conteudo`, `resumo`.
 
-- **`avisos[]`** — endereço do NotebookLM que não passou na conferência (§4): onde
-  está, em que chave e por quê. Não virou botão.
+- **`avisos[]`** — o que ficou de fora e alguém precisa saber, uma frase por caso:
+  endereço do NotebookLM que não passou na conferência (§4: onde está, em que chave e
+  por quê — não virou botão) e pasta ou arquivo do primeiro nível que não consta da
+  [Árvore de um concurso](#árvore-de-um-concurso) (nome e lugar — não foi publicado).
 - **`midia_local_ignorada`** — `{arquivos, bytes, pastas[]}`: a mídia baixada que
   ainda está nas pastas de aprofundamento. Não é copiada nem ganha rota.
+- **`backups_no_conteudo`** — `{arquivos, bytes}`: os backups ao lado do conteúdo
+  (`*.bak`, `*.bak.md`, `*.N.bak`, `*.N.bak.md`), em qualquer pasta do concurso. Nunca
+  são publicados; a contagem é só para se saber quanto disso o vault carrega.
 
-As duas vão também no JSON que o `site_builder.py` imprime ao terminar.
+As três vão também no JSON que o `site_builder.py` imprime ao terminar.
+
+Em cada seção (`escopos[].secoes[]`), `documentos[]` e `anexos[]` trazem `subpasta` (de
+onde vieram, relativa à seção) e `grupo` (o rótulo dela). O `slug` de um documento é
+único dentro da seção: o da raiz fica limpo, o homônimo de subpasta leva o nome dela.
+Na seção de `modo: "radar"`, cada documento de `itens/` traz ainda `radar`: `{data,
+classe, relevancia, critico, confirmado, origem, fonte, url}`, lido do frontmatter da
+nota — `url` é `null` quando não é `http(s)`.
 
 Dentro de cada escopo, as que mais confundem:
 
@@ -316,10 +462,17 @@ candidata ou por `fora-do-vault`; o `gabarito` do mapa é conferido contra o PDF
 ## Radar (`09-RADAR`)
 
 Escrito pela `concurso-radar` em `{CONCURSO}/_COMUM/09-RADAR/`, lido por pessoas. Não há
-consumidor automático, e isso é decisão: o radar só informa. Aqui o contrato é **interno
-à skill** — entre o coletor, o agente e o gravador — e vale registrá-lo pelo mesmo motivo
-do resto deste documento: os nomes de campo são o que impede uma metade de inventar o que
-a outra não produz.
+consumidor automático que **aja** sobre ele, e isso é decisão: o radar só informa. Aqui o
+contrato é **interno à skill** — entre o coletor, o agente e o gravador — e vale
+registrá-lo pelo mesmo motivo do resto deste documento: os nomes de campo são o que impede
+uma metade de inventar o que a outra não produz.
+
+A `concurso-publica` **exibe** a pasta, só leitura: a seção Radar lista os itens pelo
+frontmatter da nota (`title`, `classe`, `relevancia`, `confirmado_em_fonte_oficial`,
+`fonte`, `url`, `publicado_em`) e publica a linha do tempo e cada nota como página. Esses
+campos passaram a ter um leitor fora da skill — mudá-los é mudar o site. O `radar.json` e
+os três arquivos de estado nunca são publicados (ver
+[Árvore de um concurso](#árvore-de-um-concurso)).
 
 | Arquivo | Quem escreve | Quem lê |
 |---|---|---|

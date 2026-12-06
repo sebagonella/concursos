@@ -3,7 +3,7 @@
 Acompanha as notícias e os atos oficiais de um concurso e registra no vault o que
 aparecer de novo — com a fonte, a data e o grau de certeza declarado.
 
-Versão atual: **0.1.0** — primeira versão: coletor determinístico para quatro tipos de fonte (RSS/Atom, busca do gov.br, contrato no PNCP, sonda de arquivo), classificação pelo agente, gravador que nunca sobrescreve e job diário sem interação. O histórico está no [CHANGELOG.md](CHANGELOG.md).
+Versão atual: **0.1.1** — coletor determinístico para quatro tipos de fonte, classificação pelo agente, gravador que é a única porta de escrita e execução diária sem interação; a 0.1.1 corrige a documentação: o radar passou a ser publicado no site pela `concurso-publica` 0.28.0.
 
 ## Por que existe
 
