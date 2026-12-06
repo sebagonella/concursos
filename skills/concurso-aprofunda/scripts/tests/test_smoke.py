@@ -370,39 +370,37 @@ def test_tabela_de_recursos_e_a_unica_lista():
 
 
 def test_titulos_das_secoes_casam_com_o_parser_da_automacao():
-    """A `concurso-notebooklm` acha o prompt de cada gerável pelo TÍTULO da seção, e
-    não muda nesta versão. Dois riscos, os dois silenciosos:
+    """A `concurso-notebooklm` acha o prompt de cada recurso pelo TÍTULO da seção —
+    desde a 0.7.0 dela, com a `recurso_da_secao` desta mesma tabela, de que guarda
+    cópia sincronizada. Dois riscos, os dois silenciosos:
 
-    - um dos quatro recursos que ela conhece trocar de título e ela deixar de achar
-      o prompt (geraria sem prompt nenhum);
-    - um título NOVO (cartões, teste) casar com um dos padrões dela e o prompt de
-      cartões ser enviado como prompt de relatório.
+    - um recurso trocar de título e ela deixar de achar o prompt (o recurso seria
+      pulado, "o pacote não traz prompt");
+    - dois títulos casarem com o mesmo recurso e o prompt de um ser enviado como
+      se fosse do outro.
 
-    E ela manda o usuário gerar o mapa mental "pelo roteiro da seção 3 do pacote":
-    a seção 3 tem de continuar sendo a do mapa.
+    E ela manda o usuário gerar o mapa mental com o prompt da seção
+    "Mapa mental (Mind Map)" do pacote: o título tem de continuar esse.
     """
     import recursos_notebooklm as rnb
     sys.path.insert(0, str(ROOT.parents[1] / "concurso-notebooklm" / "scripts"))
     import pacote as pac_mod
-    esperado = {"audio": "podcast", "video": "video", "mapa_mental": "mapa_mental",
-                "relatorio": "report", "cartoes": None, "teste": None}
-    for r in rnb.RECURSOS:
-        casou = next((k for k, padrao in pac_mod.SECOES_PROMPT
-                      if padrao.search(rnb.titulo_secao(r))), None)
-        assert casou == esperado[r.chave], (r.chave, rnb.titulo_secao(r), casou)
+    import plano as plano_mod
     with tempfile.TemporaryDirectory() as d:
         caminho = _pack_de_um_assunto(Path(d))
         txt = caminho.read_text(encoding="utf-8")
         pac = pac_mod.ler(caminho)
-        assert set(pac.prompts) == {"podcast", "mapa_mental", "video", "report"}
-        assert pac.prompts["podcast"].startswith("Foque em Crase")
+        assert set(pac.prompts) == set(rnb.CHAVES), pac.prompts.keys()
+        assert len(set(pac.prompts.values())) == len(rnb.CHAVES), "dois recursos, um prompt"
+        assert pac.prompts["audio"].startswith("Foque em Crase")
         assert "Construa o mapa mental" in pac.prompts["mapa_mental"]
         assert "videoaula" in pac.prompts["video"]
-        assert pac.prompts["report"].startswith("Gere um guia de estudos")
+        assert pac.prompts["relatorio"].startswith("Gere um guia de estudos")
+        assert rnb.POR_CHAVE["mapa_mental"].titulo in plano_mod.MAPA_MENTAL_FORA
         assert re.search(r"^## 3\. .*Mind Map", txt, re.MULTILINE), "a seção 3 é o mapa mental"
-        # e os campos novos não confundem o leitor de frontmatter dela
+        # e os campos do frontmatter chegam a ela como o gerador os escreve
         assert pac.status == "nao-criado" and pac.nome_notebook
-        assert pac.campos["notebooklm_link_audio"] == ""
+        assert pac.link_de("audio") == ""
 
 
 def test_pack_emite_notebooklm_url_para_o_site_ler():
@@ -1870,12 +1868,13 @@ def test_ampliar_renomeia_pasta_e_todos_os_nomes_base():
 
 
 def test_ampliar_renomeia_midia_para_o_pacote_continuar_achando():
-    """Se a mídia não viaja com o nome novo, `plano.ja_existe()` devolve False e a
-    automação regera podcast/vídeo que já existem — queima de quota.
+    """Se a mídia não viaja com o nome novo, `plano.ja_feito()` não a acha e a
+    automação regera áudio/vídeo que já existem — queima de quota.
 
-    Vale enquanto a `concurso-notebooklm` ainda baixar mídia e a procurar pelo
-    `arquivo_*` do pacote: a pasta é MOVIDA, e o que estiver nela vai junto com o
-    nome-base novo. O que mudou é o que conta como "recurso gerado" — ver
+    A `concurso-notebooklm` não baixa mais mídia (0.7.0), mas a que já está na pasta
+    de um vault não migrado conta como recurso JÁ FEITO, achada pelo `arquivo_*` do
+    pacote ou pelo nome da convenção: a pasta é MOVIDA, e o que estiver nela vai
+    junto com o nome-base novo. O que mudou é o que conta como "recurso gerado" — ver
     `test_ampliar_marca_como_obsoleto_o_recurso_que_tem_link`."""
     sys.path.insert(0, str(ROOT.parents[1] / "concurso-notebooklm" / "scripts"))
     import pacote as pac_mod
@@ -1885,8 +1884,9 @@ def test_ampliar_renomeia_midia_para_o_pacote_continuar_achando():
         _ampliar(aprof, "--aplicar")
         novo = aprof.parent / "padrao--alfa+beta"
         pac = pac_mod.ler(novo / "_fonte-notebooklm.md")
-        assert pac.arquivo_de("podcast") == "podcast-crase--padrao--alfa+beta--X_2026.m4a"
-        assert plano_mod.ja_existe(pac, "podcast"), "a mídia renomeada tem de ser achada"
+        nome = "podcast-crase--padrao--alfa+beta--X_2026.m4a"
+        assert pac.campos["arquivo_podcast"] == nome
+        assert nome in plano_mod.ja_feito(pac, "audio"), "a mídia renomeada tem de ser achada"
 
 
 def test_ampliar_mantem_o_md_principal_como_fonte_do_pacote():

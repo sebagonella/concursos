@@ -2,6 +2,108 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.7.0] - 2026-12-06
+
+A mídia gerada no NotebookLM **deixa de ser baixada** para o vault: guarda-se o link de
+cada recurso em `notebooklm_link_<recurso>`, que a `concurso-aprofunda` 0.19.0 pôs no
+pacote e a `concurso-publica` 0.27.0 mostra no site. Esta versão adapta a automação a
+esse modelo. Os números abaixo foram medidos contra a 0.6.0, com a `PortaCLI` real
+falando com o executável falso — agora estrito. **Nada desta versão foi executado
+contra o NotebookLM**: os argumentos de cada subcomando foram conferidos no `--help`
+da `notebooklm-py` 0.7.3, e as formas de JSON e do endereço, no código-fonte dela.
+
+### Mudou (quebra o uso anterior)
+- **Nada é gerado sem pedido explícito.** `--recursos <lista>` é obrigatório para
+  gerar; sem ele o `nlm_run.py` mostra a situação dos seis recursos de cada pacote
+  (`link`, `em-voo`, `midia-antiga`, `migrado`, `falta`) e não chama a CLI. O padrão
+  `podcast:deep-dive` saiu. Medido na 0.6.0: o comando sem flag nenhuma, em 2 pacotes,
+  **criava 2 notebooks e pedia 2 áudios**, com exit 0.
+- **`--midias` virou `--recursos`, com as chaves da tabela**: `audio`, `video`,
+  `relatorio`, `cartoes`, `teste` — as mesmas do `notebooklm_link_*` e do
+  `registrar_recurso.py`. `podcast` e `report` são recusados dizendo o nome de hoje.
+  `tudo` são os cinco; `nada` segue criando só o notebook e subindo as fontes.
+- **A coleta registra o link em vez de baixar.** Recurso pronto vira
+  `notebooklm_link_<recurso>`, com o endereço montado como a biblioteca monta
+  (`…/notebook/<id>?artifactId=<id>`, ids percent-encodados, primeiro host da tabela)
+  e validado pela mesma `link_invalido` do `registrar_recurso.py` e do site. O JSON
+  da coleta traz `registrados` (antes `baixadas`), `inalterados` e `pendencias`.
+- **Estados**: grava-se `nao-criado`, `criado`, `gerando` e `conferir`, os da tabela.
+  `completo` e `parcial` são lidos sem quebrar e não são traduzidos. `conferir` só
+  sai — para `criado` — quando todos os recursos de `notebooklm_midias_migradas` têm
+  link, a mesma regra do `registrar_recurso.py` (há teste que roda os dois sobre o
+  mesmo pacote e compara o arquivo).
+- **Saída 2 também para pendência** que só uma pessoa decide (link diferente já
+  registrado, dois recursos do mesmo tipo) e para problema no compartilhamento.
+
+### Adicionado
+- **Cartões e teste automatizados**, e cada subcomando com os argumentos que ele
+  aceita: `--language` vai para áudio, vídeo e relatório; teste e cartões não o têm e
+  levam `--quantity`/`--difficulty`, que seguem o nível do aprofundamento como manda
+  o roteiro do pacote (`standard`/`medium` no `padrao`, `more`/`hard` no `detalhado`).
+- **`nlm_conferir.py`**: para o pacote cujo notebook já existe, lista os recursos
+  (`artifact list`) e preenche os links que faltam. Na conta, só lê. Dois recursos do
+  mesmo tipo viram **pendência nomeada** (id, título, data e link de cada candidato),
+  nunca escolha — nem com `--forcar`; link diferente já registrado não é trocado sem
+  `--forcar`, que guarda o pacote num `.bak`. `--dry-run` lê o notebook e não escreve
+  nada. Acha também o mapa mental feito à mão, e o notebook criado à mão (de que o
+  pacote só tem o `notebooklm_url`). E recupera a geração que a coleta deu por
+  perdida depois do teto de 6 h e que só tinha demorado: a mensagem da desistência
+  passa a mandar conferir antes de pedir de novo.
+- **Compartilhamento com pessoas**: as contas ficam em `<CONCURSO>/.notebooklm.json`
+  (`{"compartilhar_com": [...]}`), no vault. O `nlm_run.py` compartilha o notebook que
+  cria (logo depois de criar, antes de subir as fontes: se o envio de uma fonte cai,
+  a execução seguinte já não o trata como recém-criado) e o `nlm_conferir.py` o que
+  confere, como leitor
+  (`share add --permission viewer --no-notify`), só para quem ainda não tem acesso
+  (`share status`). `--sem-compartilhar` pula; `--concurso-dir` diz a raiz quando ela
+  não se acha pelo `.meta.json`. **Nenhuma conta aparece** em stdout, stderr, JSON,
+  sidecar, pacote ou mensagem de erro — só contagem; o erro do servidor é reduzido ao
+  `code`. Arquivo ausente = não compartilha, e o comando diz.
+- **`recursos_notebooklm.py`**, cópia sincronizada da tabela da `concurso-aprofunda`
+  (recursos, regra do endereço, estados), com teste de sincronia. `contas.py` lê a
+  lista de contas.
+- **Notebook criado à mão é reconhecido** pelo `notebooklm_url`: o id sai do endereço,
+  e pedir um recurso não cria um segundo notebook nem troca o endereço colado.
+
+### Corrigido
+- **A duração do áudio segue o nível.** O roteiro do pacote pede Default na revisão e
+  Longer no detalhado; a automação mandava `--length long` para os dois, e no `padrao`
+  saía um áudio mais longo (e mais caro em cota) do que o pacote manda gerar. `duracao`
+  pedida explicitamente continua valendo sobre o nível.
+- **Recurso com link registrado era gerado de novo.** Só arquivo no disco contava como
+  feito. Medido: áudio feito à mão, link registrado, nenhum arquivo — pedir o áudio
+  **criava 1 notebook e 1 geração**; com `notebooklm_midias_migradas: "audio,video"`,
+  pedir os dois dava **2 gerações**. "Já feito" passa a ser link registrado, mídia
+  antiga na pasta ou a chave na lista da migração; o motivo do pulo diz qual.
+- **`report:briefing` e `report:blog` eram erro de uso na CLI real** — **2 das 10**
+  variantes anunciadas. O `--format` do relatório é `briefing-doc` e `blog-post`. E em
+  `study-guide` o prompt do pacote ia como argumento, que a biblioteca descarta fora
+  do formato `custom`: agora vai por `--append`.
+- **O dublê da CLI aceitava qualquer opção**, e por isso o item acima ficou verde. O
+  `cli_falsa.py` tem a lista de opções, escolhas e posicionais de cada subcomando,
+  responde com erro de uso (exit 2) ao que está fora dela, e um teste a compara com o
+  `--help` do executável real quando ele está instalado.
+- **Pacote sem `arquivo_*` não gerava nada**: o plano pulava o tipo ("o pacote não
+  declara `arquivo_podcast`"). Medido com tudo pedido: **0 gerações** e exit 0. A
+  skill funciona com e sem eles, e nunca os escreve.
+- **O host antigo estava fixo no `plano.py`** (e no dublê da porta). O endereço sai
+  dos hosts da tabela; há teste que procura host escrito no código.
+- **Sidecar da 0.6.0 com geração em voo**: `tipo: podcast`/`report` é lido como
+  `audio`/`relatorio` — senão o recurso em voo na hora da atualização seria pedido de
+  novo.
+
+### Removido
+- **Todo o código de download**: `baixar`, `publicar` e `estados` da porta; a
+  nomeação pelo container (`container_dos_bytes`, `EXTENSOES_ACEITAS`,
+  `_baixar_e_nomear`, as tentativas de download); `--publicar` e o `share public`;
+  os testes de download e de container; a simulação de `download` no dublê. O sidecar
+  não guarda mais `arquivo` nem `tentativas`.
+
+### Como vir da 0.6.0
+A mídia já baixada continua na pasta e conta como "feito": nada é regerado. Rode
+`nlm_conferir.py --dry-run` e depois sem ele para registrar os links do que existe
+no notebook. Geração em voo no momento da atualização é coletada normalmente.
+
 ## [0.6.0] - 2026-12-05
 
 Seis defeitos de uma auditoria só-leitura, todos em torno da mesma pergunta: o que a
