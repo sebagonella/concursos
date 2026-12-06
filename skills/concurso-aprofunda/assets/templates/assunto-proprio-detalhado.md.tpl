@@ -75,4 +75,3 @@ status: nao-iniciado
 - [ ] Revisar os flashcards ([[flashcards-{SLUG_ASSUNTO}]])
 - [ ] Refazer os exemplos resolvidos sem olhar a resposta
 - [ ] Resolver questões da banca sobre {ASSUNTO}
-- [ ] (Etapa NotebookLM) Gerar podcast/mapa mental a partir deste .md

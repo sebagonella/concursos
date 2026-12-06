@@ -132,7 +132,9 @@ def secao_de_tarefas(md: Path, slug_assunto: str) -> str:
     if fc:
         itens.append(f"Revisar os flashcards deste assunto ([[{fc[0].stem}]])")
     itens.append(f"Resolver questões da banca sobre {titulo}")
-    itens.append("(Etapa NotebookLM) Gerar podcast/mapa mental a partir deste .md")
+    # Sem tarefa de "gerar podcast/mapa mental": era pendência de GERAÇÃO de
+    # conteúdo contada como tarefa de estudo, e entrava na barra de progresso.
+    # O que falta gerar no NotebookLM está no pacote, pelos links dos recursos.
     corpo = "\n".join(f"- [ ] {i}" for i in itens)
     return f"\n## 📝 Para estudar depois\n\n{corpo}\n"
 

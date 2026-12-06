@@ -2,6 +2,79 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.19.0] - 2026-12-05
+
+O recurso do NotebookLM deixa de ser um arquivo baixado para o vault e passa a ser
+um **link** guardado no pacote. Vem junto com a `concurso-publica` 0.27.0, que é
+quem o exibe. A `concurso-notebooklm` não muda nesta versão e continua lendo o
+pacote: os quatro `arquivo_*` ainda são emitidos e os títulos das quatro seções que
+ela procura mantêm as palavras que o parser dela casa.
+
+### Mudado
+- **O pacote traz prompt e roteiro para seis recursos, nos dois níveis**: resumo em
+  áudio, mapa mental, resumo em vídeo, cartões de estudo, teste e relatório (seções
+  2 a 7; o mapa mental segue na seção 3, que a `concurso-notebooklm` cita). Eram
+  quatro, e só o prompt de áudio mudava com o nível — agora **os seis** mudam
+  (`padrao` = revisão; `detalhado` = tratamento exaustivo). Continuam valendo o teto
+  de 550 caracteres (517 no maior, no pior caso que o teste mede) e a âncora na nota do vault,
+  nunca no livro; os testes dos dois foram estendidos aos seis.
+- **Seis chaves de link no frontmatter**, planas, em lugar fixo e vazias entre aspas
+  até haver link: `notebooklm_link_audio`, `_video`, `_mapa_mental`, `_cartoes`,
+  `_teste`, `_relatorio`. São herdadas ao regerar, sem duplicar a chave.
+- **`notebooklm_status`** passa a gravar `nao-criado`, `criado`, `gerando` ou
+  `conferir`. Os antigos (`completo`, `parcial`, com ou sem aspas) continuam sendo
+  lidos, e o gerador os reemite como estavam.
+- **Saem do corpo do pacote** a seção "Arquivos gerados" (wikilinks para mídia
+  local) e o checklist de seis caixas. Entra a seção fixa **"Como registrar um
+  recurso gerado"** — sem bloco de código cercado, porque o primeiro bloco cercado
+  sob um H2 é lido como prompt pelo site e pela automação.
+- O roteiro não manda mais baixar nem salvar arquivo, e saiu o "3 áudios por dia": o
+  limite é por consumo e não tem número fixo. O produto aparece uma vez como
+  "NotebookLM (Gemini Notebook)"; skill, arquivo e chaves não mudam de nome.
+- **Sai a tarefa "(Etapa NotebookLM) Gerar podcast/mapa mental…"** dos quatro
+  templates de assunto e da reinserção do `validar_assuntos.py --corrigir`: era
+  pendência de geração de conteúdo contada como tarefa de estudo.
+- **`ampliar_aprofundamento.py` deduz a obsolescência dos links**, não de arquivos:
+  `notebooklm_midias_obsoletas` lista os recursos que tinham link, e o JSON traz
+  `recursos_com_link` (e `midias_locais`, quando ainda há arquivo do modelo antigo
+  na pasta — reportado, nunca tratado como recurso).
+- **`--copiar-midias` não tem mais efeito.** A flag continua aceita, para não
+  quebrar quem a tem em script, e avisa no JSON (`avisos`) e no stderr. Numa
+  derivação nada de mídia é copiado e o link não viaja: ele é do notebook de origem.
+
+### Adicionado
+- **`scripts/recursos_notebooklm.py`** — a tabela única dos seis recursos (chave,
+  rótulo, ícone, título de seção), a regra do endereço e os estados do notebook.
+  Template, gerador e registrador derivam dela; a `concurso-publica` usa uma cópia
+  sincronizada, travada por teste nas duas suítes.
+- **`scripts/registrar_recurso.py`** — `--pasta <aprofundamento> --recurso
+  {audio,video,mapa_mental,cartoes,teste,relatorio} --link <url>`; `--limpar` tira o
+  link. Só aceita `https` com host **exatamente** `notebook.google.com` ou
+  `notebooklm.google.com` (recusa subdomínio, credencial, porta e barra invertida).
+  Link diferente já registrado: pula, diz no JSON qual era e sai com **3**;
+  `--forcar` substitui com backup pelo `backup.py` (primeiro nome livre). Escrita
+  atômica; stdout é uma linha JSON. Exit codes: `0` gravado/limpo/inalterado · `1`
+  pacote ausente, sem frontmatter ou com chave duplicada · `2` endereço recusado ·
+  `3` pulado. Estado: `nao-criado` → `criado` no primeiro link; `conferir` →
+  `criado` quando todos os recursos de `notebooklm_midias_migradas` têm link. Em
+  pacote antigo, sem a chave, ela é acrescentada logo depois de `notebooklm_url`.
+
+### Corrigido
+- **Chave `notebooklm_*:` vazia e sem aspas engolia a linha seguinte.** A expressão
+  que herda os campos usava `\s*` depois dos dois-pontos, e `\s` atravessa a quebra
+  de linha: `notebooklm_url:` (vazio, sem aspas) herdava como valor a linha de
+  baixo inteira, e a chave que estava nela sumia do pacote regerado. Bastava apagar
+  um link à mão para o vizinho ir junto. Passa a casar só espaço e tabulação.
+
+### Testes
+- 174 testes (eram 152). Entre os novos: a tabela de recursos como única lista, os
+  títulos das seções contra o parser da `concurso-notebooklm`, todo prompt mudando
+  com o nível, a regra do endereço, o registrador (primeiro link, troca sem
+  `--forcar`, recusa sem escrita, `--limpar`, as duas transições de estado, pacote
+  antigo) e a regressão da chave vazia.
+- `tests/fixture-pacote-0.18.0.md`: pacote real do gerador anterior, congelado, para
+  os testes de leitura e de regeração de pacote antigo.
+
 ## [0.18.0] - 2026-12-05
 
 Uma auditoria só-leitura achou, nesta skill, escritas que destruíam ou falsificavam
