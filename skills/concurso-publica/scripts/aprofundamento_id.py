@@ -260,12 +260,21 @@ def arquivo_principal(pasta):
     na lista de exclusão, prontas para escolher o arquivo errado.
 
     Aceita `{pasta}.md` (legado plano) e `{assunto}--{aprof}--{CONCURSO}.md` (atual).
+
+    O nome atual começa pelo slug do assunto, que é a pasta de cima — e isso decide
+    ANTES da lista de exclusão. Sem essa ordem, um assunto chamado
+    `teste-de-hipoteses` ou `tabela-verdade` tinha a própria nota descartada como se
+    fosse mídia (`teste-`, `tabela-`), a função devolvia `None` e o gerador do pacote
+    pulava a pasta calado: assunto aprofundado, sem pacote e sem aviso.
     """
     exato = pasta / f"{pasta.name}.md"
     if exato.exists():
         return exato
-    candidatos = [p for p in sorted(pasta.glob("*.md"))
-                  if not p.name.startswith(PREFIXOS_NAO_PRINCIPAIS)]
+    mds = sorted(pasta.glob("*.md"))
+    do_assunto = [p for p in mds if p.name.startswith(pasta.parent.name + "--")]
+    if do_assunto:
+        return do_assunto[0]
+    candidatos = [p for p in mds if not p.name.startswith(PREFIXOS_NAO_PRINCIPAIS)]
     return candidatos[0] if candidatos else None
 
 

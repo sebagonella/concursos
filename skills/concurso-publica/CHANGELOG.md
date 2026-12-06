@@ -2,6 +2,14 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.28.1] - 2026-12-06
+
+### Corrigido
+- **Assunto com nome de mídia sumia do site.** A cópia sincronizada de `aprofundamento_id.py`
+  recebe a correção da `concurso-aprofunda` 0.20.1: a nota de um assunto como
+  `teste-de-hipoteses` ou `tabela-verdade` era descartada como mídia e o aprofundamento
+  ficava sem nota principal. O nome canônico decide antes da lista de exclusão.
+
 ## [0.28.0] - 2026-12-06
 
 A árvore de um concurso passa a estar descrita de ponta a ponta, num lugar só — e o
