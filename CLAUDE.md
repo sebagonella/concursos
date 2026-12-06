@@ -56,7 +56,7 @@ mesmo nos dois lugares, então dá para saltar direto.
 
 - **Preservar trabalho do usuário**: re-execuções não apagam resumos, flashcards ou progresso. Scripts que sobrescrevem artefatos do usuário devem fazer backup — e **num lugar só**: quem faz é `notebooklm_pack.py`, que copia para `.bak.md` apenas quando o conteúdo mudou. O wrapper `fix_notebooklm_packs.py` duplicava esse backup incondicionalmente e o resultado era sobrescrito logo depois. **A regra não pega por analogia**: a proteção existia no `build_subject_md.py` desde a 0.6.0 e mesmo assim uma auditoria achou quatro escritas destrutivas em quatro skills — flashcards regerados por cima (pior de todos: o Spaced Repetition grava o histórico de revisão **dentro do próprio `.md`**, então regerar o baralho zera semanas de revisão e o arquivo continua lá, com cara de intacto), aferição já julgada sobrescrita, `--cobertura` escrevendo sem `--aplicar` e ainda truncando o que houvesse abaixo do marcador, e o gêmeo perdedor da consolidação indo para o `unlink()` com até 10% de conteúdo exclusivo. O padrão é sempre o mesmo — **pula o existente, reporta no JSON (não só no stderr), e `--forcar` faz `.md.bak`** —, e quem escreve script novo copia esse padrão, não improvisa outro.
 
-- **O que a automação consome é contrato, não prosa**: `nome_notebook` e `arquivo_*` vivem no frontmatter do pacote. Extrair nome de arquivo por regex de texto corrido foi o que fez o roteiro do mapa mental e o do report chegarem vazios ao site.
+- **O que a automação consome é contrato, não prosa**: `nome_notebook` e os seis `notebooklm_link_*` (o link de cada recurso gerado no NotebookLM — nenhuma mídia é baixada para o vault) vivem no frontmatter do pacote, em chave plana e lugar fixo; os `arquivo_*` continuam lá só enquanto a `concurso-notebooklm` ainda nomeia download por eles. Extrair nome de arquivo por regex de texto corrido foi o que fez o roteiro do mapa mental e o do report chegarem vazios ao site — e endereço citado no corpo do pacote não é recurso pelo mesmo motivo.
 
 ### Por skill
 
@@ -81,6 +81,7 @@ mesmo nos dois lugares, então dá para saltar direto.
 **`concurso-publica`** — [skills/concurso-publica/CONVENCOES.md](skills/concurso-publica/CONVENCOES.md)
 
 - O site é derivado, o vault é a fonte
+- O site mostra; quem marca é o vault
 - O site espelha COMUM/cargo
 - Progresso é barra, em todo lugar
 - Tarefas de estudo é tudo o que há para marcar
@@ -93,7 +94,7 @@ mesmo nos dois lugares, então dá para saltar direto.
 - Nunca inferir o link mapa↔assunto por slug
 - Nada escrito no tópico do mapa se perde em silêncio
 - Cobertura é contagem; qualidade não se inventa
-- Selo de mídia no card só para o que existe
+- Selo de recurso no card só para o que existe
 - Índice de nomes é para wikilink; navegação é calculada
 - Cores só via variáveis de tema
 
