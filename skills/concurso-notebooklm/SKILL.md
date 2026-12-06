@@ -1,6 +1,6 @@
 ---
 name: concurso-notebooklm
-version: 0.7.0
+version: 0.7.1
 description: >
   Use quando o usuário quiser EXECUTAR automaticamente os pacotes NotebookLM que a
   skill concurso-aprofunda já preparou no vault — criar o notebook, subir as fontes,
@@ -109,10 +109,11 @@ As chaves são as da tabela de recursos (`recursos_notebooklm.py`) — as mesmas
 (cria o notebook e sobe as fontes, sem gerar). A variante vai depois de dois-pontos:
 `audio:debate`.
 
-Cada subcomando recebe **só o que ele aceita** — conferido no `--help` da 0.7.3:
+Cada subcomando recebe **só o que ele aceita** — conferido no `--help` da 0.8.7:
 
-- `--language pt_BR` vai para áudio, vídeo e relatório. **Teste e cartões não têm
-  `--language`**; levam `--quantity` e `--difficulty`, que seguem o nível do
+- `--language pt_BR` vai para áudio, vídeo e relatório. **Teste e cartões não
+  recebem `--language`** (a 0.7.x não tinha; a 0.8 passou a aceitar, e mandá-lo ainda
+  não foi exercitado contra a conta); levam `--quantity` e `--difficulty`, que seguem o nível do
   aprofundamento como manda o roteiro do pacote: `standard`/`medium` no `padrao`,
   `more`/`hard` no `detalhado`.
 - No relatório, o prompt do pacote vai como argumento só no formato `custom`. Nos
@@ -233,7 +234,7 @@ traduzidos** por uma passada de manutenção; pedir um recurso novo leva o pacot
 | | |
 |---|---|
 | **0** | tudo que foi pedido foi feito (ou nada foi pedido) |
-| **1** | rede ou autenticação — instalar não resolve |
+| **1** | rede ou autenticação — instalar não resolve. O comando **para ali**, e o JSON sai mesmo assim, com `interrompido` |
 | **2** | degradação parcial (biblioteca ausente, falha isolada, fonte faltando) **ou pendência** que só uma pessoa decide |
 | **3** | argumentos inválidos |
 | **4** | **quota atingida** — retomável com o mesmo comando |
@@ -242,6 +243,12 @@ O **4** é separado do 2 de propósito: é o único caso em que "rode de novo am
 a instrução certa. Falha do `generate` que **não** é quota (rede, autenticação, flag
 que a versão instalada não conhece) sai **2** e não interrompe a matéria: é do item,
 não da conta.
+
+Na saída **1** o JSON traz `interrompido`: `{"em": "<assunto>/<aprofundamento>",
+"codigo": "<code da CLI, ou vazio>", "mensagem": "…"}`. Os pacotes processados **antes**
+da queda aparecem em `itens` como sempre — o que eles gravaram está gravado —, e os
+seguintes não foram tocados. `AUTH_REQUIRED` é sessão ausente ou vencida: refaça o
+login (ver Instalação) e repita o **mesmo** comando.
 
 ## Por que a dependência é frágil, e o que isso impõe
 
@@ -379,7 +386,7 @@ campo de 2026-07-31).
   dois. Casar só o prefixo também não serve: pegaria a própria nota de um assunto
   chamado `mapa-de-riscos` ou `relatorio-de-gestao`.
 - **Versão fora da faixa é aviso antes da rede, nunca silêncio**: a máquina de origem
-  tem **duas** instalações da `notebooklm-py` — 0.3.4 no PATH e 0.7.3 na `.venv` —, e
+  tem **duas** instalações da `notebooklm-py` — 0.3.4 no PATH e a da faixa na `.venv` —, e
   a 0.3.x guarda a credencial em outro caminho: pegar a errada dá `Auth not found`
   logo depois de um login que funcionou (0.2.0; na 0.2.1 viu-se que o próprio
   `requirements.txt` pinava a faixa culpada). O comando lê `--version`, compara com
@@ -411,6 +418,14 @@ vizinhas:
 - **O que a automação grava sobrevive à regeração do pacote.** A `concurso-aprofunda`
   herda por prefixo `notebooklm_*` desde a 0.7.1 — o link de cada recurso incluído;
   sem isso o endereço iria para o `.bak.md` na primeira vez que alguém regerasse.
+- **Queda de rede ou de sessão não esvazia a saída.** Até a 0.7.0, **3 de 3** comandos
+  (`nlm_run`, `nlm_coleta`, `nlm_conferir`) saíam com exit 1 e **0 byte** no stdout
+  quando a CLI falhava no meio do laço: a mensagem ia só para o stderr, e os pacotes
+  já processados sumiam do relato. Foi o que a primeira conferência real devolveu, em
+  2026-12-06, com a sessão vencida desde julho. O laço para, o JSON sai com o que foi
+  feito e com `interrompido` (`em`, `codigo`, `mensagem`), e a conta que a CLI cite na
+  mensagem é trocada por `<conta>`. A geração em voo do pacote que não deu para ler
+  **continua anotada**: sessão vencida não é motivo para pedir de novo.
 
 ## Instalação
 
@@ -420,6 +435,22 @@ pip install -r skills/concurso-notebooklm/requirements.txt
 
 A suíte de testes passa **sem** a biblioteca instalada — o `install.sh` roda os testes
 logo depois de copiar a skill, e quem só quer o modo manual não deve ser bloqueado.
+
+**Login.** A sessão fica em `~/.notebooklm/profiles/<perfil>/`, e a skill usa o
+**perfil padrão** da biblioteca (`notebooklm profile list` · `profile switch <nome>`) —
+ela não escolhe conta. Em máquina acessada por ssh, sem janela de navegador:
+
+```bash
+pip install 'notebooklm-py[cookies]'
+notebooklm auth inspect --browser chrome            # quais contas o navegador tem
+notebooklm login --browser-cookies 'chrome::<perfil do Chrome>' \
+    --account <conta> --profile-name <perfil>       # lê a sessão já aberta no navegador
+notebooklm auth check
+```
+
+Se a leitura reclamar de sessão velha, abra o NotebookLM nesse perfil do navegador uma
+vez e repita. Não use `--master-token` em conta pessoal: é credencial permanente da
+conta inteira.
 
 Os três comandos leem a versão do `notebooklm` que vão usar (`--version`). Fora da
 faixa do `requirements.txt` — ou se a versão não puder ser lida —, **avisam** no

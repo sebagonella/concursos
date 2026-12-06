@@ -113,15 +113,19 @@ def main() -> int:
         sys.stderr.write(f"AVISO: {aviso}\n\n")
 
     porta = porta_mod.PortaCLI(args.executavel)
-    itens, rels = [], []
+    itens, rels, interrompido = [], [], None
     for pac in com_notebook:
         try:
             rel = exe_mod.conferir(pac, porta, forcar=args.forcar, simular=args.dry_run,
                                    contas=contas.para_a_porta())
         except porta_mod.ErroDaPorta as e:
-            sys.stderr.write(f"ERRO de rede/auth em {pac.pasta.parent.name}/"
-                             f"{pac.pasta.name}: {e}\n")
-            return 1
+            # Para o laço, mas NÃO a saída: o que já foi conferido antes da queda
+            # está gravado nos pacotes e tem de aparecer no JSON (ver `interrupcao`).
+            interrompido = porta_mod.interrupcao(
+                f"{pac.pasta.parent.name}/{pac.pasta.name}", e)
+            sys.stderr.write(f"ERRO de rede/auth em {interrompido['em']}: "
+                             f"{interrompido['mensagem']}\n")
+            break
         rels.append(rel)
         itens.append({**identificar(pac), "notebook_id": rel.notebook_id,
                       "status": pac_mod.ler(pac.caminho).status,
@@ -139,6 +143,8 @@ def main() -> int:
              "compartilhamento": contas.resumo()}
     if aviso:
         saida["aviso_versao"] = aviso
+    if interrompido:
+        saida["interrompido"] = interrompido
     print(json.dumps(saida, indent=2, ensure_ascii=False))
 
     if args.dry_run:
@@ -158,6 +164,11 @@ def main() -> int:
         avisar_compartilhamento(contas, rels)
     elif contas.estado != contas_mod.OK:
         sys.stderr.write(f"\nCompartilhamento: {contas.motivo}.\n")
+    if interrompido:
+        sys.stderr.write(f"\nINTERROMPIDO em {interrompido['em']}: os pacotes seguintes "
+                         "não foram conferidos. Resolva a causa (sessão vencida: "
+                         "`notebooklm login`) e repita o comando.\n")
+        return 1
     # O código de saída é do relatório, não recomputado — como nos outros comandos.
     pior = max((r.codigo_saida for r in rels), default=0)
     return max(pior, 2) if (erros or contas.problema) else pior
