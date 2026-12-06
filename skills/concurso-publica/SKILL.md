@@ -1,22 +1,25 @@
 ---
 name: concurso-publica
-version: 0.26.0
-description: Use quando o usuário quiser transformar a estrutura de um concurso já gerada no vault (pelas skills concurso-prep e concurso-aprofunda) em um site estático navegável para uso local/rede doméstica. Publica TODO o conteúdo abaixo da pasta do concurso, espelhando a organização do vault (COMUM e um galho por cargo) - edital e análise da banca, cronograma, mapas de matéria, materiais e leis baixadas, histórico, sinergia, discursiva, títulos e o aprofundamento. Cada matéria tem duas visões (Plano, do mapa do edital, e Estudo, dos assuntos aprofundados); no Plano, cada tópico leva o literal do edital, os subtópicos derivados, o material recomendado, as pegadinhas da banca, a meta de questões e as seções que o mapa tiver além dessas. Cada assunto tem o podcast tocando, o vídeo rodando, mapa mental e report embutidos, flashcards como quiz e uma página com os prompts do pacote NotebookLM prontos para copiar. Triggers - "publicar o concurso como site", "gerar páginas web do concurso", "site do vault", "ver o material no navegador", "montar o site de estudo", "levar os mapas de matéria para a web", "ver as pegadinhas da banca no site", "publicar o pacote do NotebookLM".
+version: 0.27.0
+description: Use quando o usuário quiser transformar a estrutura de um concurso já gerada no vault (pelas skills concurso-prep e concurso-aprofunda) em um site estático navegável para uso local/rede doméstica. Publica TODO o conteúdo abaixo da pasta do concurso, espelhando a organização do vault (COMUM e um galho por cargo) - edital e análise da banca, cronograma, mapas de matéria, materiais e leis baixadas, histórico, sinergia, discursiva, títulos e o aprofundamento. Cada matéria tem duas visões (Plano, do mapa do edital, e Estudo, dos assuntos aprofundados); no Plano, cada tópico leva o literal do edital, os subtópicos derivados, o material recomendado, as pegadinhas da banca, a meta de questões e as seções que o mapa tiver além dessas. Cada assunto tem os seis recursos do NotebookLM (resumo em áudio, resumo em vídeo, mapa mental, cartões de estudo, teste e relatório) a um clique, por link para o notebook — nenhuma mídia é copiada para o site —, flashcards como quiz e uma página com os prompts do pacote NotebookLM prontos para copiar. O site é só leitura. Triggers - "publicar o concurso como site", "gerar páginas web do concurso", "site do vault", "ver o material no navegador", "montar o site de estudo", "levar os mapas de matéria para a web", "ver as pegadinhas da banca no site", "publicar o pacote do NotebookLM".
 ---
 
 # concurso-publica
 
-Terceira etapa do fluxo: **vault → site estático**. Consome a saída das etapas 1 e 2 e gera páginas navegáveis com as mídias embutidas.
+Terceira etapa do fluxo: **vault → site estático**. Consome a saída das etapas 1 e 2 e gera páginas navegáveis. Os recursos do NotebookLM entram **por link**: o site não guarda nem toca mídia.
 
 ## Princípios (decisões aprovadas pelo dono do projeto)
 
 1. **Gerador próprio** (Python + templates), sem dependência de Node/Quartz.
 2. **Por concurso**: `--concurso-dir` aponta para uma pasta de concurso; nada de vault inteiro.
 3. **Local/rede doméstica** nesta versão — sem publicação externa, sem autenticação.
-4. **Site só leitura**: o progresso é lido do vault (checkboxes dos `.md`) na geração e exibido; o site nunca edita nada. O vault é a única fonte de verdade; o site é derivado regenerável.
-5. **NotebookLM interativo por link**: o botão "Abrir no NotebookLM" aparece só se `notebooklm_url:` estiver preenchida no frontmatter do `_fonte-notebooklm.md` do assunto. Sem iframe do Google (bloqueado por política deles).
+4. **Site só leitura**: o progresso é lido do vault (checkboxes dos `.md`) na geração e exibido; o site nunca edita nada. Não há formulário, campo nem requisição no HTML e no JS gerados, e a única coisa guardada no navegador é a escolha do tema — há teste que varre o site inteiro por isso. O vault é a única fonte de verdade; o site é derivado regenerável.
+5. **NotebookLM por link**: cada um dos seis recursos (resumo em áudio, resumo em vídeo, mapa mental, cartões de estudo, teste, relatório) vira um botão "Abrir" quando o pacote do aprofundamento tem o link dele (`notebooklm_link_<recurso>:`), e o botão "Abrir no NotebookLM" aparece só se `notebooklm_url:` estiver preenchida. Sem iframe do Google (bloqueado por política deles) e **sem mídia copiada**: quem toca o áudio é o NotebookLM.
 
-Mídia ausente = seção ausente na página, sem quebrar (degradação graciosa).
+Recurso sem link = sem botão "Abrir" (fica o caminho até o prompt), sem quebrar
+(degradação graciosa). O endereço é conferido na leitura — só `https` e só os hosts
+`notebook.google.com` e `notebooklm.google.com`; o que não passa não vira botão e
+entra em `avisos`.
 
 ## Estrutura de saída
 
@@ -100,7 +103,7 @@ onde havia 2 — em 15 dos 29 assuntos multi-nível do vault.
 | | o que é | de onde vem |
 |---|---|---|
 | **Fontes do aprofundamento** | o que sustenta o **texto escrito** | o id da pasta, exibido pelo nome da obra |
-| **Fontes do notebook** | o que **sobe** para gerar a mídia | `fontes_notebook:`, a nota + as leis de apoio |
+| **Fontes do notebook** | o que **sobe** para gerar os recursos | `fontes_notebook:`, a nota + as leis de apoio |
 
 Elas divergem por natureza: um assunto de norma tem **1** fonte e manda **6** ao
 notebook; um de livro tem **2** e manda **1**, porque o livro não está no vault.
@@ -109,7 +112,8 @@ Escrever "fontes" duas vezes sem qualificador na mesma tela é o que confundia.
 Os layouts anteriores
 (`aprofundamentos/{id}/` e o legado plano) continuam sendo lidos — o site não pode
 quebrar por material que o usuário ainda não migrou. Vários aprofundamentos do mesmo
-assunto viram abas na página, e a mídia de cada um fica em `media/<id>/`, sem colidir.
+assunto viram abas na página, e cada aba mostra os recursos do notebook **daquele**
+aprofundamento — são notebooks diferentes, com links diferentes.
 
 > A convenção vive em `scripts/aprofundamento_id.py`, **cópia sincronizada** da
 > fonte em `concurso-aprofunda`. Não edite aqui: edite lá e copie por cima. Há
@@ -119,17 +123,28 @@ Nos cards de assunto, um selo sinaliza **quantas fontes** e **quais níveis**
 existem (Padrão / Detalhado / ambos), reaproveitando a bolha do cartão-resposta:
 meia bolha = padrão, bolha cheia = detalhado. A aba que abre é a do nível `padrao`.
 
-**Selo só para mídia que existe.** No card, os tipos ausentes não aparecem: numa
-matéria de 11 assuntos, mostrar os 8 tipos em cinza são 88 ícones que afogam o
-título. A grade completa, com os ausentes, fica na página do assunto — onde "falta
-gerar" é acionável, porque é de lá que se chega ao prompt do NotebookLM.
+**Selo só para o recurso que existe** — isto é, que tem link. No card, os ausentes
+não aparecem: numa matéria de 11 assuntos, mostrar os seis em cinza são 66 ícones que
+afogam o título. A grade completa, com os ausentes, fica na página do assunto — onde
+"falta gerar" é acionável, porque é de lá que se chega ao prompt do NotebookLM.
 
-O site suporta os **8 tipos do Estúdio** do NotebookLM (áudio, vídeo, slides, mapa
-mental, infográfico, relatório, teste, tabela), detectados por presença de arquivo;
-tem tema claro/escuro, índice raiz com os concursos agrupados por órgão (deploy
-incremental via manifesto `.concurso.json`), assuntos agrupados por prioridade, a
-seção "Como a banca cobra" antes da lista, sumário lateral em documento longo e
-download de todas as mídias.
+**Recursos no NotebookLM.** Em cada aprofundamento, um bloco lista os **seis
+recursos** (resumo em áudio, resumo em vídeo, mapa mental, cartões de estudo, teste,
+relatório): com link, o botão **Abrir** leva ao recurso em outra aba; sem link, **ver
+prompt** leva ao cartão daquele prompt na página do pacote. A tabela dos recursos e a
+regra do endereço vivem em `scripts/recursos_notebooklm.py`, **cópia sincronizada**
+da fonte em `concurso-aprofunda` (mesmo regime do `aprofundamento_id.py`).
+
+**Nenhuma mídia é publicada.** O site não copia, não embute e não registra rota para
+áudio, vídeo, imagem de mapa, slides, infográfico, relatório, teste ou tabela. O que
+ainda estiver baixado nas pastas de aprofundamento é ignorado e **contado** no JSON
+de resultado do build (`midia_local_ignorada`: arquivos, bytes e pastas), para se
+saber o que falta migrar para link.
+
+O site tem tema claro/escuro, índice raiz com os concursos agrupados por órgão
+(deploy incremental via manifesto `.concurso.json`), assuntos agrupados por
+prioridade, a seção "Como a banca cobra" antes da lista e sumário lateral em
+documento longo.
 
 Suíte de smoke completa (`bash scripts/test-all.sh`), com uma regressão por defeito já corrigido.
 
@@ -145,9 +160,12 @@ Suíte de smoke completa (`bash scripts/test-all.sh`), com uma regressão por de
    - Acha os ESCOPOS primeiro (_COMUM + cargos), depois o que há dentro de cada
    - Seções numeradas por tabela SECOES: documentos (.md) e anexos (o resto)
    - Matérias: aprofundamento (assuntos/) unido ao mapa de matéria, pelo slug
-   - Detecta mídia por presença de arquivo; presença é a UNIÃO dos aprofundamentos
+   - Lê do pacote os links dos recursos do NotebookLM e confere cada endereço;
+     a presença no assunto é a UNIÃO dos aprofundamentos
+   - Conta (sem publicar) a mídia baixada que ainda estiver nas pastas
    - Lê progresso dos checkboxes (mapa contado à parte do aprofundamento)
-   - Extrai o pacote NotebookLM: fontes, os 4 prompts, perguntas e checklist
+   - Extrai o pacote NotebookLM: fontes, os prompts (seis; quatro no pacote do
+     formato anterior) e perguntas
 
 2. Gerar as páginas — em dois passos
    - montar_rotas(): decide onde cada página mora e indexa os nomes do vault.
@@ -169,9 +187,11 @@ Suíte de smoke completa (`bash scripts/test-all.sh`), com uma regressão por de
 - **`secoes[]`** — `ordinal`, `rotulo`, `slug`, `registro` (estudo/consulta),
   `documentos[]` (título, slug, resumo, progresso) e `anexos[]` (arquivo, bytes,
   subpasta).
-- **`materias[]`** — o de sempre (`assuntos[]` com `midias`, `flashcards`,
+- **`materias[]`** — o de sempre (`assuntos[]` com `recursos`, `flashcards`,
   `progresso`, `aprofundamentos[]`) mais `mapa` (tópicos do edital) e, quando as
   duas metades vivem em escopos diferentes, `aprofundamento_em` / `mapa_em`.
+  `recursos` é `{audio, video, mapa_mental, cartoes, teste, relatorio}` → link
+  conferido ou `null`.
 - **`mapa.topicos[]`** — `numero`, `titulo`, `slug`, `prioridade`, `progresso`,
   `subtopicos[]` (`texto`, `feito`, `grupo`) e **`blocos[]`**: todos os H3 do
   tópico na ordem do documento, cada um com `chave` (`topicos_edital`,
@@ -180,7 +200,12 @@ Suíte de smoke completa (`bash scripts/test-all.sh`), com uma regressão por de
   lista os rótulos fora do template, que a geração avisa no stderr.
   `blocos[]` substituiu o dict `secoes` da 0.7.x — que perdia bloco repetido — mas
   o builder ainda lê o formato antigo.
-- Cada aprofundamento traz `pack_notebooklm` com os prompts extraídos.
+- Cada aprofundamento traz `recursos` (os links do notebook dele), `midia_local`
+  (mídia baixada ainda na pasta, só para contagem) e `pack_notebooklm` com os
+  prompts extraídos, os `links` e o `status` do notebook.
+- No topo: `avisos[]` (endereço do NotebookLM recusado na leitura) e
+  `midia_local_ignorada` (`arquivos`, `bytes`, `pastas`). Os dois vão também no
+  JSON que o `site_builder.py` imprime ao terminar.
 
 `cargos[]` continua presente como **alias** de `escopos[]`: `--modelo
 site-model.json` é contrato público e um `site-model.json` salvo antes não deve
@@ -189,7 +214,8 @@ quebrar. Ver docstring do `site_collector.py` para o formato completo.
 ## Scripts
 
 - `site_collector.py` — varre o concurso e monta o modelo do site
-- `site_builder.py` — gera as páginas HTML com mídias embutidas e o quiz de flashcards
+- `site_builder.py` — gera as páginas HTML, com os recursos do NotebookLM por link e o quiz de flashcards
+- `recursos_notebooklm.py` — tabela dos seis recursos e regra do endereço (cópia sincronizada da `concurso-aprofunda`)
 - `md2html.py` — conversor Markdown→HTML próprio (sem dependências; o site roda offline)
 - `tests/test_smoke.py` — suíte standalone
 
@@ -201,7 +227,10 @@ python scripts/site_builder.py --concurso-dir <.../SEDES_2026> --out out/site
 ```
 
 Saída: capa do concurso → índice por matéria → página por assunto (resumo renderizado,
-player de áudio, vídeo, mapa mental com lightbox, guia de estudos e quiz de flashcards).
+os seis recursos do NotebookLM por link e o quiz de flashcards) → página do pacote
+(os prompts, cada um com botão de copiar).
+
+O JSON impresso ao terminar traz `paginas`, `avisos` e `midia_local_ignorada`.
 
 ### Direção visual
 
@@ -235,4 +264,5 @@ Em `deploy/`: ambiente Docker para servir o site em `concursos.casa:8099`.
 
 ## Fora de escopo desta versão
 
-Backend, login, sincronização site→vault, iframe do NotebookLM, PWA/offline-first.
+Backend, login, sincronização site→vault, qualquer marcação ou edição pelo site,
+iframe do NotebookLM, hospedagem ou cópia de mídia, PWA/offline-first.
