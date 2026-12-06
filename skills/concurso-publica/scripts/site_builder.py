@@ -1844,7 +1844,8 @@ def lista_radar(secao: dict, rotas: "Rotas", rota: str) -> str:
             selos.append(f'<span class="selo-prio">{esc(r["classe"])}</span>')
         meta = []
         if r.get("relevancia"):
-            meta.append(f'relevância {r["relevancia"]}')
+            # `media` é o valor do vault (tags e frontmatter sem acento); na tela, média
+            meta.append(f'relevância {"média" if r["relevancia"] == "media" else r["relevancia"]}')
         meta.append("confirmado em fonte oficial" if r.get("confirmado")
                     else "não confirmado em fonte oficial")
         fonte = ""
@@ -1856,12 +1857,22 @@ def lista_radar(secao: dict, rotas: "Rotas", rota: str) -> str:
             f'<div class="radar-cabeca"><span class="radar-data">'
             f'{esc(data_legivel(r.get("data") or ""))}</span>{"".join(selos)}</div>'
             f'<a href="{esc(href)}">{esc(d["titulo"])}</a>'
-            f'<p class="resumo">{esc(d.get("resumo") or "")}</p>'
-            f'<p class="resumo radar-origem">{esc(" · ".join(meta))}{fonte}</p></li>')
+            + (f'<p class="resumo">{esc(d["resumo"])}</p>' if d.get("resumo") else "")
+            + f'<p class="resumo radar-origem">{esc(" · ".join(meta))}{fonte}</p></li>')
 
     partes = ['<p class="explica radar-nota">Notícias e atos oficiais deste concurso, '
               'registrados no vault. O radar só informa: data e regra se conferem no '
               'ato oficial.</p>']
+    # A linha do tempo ganha o próprio link, pelo nome que ela tem no vault: o
+    # título dela é "Radar — <CONCURSO>", que numa página chamada Radar não diz o
+    # que há do outro lado.
+    linha = next((d for d in outros if d["arquivo"].upper().startswith("00-LINHA-DO-TEMPO")),
+                 None)
+    if linha:
+        outros = [d for d in outros if d is not linha]
+        partes.append(f'<p><a class="botao" href="'
+                      f'{esc(relativo(rota_irma(rota, linha["slug"]), rota))}">'
+                      f'Linha do tempo completa</a></p>')
     if outros:
         partes.append(lista_documentos(secao, rotas, rota, outros))
     if linhas:

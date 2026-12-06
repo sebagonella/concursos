@@ -4120,6 +4120,8 @@ def test_pasta_conhecida_e_nao_publicada_nao_gera_aviso():
         (base / "00-DIFF-PREVISTO-VS-OFICIAL.md").write_text("# diff\n", encoding="utf-8")
         (base / "CARGO-X" / "00-DIFF-RETIFICACAO.md").write_text("# diff\n", encoding="utf-8")
         (base / "CARGO-X" / "00-INDICE.md").write_text("# índice\n", encoding="utf-8")
+        # variação de índice: a regra de não republicar sempre casou por prefixo
+        (base / "CARGO-X" / "00-INDICE-CARGO-X.md").write_text("# índice\n", encoding="utf-8")
         (base / "CARGO-X" / "99-Status.md.bak").write_text("x", encoding="utf-8")
         (base / "CARGO-X" / ".obsidian").mkdir()
         (base / ".logs").mkdir()
@@ -4512,8 +4514,12 @@ def test_radar_vira_secao_com_linha_do_tempo_e_itens():
         # cada item e a linha do tempo têm página; a linha do tempo NÃO é embutida
         for x in sec["documentos"]:
             assert (pag / x["slug"] / "index.html").exists(), x["slug"]
-        assert 'href="linha-do-tempo/index.html"' in h
+        assert '<a class="botao" href="linha-do-tempo/index.html">Linha do tempo completa</a>' in h
         assert "## Registros" not in h and "Uma linha por notícia" not in h
+        assert "relevância média" in h and "relevância media" not in h
+        # a nota abre com um callout do Obsidian: o marcador não vaza para a página
+        nota = (pag / critico["slug"] / "index.html").read_text(encoding="utf-8")
+        assert "[!" not in nota and 'class="callout callout-warning"' in nota
         # da linha do tempo chega-se à nota de cada item (wikilink com caminho)
         lt = (pag / "linha-do-tempo" / "index.html").read_text(encoding="utf-8")
         for x in itens:
@@ -4532,6 +4538,21 @@ def test_radar_vira_secao_com_linha_do_tempo_e_itens():
         assert _avisos_de_arvore(r["avisos"]) == [], r["avisos"]
         quebrados, orfas = _auditar_links(out)
         assert not quebrados and not orfas, (quebrados, orfas)
+
+
+def test_callout_do_obsidian_nao_vaza_o_marcador():
+    """`> [!warning] Título` é sintaxe do Obsidian. O conversor a tratava como texto
+    e a página exibia `[!warning]` — no topo de toda nota do radar, que abre assim."""
+    h = md2html.converter("> [!warning] edital · relevância alta\n> Fonte: gran\n")
+    assert "[!" not in h, h
+    assert '<blockquote class="callout callout-warning">edital · relevância alta<br>Fonte: gran' in h
+    # sem título, some só o marcador; e citação comum segue como era
+    assert md2html.converter("> [!info]\n> Corpo.\n").strip() == \
+        '<blockquote class="callout callout-info">Corpo.</blockquote>'
+    assert md2html.converter("> Citação [comum].\n").strip() == \
+        "<blockquote>Citação [comum].</blockquote>"
+    css = (ROOT.parent / "assets" / "site.css").read_text(encoding="utf-8")
+    assert "blockquote.callout-warning" in css
 
 
 def test_radar_so_com_configuracao_nao_vira_secao():

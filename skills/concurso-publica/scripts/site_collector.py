@@ -1262,6 +1262,15 @@ def _ignoravel(filho: Path) -> bool:
             or filho.suffix.lower() in IGNORAR_EXT)
 
 
+def _conhecido(filho: Path, onde: str) -> bool:
+    """Está na `ARVORE`, não é conteúdo, ou é variação de índice/status — que a
+    regra de não republicar (`DOCS_NAO_PUBLICAVEIS`) sempre casou por prefixo
+    (`00-INDICE-EDAS.md`, `99-Status-antigo.md`)."""
+    return bool(_entrada_de(filho, onde) or _ignoravel(filho)
+                or (filho.is_file() and filho.suffix.lower() in EXT_DOC
+                    and DOCS_NAO_PUBLICAVEIS.match(filho.stem)))
+
+
 def avisar_fora_da_arvore(base: Path | None = None) -> list[str]:
     """O que está no primeiro nível e não é conhecido: um aviso por nome, dizendo
     onde. O build segue — o aviso existe para a pasta não sumir calada."""
@@ -1771,7 +1780,7 @@ def coletar_escopo(escopo_dir: Path) -> dict:
             # Era um `continue` seco: tudo o que não fosse seção sumia do site sem
             # uma linha. Conhecido-e-não-publicado (índice, status, diff) e o que
             # não é conteúdo (oculto, backup) seguem calados; o resto é anotado.
-            if not (_entrada_de(filho, "escopo") or _ignoravel(filho)):
+            if not _conhecido(filho, "escopo"):
                 desconhecidos.append(filho)
             continue
         if info[4] in ("materias", "mapas"):
@@ -2111,7 +2120,7 @@ def coletar_concurso(base: Path) -> dict:
 
     # arquivo solto na raiz do concurso que a árvore não conhece
     for filho in sorted(base.iterdir()):
-        if filho.is_file() and not (_entrada_de(filho, "concurso") or _ignoravel(filho)):
+        if filho.is_file() and not _conhecido(filho, "concurso"):
             _FORA_DA_ARVORE[filho] = "arquivo"
 
     # layout achatado: matéria direto na raiz do concurso, sem escopo. Vira um

@@ -48,13 +48,20 @@ que o site não conhece deixa de sumir calado.
   matéria. Backup é reconhecido pelo nome, não só pela extensão.
 - **Arquivo sob pasta oculta de uma seção era publicado** — o filtro olhava só o nome
   do arquivo.
+- **Callout do Obsidian saía com o marcador à vista**: `> [!warning] Título` rendia
+  `[!warning] Título` na página — no topo de toda nota do radar, que abre com um. O
+  conversor tira o marcador, mantém o título e põe o tipo como classe
+  (`callout callout-warning`); os de alerta levam a cor da correção.
 
 ### Testes
 - A fixture do radar é escrita pelo `radar_coletar.py` e pelo `radar_gravar.py`
   reais, sobre um feed gravado da própria `concurso-radar`; a da base composta, pelo
   `compor_base.py`, pelo `validate_parsed.py` e pelo template do dossiê reais. Sem a
   skill irmã ao lado, o teste se abstém dizendo por quê.
-- 214 testes (eram 196). Dos 18 novos, 14 falham no código da 0.27.0.
+- 215 testes (eram 196). Dos 19 novos, 15 falham no código da 0.27.0; os outros
+  quatro travam o que não pode passar a acontecer (aviso para pasta conhecida, para
+  layout achatado e para radar só com configuração) ou dependem do contrato, que
+  não acompanha a skill instalada sozinha.
 - `examples/site-model-exemplo.json` regerado da fixture.
 
 ## [0.27.0] - 2026-12-05
