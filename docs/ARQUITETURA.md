@@ -276,6 +276,6 @@ Todas as dependências Python são opcionais e o comportamento degrada com aviso
 
 A `notebooklm-py` é caso à parte por ser a única **não-oficial**: roda sobre endpoints
 internos do Google e quebra sem aviso, o que é justamente o motivo de viver numa skill
-só. O `requirements.txt` dela pina a faixa `0.7.x`, verificada em campo; a 0.3.x grava
+só. O `requirements.txt` dela pina a faixa `0.8.x` a partir da 0.8.7, verificada em campo; a 0.3.x grava
 a credencial em outro caminho e ter as duas instaladas produz um `Auth not found` que
 parece erro de login.

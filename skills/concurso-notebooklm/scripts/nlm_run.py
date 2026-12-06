@@ -234,13 +234,19 @@ def main() -> int:
     ja_em_voo = sum(len(exe_mod.em_voo(p.pasta)) for p, _, _ in planos)
     porta = porta_mod.PortaCLI(args.executavel)
     relatorios, quota, falhou = [], False, bool(erros) or contas.problema
+    interrompido = None
     for pac, tarefas, pulados in planos:
         try:
             rel = exe_mod.executar(pac, tarefas, porta, leis_dir=args.leis_dir,
                                    contas=contas.para_a_porta())
         except porta_mod.ErroDaPorta as e:
-            sys.stderr.write(f"ERRO de rede/auth em {pac.pasta.name}: {e}\n")
-            return 1
+            # Para o laço, mas NÃO a saída: o que foi criado e pedido nos pacotes
+            # anteriores existe na conta e tem de aparecer no JSON (ver `interrupcao`).
+            interrompido = porta_mod.interrupcao(
+                f"{pac.pasta.parent.name}/{pac.pasta.name}", e)
+            sys.stderr.write(f"ERRO de rede/auth em {interrompido['em']}: "
+                             f"{interrompido['mensagem']}\n")
+            break
         rel.pulados.extend(pulados)
         relatorios.append((pac, rel))
         quota = quota or bool(rel.sem_quota)
@@ -266,6 +272,8 @@ def main() -> int:
     }
     if aviso:
         saida["aviso_versao"] = aviso
+    if interrompido:
+        saida["interrompido"] = interrompido
     print(json.dumps(saida, indent=2, ensure_ascii=False))
 
     # O exit code sai do RELATÓRIO, não de um cálculo paralelo. Antes,
@@ -304,6 +312,12 @@ def main() -> int:
         sys.stderr.write("\nAVISO: a versão do `notebooklm` usado está fora da faixa "
                          "verificada — o detalhe está no início desta saída e em "
                          "`aviso_versao`.\n")
+    if interrompido:
+        sys.stderr.write(f"\nINTERROMPIDO em {interrompido['em']}: os pacotes seguintes "
+                         "não foram processados. Resolva a causa (sessão vencida: "
+                         "`notebooklm login`) e repita o MESMO comando — o que já existe "
+                         "é pulado.\n")
+        return 1
     if quota:
         return 4
     return max(pior, 2) if falhou else pior

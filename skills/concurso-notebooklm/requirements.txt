@@ -21,10 +21,30 @@
 # Depois disso o runtime não precisa de navegador:
 #   pip install 'notebooklm-py[browser]' && notebooklm login
 #
-# A faixa é 0.7.x, que é a versão contra a qual o ciclo foi verificado ponta a ponta.
+# A faixa é 0.8.x A PARTIR DA 0.8.7, que é a versão contra a qual o ciclo foi
+# verificado ponta a ponta em 2026-12-06 (0.8.0–0.8.6 nunca rodaram aqui).
+#
+#   Executado contra a conta, pelos comandos da skill: criar o notebook, compartilhar
+#   com as contas do concurso, subir as fontes, pedir um RELATÓRIO, acompanhar até
+#   ficar pronto e gravar o link dele; e o `conferir` em 16 notebooks que já existiam
+#   (listar recursos, montar o link por recurso, compartilhar). O link por recurso
+#   (`?artifactId=`) abre direto o recurso.
+#   NÃO executado na 0.8.7: gerar áudio, vídeo, cartões e teste, e a recusa por quota.
+#   Para esses, cada opção e cada escolha que a skill manda foi comparada com o
+#   `--help` da 0.8.7 (há teste que refaz a comparação onde a biblioteca está
+#   instalada), e a forma do JSON é a lida no código-fonte.
+#
+# A faixa anterior era 0.7.x (verificada em 2026-07-31). Saiu porque a 0.7.3 deixou de
+# renovar a sessão depois que o produto mudou de endereço: com a sessão vencida, nem
+# o `auth check` passava.
 # NÃO baixar para 0.3.x: aquela faixa grava a credencial em caminho diferente, e ter
 # as duas instaladas foi exatamente a causa do `Auth not found` — o PATH escolhia a
-# 0.3.4 do ~/.local e o login feito na 0.7.3 não era encontrado.
+# 0.3.4 do ~/.local e o login feito na `.venv` não era encontrado.
+#
+# Login sem janela de navegador (máquina acessada por ssh): o extra [cookies] traz o
+# `rookie-cookies`, e `notebooklm login --browser-cookies chrome` lê a sessão do
+# navegador desta máquina. O `rookiepy` que a 0.7.x usava não serve à 0.8.x.
+#   pip install 'notebooklm-py[cookies]'
 
-notebooklm-py>=0.7.3,<0.8   # cliente NÃO-oficial do NotebookLM
+notebooklm-py>=0.8.7,<0.9   # cliente NÃO-oficial do NotebookLM
 pytest>=8.0                 # opcional: rodar a suíte com pytest
