@@ -65,19 +65,23 @@ Onde colocar os insumos (sugestão):
      condição para o botão "Abrir no NotebookLM" aparecer no site. A regeneração do
      pack preserva esse valor.
    - **Automatizado (opcional)**: rodar `concurso-notebooklm`, que cria o notebook,
-     sobe as fontes, dispara as gerações e depois coleta os arquivos já com o nome que
-     o site detecta — incluindo a URL, gravada sozinha. Depende da `notebooklm-py`,
+     sobe as fontes, dispara as gerações **pedidas** (`--recursos`; sem ele o comando
+     só mostra a situação) e depois registra no pack o link de cada recurso pronto —
+     e a URL do notebook, gravada sozinha. Nada é baixado. Depende da `notebooklm-py`,
      que não é oficial e quebra sem aviso; sem ela, vale o caminho de cima.
 
      ```bash
      # da raiz deste repositório: a instalação é local, em .claude/skills/
      python3 .claude/skills/concurso-notebooklm/scripts/nlm_run.py \
        --assuntos-dir "<...>/03-APROFUNDAMENTO/<materia>/assuntos" \
-       --leis-dir "<...>/_COMUM/04-MATERIAIS/leis-baixadas" --dry-run
+       --leis-dir "<...>/_COMUM/04-MATERIAIS/leis-baixadas" --recursos audio --dry-run
      ```
 
      O `--dry-run` funciona **sem** a biblioteca instalada: é o relatório honesto do
      que falta gerar. O mapa mental fica de fora da automação em qualquer caso.
+     Para compartilhar os notebooks com outras pessoas (como leitoras), crie
+     `.notebooklm.json` na raiz da pasta do concurso, com
+     `{"compartilhar_com": ["pessoa@example.com"]}` — ver o `SKILL.md` da skill.
 4. **Edital retificado / saiu o oficial** → rodar `concurso-prep --reconciliar` → nova versão lado a lado, com diff e progresso migrado.
 5. **Publicar o site** → rodar `concurso-publica` (ou `./deploy/deploy.sh --concurso-dir <...>`) → site estático com os links dos recursos do NotebookLM, servido no servidor doméstico (nenhuma mídia é copiada).
 

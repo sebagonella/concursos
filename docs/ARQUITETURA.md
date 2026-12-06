@@ -226,9 +226,9 @@ Não existe API pública de consumidor do NotebookLM. A via da comunidade (`note
 
 A automação **entrou**, na `concurso-notebooklm`, e entrou exatamente na forma prevista: skill **separada**, para a dependência não contaminar as outras três — nenhuma delas tem dependência Python obrigatória, e a `concurso-publica` não tem nenhuma; e camada **sobre** o modo manual, nunca em substituição. Sem a biblioteca instalada, a skill degrada e o pacote continua completo — a suíte dela passa sem a dependência, porque o `install.sh` roda os testes logo depois de copiar.
 
-A divisão interna existe pelo mesmo motivo da fragilidade: **a lógica não toca a rede**. `pacote.py` (ler/escrever o pacote) e `plano.py` (o que gerar, com que nome) são stdlib puro e testáveis sem conexão; a fronteira de rede é fina e injetável. Quando o Google mudar algo por baixo, quebra num arquivo só.
+A divisão interna existe pelo mesmo motivo da fragilidade: **a lógica não toca a rede**. `pacote.py` (ler/escrever o pacote) e `plano.py` (o que gerar, o que já está feito, o endereço de cada recurso) são stdlib puro e testáveis sem conexão; a fronteira de rede é fina e injetável. Quando o Google mudar algo por baixo, quebra num arquivo só.
 
-Duas restrições descobertas ao ler a biblioteca, e que moldaram o escopo: ela **não aceita prompt customizado para mapa mental** (o `PROMPT_MINDMAP` do pacote não seria enviado) e **baixa o mapa em JSON**, formato que o catálogo de mídias da `concurso-publica` não reconhece — o arquivo ficaria invisível no site. Por isso o mapa mental ficou **fora** da automação, e pedi-lo é recusado **com a razão**, não ignorado. Pelo mesmo princípio, a extensão do arquivo baixado sai dos **bytes**, não da declaração: o site casa prefixo *e* extensão, então nome errado não vira outro tipo de mídia — vira invisível, que é o pior desfecho por ser silencioso.
+Desde a `concurso-notebooklm` 0.7.0 a automação **não baixa nada**: o recurso fica no notebook e ela grava no pacote o link dele, pela mesma tabela e pela mesma regra de endereço de quem registra à mão. E **não gera nada sem pedido explícito** — a cota é diária, e o comando sem argumentos é o que se digita para ver como está. Uma restrição descoberta ao ler a biblioteca moldou o escopo: o `generate mind-map` **não recebe o prompt do pacote como os outros recursos** (não tem argumento, só `--instructions`, e só num dos dois tipos de mapa), é síncrono e muda de tipo padrão na versão seguinte. Por isso o mapa mental ficou **fora** da geração automática, e pedi-lo é recusado **com a razão**, não ignorado — mas o mapa feito à mão é achado pela conferência do notebook, que registra o link.
 
 ### Localização no livro: TOC primeiro, densidade como rede
 
@@ -269,7 +269,7 @@ Todas as dependências Python são opcionais e o comportamento degrada com aviso
 | `pyyaml` | apenas `.meta.yml` legado indisponível; `.meta.json` é o padrão |
 | `python-docx` | editais `.docx` não são processados (PDF e MD seguem) |
 | `tesseract` | PDFs escaneados viram pendência em vez de serem lidos |
-| `notebooklm-py` | a `concurso-notebooklm` degrada: a camada de contrato (ler o pacote, planejar, nomear) continua, só a execução some. O pacote manual segue completo, e a suíte dela passa sem a biblioteca — o `install.sh` roda os testes logo depois de copiar |
+| `notebooklm-py` | a `concurso-notebooklm` degrada: a camada de contrato (ler o pacote, planejar, mostrar a situação de cada recurso) continua, só a execução some. O pacote manual segue completo, e a suíte dela passa sem a biblioteca — o `install.sh` roda os testes logo depois de copiar |
 | `pdftotext` | bloqueia leitura de PDF (é o único praticamente obrigatório) |
 
 A `notebooklm-py` é caso à parte por ser a única **não-oficial**: roda sobre endpoints
