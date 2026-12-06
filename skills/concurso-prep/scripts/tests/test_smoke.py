@@ -2408,6 +2408,27 @@ def test_reconciliar_simula_aplica_e_a_anterior_fica_intacta():
         assert _reais(v, "versoes") == []
 
 
+def test_reconciliar_aponta_o_transporte_do_radar_e_para_de_apontar_quando_feito():
+    """`comando: null` quer dizer "não existe script". Para o radar passou a existir
+    (`radar_transportar.py`, da concurso-radar), e o relatório tem de dizer qual é —
+    e deixar de listar a pendência quando a pasta nova já tem radar."""
+    with tempfile.TemporaryDirectory() as d:
+        ant, nova = _par_para_reconciliar(Path(d) / "c")
+        r, j = _reconciliar("--anterior", ant, "--nova", nova)
+        assert r.returncode == 0, r.stdout + r.stderr
+        radar = [p for p in j["pendencias_de_outras_skills"] if p["skill"] == "concurso-radar"]
+        assert len(radar) == 1, j["pendencias_de_outras_skills"]
+        cmd = radar[0]["comando"]
+        assert cmd and "radar_transportar.py" in cmd, radar
+        assert f"--anterior {ant.resolve()}" in cmd and f"--nova {nova.resolve()}" in cmd, cmd
+
+        (nova / "_COMUM/09-RADAR").mkdir(parents=True)
+        (nova / "_COMUM/09-RADAR/radar.json").write_text("{}", encoding="utf-8")
+        r, j = _reconciliar("--anterior", ant, "--nova", nova)
+        assert [p for p in j["pendencias_de_outras_skills"] if p["skill"] == "concurso-radar"] == [], \
+            "radar já levado não é pendência"
+
+
 def test_reconciliar_conflito_fica_o_da_nova_e_forcar_guarda_no_backup():
     with tempfile.TemporaryDirectory() as d:
         ant, nova = _par_para_reconciliar(Path(d) / "c")

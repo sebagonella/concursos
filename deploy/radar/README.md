@@ -125,6 +125,7 @@ foi escolhido para vir **depois** dos outros jobs matinais do vault: o coletor l
 | Linha | Significa |
 |---|---|
 | `sem item novo (N já vistos) — IA não chamada` | Dia normal. Custo zero |
+| `X: substituído por Y, que já tem radar — pulado` | O concurso foi reconciliado e o radar já foi levado para a versão nova (`radar_transportar.py`). Esperado; a pasta `X` fica como registro |
 | `N item(ns) novo(s), M adiado(s)` | O agente vai ser chamado; `M` ficou para amanhã por causa do `max_por_execucao` |
 | `lote gravado — …` | O gravador rodou; seguem as contagens |
 | `EVENTO CRÍTICO: …` | Edital, retificação ou irregularidade de relevância alta. Foi também para o Log do Dia |
@@ -146,6 +147,9 @@ de ser pendente depois que a nota e a linha estão no disco.
 - **A linha no Log do Dia do lote comum é fixa** ("N item(ns) novo(s) no lote"): o runner
   recebe o texto antes de o agente rodar. O detalhe está na linha do tempo; só o evento
   crítico ganha linha própria, numa segunda chamada ao runner.
+- **Levar o radar para a versão oficial do concurso.** Depois da reconciliação o radar continua
+  rodando na pasta prevista até alguém rodar o `radar_transportar.py` — **nesta máquina**, porque é
+  aqui que o estado mora. O job não faz isso sozinho: é escrita no vault, com simulação e confirmação.
 - **Dois jobs do vault ao mesmo tempo.** O runner tem trava por projeto. Se ela estiver
   ocupada, a chamada falha, o job registra o erro e os itens voltam no dia seguinte.
 

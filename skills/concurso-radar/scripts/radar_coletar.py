@@ -33,7 +33,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import radar_fontes                                         # noqa: E402
 from radar_comum import (                                   # noqa: E402
     ErroRadar, agora, carregar_config, carregar_estado, casa_algum, data_local_de, eh_http,
-    id_de_url, ids_na_linha_do_tempo, ordem_do_lote, salvar_estado, truncar, url_limpa,
+    id_de_url, ids_na_linha_do_tempo, ordem_do_lote, recusar_se_substituido, salvar_estado,
+    truncar, url_limpa,
 )
 
 CAMPOS_DO_ITEM = ("id", "fonte", "origem", "titulo", "url", "publicado_em", "resumo_fonte")
@@ -62,6 +63,7 @@ def coletar(concurso_dir, *, baixar_fn=radar_fontes.baixar, quando: datetime | N
             dry_run: bool = False) -> dict:
     concurso_dir = _dir_do_concurso(concurso_dir)
     cfg = carregar_config(concurso_dir)
+    recusar_se_substituido(concurso_dir)
     estado = carregar_estado(concurso_dir, cfg["concurso"])
     carimbo = (quando or agora()).isoformat()
     desde = date.fromisoformat(cfg["desde"]) if cfg["desde"] else None
@@ -196,6 +198,7 @@ def confirmar(concurso_dir, arquivo_lote, *, quando: datetime | None = None) -> 
     saída do coletor (`novos`) ou um lote classificado (`itens`)."""
     concurso_dir = _dir_do_concurso(concurso_dir)
     cfg = carregar_config(concurso_dir)
+    recusar_se_substituido(concurso_dir)
     try:
         lote = json.loads(Path(arquivo_lote).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
