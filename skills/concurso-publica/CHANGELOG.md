@@ -2,6 +2,26 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.29.0] - 2026-12-06
+
+### Corrigido
+- **A versão do concurso era lida do nome da pasta.** O índice punha a etiqueta
+  `previsto` em quem tivesse `PREVISTO` no nome, e mais nada. Desde a `concurso-prep`
+  1.19.0 a reconciliação não renomeia pasta: a prevista continua `…_PREVISTO` depois
+  de substituída e a oficial nasce ao lado como `ORGAO_ANO`. O site mostraria as duas
+  como concursos vivos e independentes — e uma prevista sem o sufixo no nome nem
+  aparecia como prevista. Reproduzido em teste no código antigo.
+
+### Adicionado
+- Modelo: `meta.versao`, `meta.reconciliado_de` (do `.meta.json`) e `substituido_por`
+  (a pasta irmã que declara este concurso em `reconciliado_de`). Os quatro campos de
+  versão vão também para o manifesto `.concurso.json`.
+- Índice de concursos: etiquetas `previsto`, `oficial`, `retificado` e `substituído`
+  pelo metadado; a versão em vigor vem antes da que ela substituiu, e o cartão da
+  substituída diz qual vale. Manifesto antigo, sem os campos, ainda cai no nome.
+- Capa: aviso de uma linha em cada versão ("substituída por…", "substitui…"), com link
+  para o índice de concursos — refeito a cada build, nunca link morto.
+
 ## [0.28.1] - 2026-12-06
 
 ### Corrigido

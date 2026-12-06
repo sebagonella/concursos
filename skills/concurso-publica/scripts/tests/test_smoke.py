@@ -537,6 +537,67 @@ def test_manifesto_guarda_a_origem_no_vault():
         assert Path(man["origem"]).is_dir()
 
 
+def test_versao_do_concurso_vem_do_metadado_e_nao_do_nome_da_pasta():
+    """Na reconciliação a pasta NÃO é renomeada: a prevista segue `…_PREVISTO` depois de
+    substituída, e a oficial nasce ao lado como `ORGAO_ANO`. Lendo o nome, o site
+    mostrava as duas como concursos vivos e independentes — e uma prevista sem o
+    sufixo no nome nem aparecia como prevista."""
+    with tempfile.TemporaryDirectory() as d:
+        raiz = Path(d) / "CONCURSOS"
+        prev = _montar_concurso(raiz / "TESTE_2027_PREVISTO", meta={
+            "orgao": "TESTE", "ano": 2027, "banca": "Banca X", "modo": "previsto",
+            "versao": "V1-PREVISTO"})
+        ofi = _montar_concurso(raiz / "TESTE_2027", meta={
+            "orgao": "TESTE", "ano": 2027, "banca": "Banca X", "modo": "oficial",
+            "versao": "V2-OFICIAL", "reconciliado_de": "TESTE_2027_PREVISTO"})
+        outro = _montar_concurso(raiz / "OUTRO_2028", meta={
+            "orgao": "OUTRO", "ano": 2028, "banca": "Banca Y", "modo": "previsto"})
+
+        modelo = sc.coletar_concurso(prev)
+        assert modelo["substituido_por"] == "TESTE_2027"
+        assert modelo["meta"]["versao"] == "V1-PREVISTO"
+        assert sc.coletar_concurso(ofi)["substituido_por"] is None
+        assert sc.coletar_concurso(ofi)["meta"]["reconciliado_de"] == "TESTE_2027_PREVISTO"
+
+        out = Path(d) / "site"
+        for c in (prev, ofi, outro):          # a ordem do build não pode importar
+            _construir(c, out)
+        man = {p.parent.name: json.loads(p.read_text(encoding="utf-8"))
+               for p in out.glob("*/.concurso.json")}
+        assert man["teste_2027_previsto"]["substituido_por"] == "TESTE_2027"
+        assert man["teste_2027"]["reconciliado_de"] == "TESTE_2027_PREVISTO"
+        assert man["teste_2027"]["modo"] == "oficial" and man["outro_2028"]["modo"] == "previsto"
+
+        raiz_html = (out / "index.html").read_text(encoding="utf-8")
+
+        def cartao(slug: str) -> str:
+            i = raiz_html.index(f'href="{slug}/index.html"')
+            return raiz_html[i:raiz_html.index("</a>", i)]
+
+        tag = '<span class="tag">{}</span>'.format
+        assert tag("previsto") in cartao("teste_2027_previsto")
+        assert tag("substituído") in cartao("teste_2027_previsto")
+        assert "em vigor: TESTE 2027" in cartao("teste_2027_previsto")
+        assert tag("oficial") in cartao("teste_2027") and tag("substituído") not in cartao("teste_2027")
+        assert tag("previsto") in cartao("outro_2028"), "prevista sem PREVISTO no nome da pasta"
+        assert raiz_html.index('href="teste_2027/index.html"') < \
+            raiz_html.index('href="teste_2027_previsto/index.html"'), "a versão em vigor vem antes"
+
+        capa_prev = (out / "teste_2027_previsto" / "index.html").read_text(encoding="utf-8")
+        assert 'class="aviso-versao substituida"' in capa_prev and "<strong>TESTE 2027</strong>" in capa_prev
+        assert 'href="../index.html">Concursos</a>' in capa_prev, "o aviso leva ao índice, que sempre existe"
+        capa_ofi = (out / "teste_2027" / "index.html").read_text(encoding="utf-8")
+        assert 'class="aviso-versao"' in capa_ofi and "TESTE 2027 (previsto)" in capa_ofi
+        assert "aviso-versao" not in (out / "outro_2028" / "index.html").read_text(encoding="utf-8")
+
+    # manifesto antigo, de antes de os campos existirem: aí, e só aí, vale o nome
+    assert sb.etiquetas_de_versao({"concurso": "BB_2027_PREVISTO"}) == ["previsto"]
+    assert sb.etiquetas_de_versao({"concurso": "X_2026_V3-RETIFICADO"}) == ["retificado"]
+    assert sb.etiquetas_de_versao({"concurso": "SEDES_2026", "modo": "oficial"}) == []
+    assert sb.etiquetas_de_versao({"concurso": "X_2027", "modo": "oficial",
+                                   "versao": "V3-RETIFICADO", "reconciliado_de": "X_2027_V2"}) == ["retificado"]
+
+
 def test_builder_gera_paginas_e_assets():
     with tempfile.TemporaryDirectory() as d:
         base = _montar_concurso(Path(d) / "TESTE_2026")

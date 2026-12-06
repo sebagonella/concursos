@@ -369,6 +369,15 @@ blockquote.callout-caution, blockquote.callout-important { border-left-color: va
   margin-left: .4rem;
 }
 
+.concurso-item .tag + .tag { margin-left: .25rem; }
+
+/* ---------- versão do concurso (prevista, oficial, substituída) ---------- */
+.aviso-versao {
+  border-left: 3px solid var(--grafite-fraco); background: var(--tinta-lavada);
+  padding: .4rem .8rem; margin: .8rem 0; font-size: .92rem;
+}
+.aviso-versao.substituida { border-left-color: var(--correcao); }
+
 /* ---------- seletor de aprofundamentos (abas) ---------- */
 .seletor-aprof {
   display: flex; align-items: center; gap: .4rem; flex-wrap: wrap;
