@@ -33,6 +33,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+import migrar_recursos_notebooklm as mig  # noqa: E402
 import notebooklm_pack as nlp  # noqa: E402
 from recursos_notebooklm import CHAVES, CHAVES_LINK  # noqa: E402
 
@@ -280,6 +281,311 @@ def test_campo_sobreposto_de_link_vai_para_a_chave_fixa():
         assert txt.count("notebooklm_link_audio:") == 1
         assert f'notebooklm_link_audio: "{LINK_AUDIO}"' in txt
         assert nlp.campos_do_texto(txt)["links"] == {"audio": LINK_AUDIO}
+
+
+# --------------------------------------------------------------------------- #
+# O cenário: um vault misto, com tudo o que a migração encontra no vault real
+# --------------------------------------------------------------------------- #
+def _nome_midia(aprof: Path, tipo: str) -> str:
+    base = nlp.arquivo_principal(aprof).stem
+    return {"podcast": f"podcast-{base}.m4a", "video": f"video-{base}.mp4",
+            "mapa": f"mapa-mental-{base}.png", "report": f"report-{base}.md"}[tipo]
+
+
+def _cenario(d: Path) -> tuple[Path, Path]:
+    """Devolve (pasta do concurso, pasta de backup — que ainda não existe).
+
+    Seis aprofundamentos, três no formato antigo e três no atual:
+
+      crase/padrao           antigo · "completo" · url + id · podcast, vídeo e um
+                             podcast `.m4a.bak` · tarefa antiga · sidecar da automação
+      regencia/padrao        antigo · parcial · SEM notebook · podcast, vídeo, mapa mental
+      concordancia/padrao    antigo · completo · url · sem mídia · tarefa antiga MARCADA
+      crase/detalhado        atual · nao-criado · nada a fazer
+      regencia/detalhado     atual · completo sem endereço (regenerado na 0.19.0)
+      concordancia/detalhado atual · url · link do áudio JÁ registrado · podcast e
+                             relatório ainda na pasta
+
+    E, fora das pastas de aprofundamento, o que não pode ser tocado.
+    """
+    conc = _montar(d, niveis=("padrao", "detalhado"))
+    materia = conc / "_COMUM" / "03-APROFUNDAMENTO" / "portugues"
+
+    a = _envelhecer(_aprof(conc, "crase"), status='"completo"', url=URL_NB, nb_id="abc-123")
+    _por_midia(a, "podcast", "video", "podcast-bak")
+    (a / "_notebooklm-estado.json").write_text('{"notebook_id": "abc-123", "tarefas": []}',
+                                               encoding="utf-8")
+    (a / "_fonte-notebooklm.bak.md").write_text("pacote de duas gerações atrás\n",
+                                                encoding="utf-8")
+    (a / f"flashcards-{nlp.arquivo_principal(a).stem}.md.bak").write_text("baralho antigo\n",
+                                                                         encoding="utf-8")
+
+    b = _envelhecer(_aprof(conc, "regencia"), status="parcial")
+    _por_midia(b, "podcast", "video", "mapa")
+
+    c = _envelhecer(_aprof(conc, "concordancia"), status="completo", url=URL_NB + "-c",
+                    tarefa=False)
+    _por_tarefa_antiga(nlp.arquivo_principal(c),
+                       TAREFA_ANTIGA.replace("- [ ]", "- [x]") + " ✅ 2026-11-02")
+
+    e = _aprof(conc, "regencia", "detalhado--alfa") / "_fonte-notebooklm.md"
+    e.write_text(e.read_text(encoding="utf-8").replace(
+        "notebooklm_status: nao-criado", "notebooklm_status: completo"), encoding="utf-8")
+
+    f = _aprof(conc, "concordancia", "detalhado--alfa")
+    pack = f / "_fonte-notebooklm.md"
+    txt = pack.read_text(encoding="utf-8")
+    txt = txt.replace('notebooklm_url: ""', f'notebooklm_url: "{URL_NB}-f"')
+    txt = txt.replace('notebooklm_link_audio: ""', f'notebooklm_link_audio: "{LINK_AUDIO}"')
+    txt = txt.replace("notebooklm_status: nao-criado", "notebooklm_status: criado")
+    pack.write_text(txt, encoding="utf-8")
+    _por_midia(f, "podcast", "report")
+
+    # --- fora das pastas de aprofundamento: nada disto é da migração ---
+    (materia / "00-INDICE-portugues.md").write_text(
+        "# Português\n\n"
+        "- [ ] (Etapa NotebookLM) gerar os podcasts da matéria inteira\n"
+        f"- ouvir: ![[{_nome_midia(a, 'podcast')}]]\n"
+        f"- não migra: [[{_nome_midia(b, 'podcast')}]]\n", encoding="utf-8")
+    (materia / "00-INDICE-portugues.md.bak").write_text("índice antigo\n", encoding="utf-8")
+    (materia / "mapa-localizacao.json").write_text('{"livro": "L.pdf"}', encoding="utf-8")
+    (materia / "mapa-localizacao-alfa.json").write_text('{"livro": "L.pdf"}', encoding="utf-8")
+    (materia / "podcast-solto-fora-de-aprofundamento.m4a").write_bytes(b"nao e daqui")
+    (conc / ".meta.json").write_text('{"materias": []}', encoding="utf-8")
+    return conc, d / "fora-do-vault" / "backup"
+
+
+def _rel(conc: Path, p: Path) -> str:
+    return p.relative_to(conc).as_posix()
+
+
+def _pack(aprof: Path) -> str:
+    return (aprof / "_fonte-notebooklm.md").read_text(encoding="utf-8")
+
+
+def _fm(aprof: Path) -> str:
+    """Só o frontmatter do pacote — o corpo também fala em "conferir" e "completo"."""
+    return _pack(aprof).split("\n---\n", 1)[0]
+
+
+def _sem_aplicado(rel: dict) -> dict:
+    return {k: v for k, v in rel.items() if k != "aplicado"}
+
+
+# --------------------------------------------------------------------------- #
+# Simulação e aplicação
+# --------------------------------------------------------------------------- #
+def test_simulacao_nao_altera_um_byte_da_arvore():
+    with tempfile.TemporaryDirectory() as d:
+        conc, bkp = _cenario(Path(d))
+        antes = _hash_da_arvore(conc)
+        rel, rc = mig.migrar(conc, bkp)
+        assert rc == 0 and rel["aplicado"] is False, rel.get("erro")
+        assert _hash_da_arvore(conc) == antes, "a simulação escreveu no vault"
+        assert not bkp.exists() and not bkp.parent.exists(), "a simulação criou o backup"
+        # e diz o que faria — os números do cenário, contados à mão
+        assert rel["antes"]["pastas_de_aprofundamento"] == 6
+        assert rel["antes"]["pacotes"] == 6 and rel["antes"]["pacotes_formato_antigo"] == 3
+        assert rel["depois"]["pacotes_formato_antigo"] == 0
+        assert rel["antes"]["midia_arquivos"] == 8 and rel["depois"]["midia_arquivos"] == 3
+        assert rel["antes"]["linhas_etapa_notebooklm"] == 4      # 2 notas + índice + marcada
+        assert rel["depois"]["linhas_etapa_notebooklm"] == 2
+        assert rel["antes"]["arquivos_de_backup"] == 3 and rel["depois"]["arquivos_de_backup"] == 0
+        assert rel["antes"]["sidecars"] == rel["depois"]["sidecars"] == 1
+
+
+def test_aplicar_produz_exatamente_o_json_da_simulacao():
+    """A simulação é o que se lê antes de decidir aplicar: se ela dissesse uma
+    coisa e a aplicação fizesse outra, não serviria para nada. O `depois` da
+    simulação é PREVISTO; o da aplicação é MEDIDO no disco — têm de ser iguais."""
+    with tempfile.TemporaryDirectory() as d:
+        conc, bkp = _cenario(Path(d))
+        simulado, rc = mig.migrar(conc, bkp)
+        assert rc == 0
+        aplicado, rc = mig.migrar(conc, bkp, aplicar=True)
+        assert rc == 0, aplicado.get("erro") or aplicado.get("divergencias")
+        assert aplicado["aplicado"] is True and "erro" not in aplicado
+        assert _sem_aplicado(aplicado) == _sem_aplicado(simulado)
+        assert aplicado["depois"] == mig.contagens(mig.ler_arvore(conc.resolve()))
+
+
+def test_pacotes_regenerados_pelo_gerador_e_estados_traduzidos():
+    with tempfile.TemporaryDirectory() as d:
+        conc, bkp = _cenario(Path(d))
+        rel, rc = mig.migrar(conc, bkp, aplicar=True)
+        assert rc == 0, rel.get("erro")
+        pac = rel["pacotes"]
+        assert len(pac["regenerados"]) == 5 and pac["criados"] == [] and pac["inalterados"] == 1
+        assert pac["pulados"] == []
+
+        # todo pacote ficou no formato atual, e o que só ele sabia continua lá
+        pastas = sorted((conc / "_COMUM").glob("03-APROFUNDAMENTO/*/assuntos/*/*--*"))
+        assert len(pastas) == 6
+        for aprof in pastas:
+            txt = _pack(aprof)
+            assert all(f"{c}:" in txt for c in CHAVES_LINK), aprof
+            assert "Arquivos gerados" not in txt and "- [ ]" not in txt
+        crase = _fm(_aprof(conc, "crase"))
+        assert f'notebooklm_url: "{URL_NB}"' in crase and 'notebooklm_id: "abc-123"' in crase
+        # nenhum link foi inventado: as seis chaves seguem vazias onde estavam vazias
+        assert all(f'{c}: ""' in crase for c in CHAVES_LINK)
+
+        # a pasta que tinha mídia: a conferir, com a lista do que conferir
+        assert "notebooklm_status: conferir" in crase
+        assert 'notebooklm_midias_migradas: "audio,video"' in crase
+        assert {"pacote": _rel(conc, _aprof(conc, "crase") / "_fonte-notebooklm.md"),
+                "estado_anterior": "completo",
+                "midias_migradas": "audio,video"} in pac["a_conferir"]
+
+        # as demais: o estado antigo traduzido pelo que o pacote sabe do notebook
+        traduzidos = {t["pacote"].split("/assuntos/")[1].rsplit("/", 1)[0]: (t["de"], t["para"])
+                      for t in pac["estados_traduzidos"]}
+        assert traduzidos == {
+            "regencia/padrao--alfa": ("parcial", "nao-criado"),         # sem endereço
+            "concordancia/padrao--alfa": ("completo", "criado"),        # com endereço
+            "regencia/detalhado--alfa": ("completo", "nao-criado"),
+        }, traduzidos
+        assert "notebooklm_status: criado" in _fm(_aprof(conc, "concordancia"))
+        assert "notebooklm_status: nao-criado" in _fm(_aprof(conc, "regencia"))
+        assert rel["depois"]["pacotes_por_status"] == {"conferir": 2, "criado": 1,
+                                                       "nao-criado": 3}
+        # estado novo fica como está
+        assert "notebooklm_status: nao-criado" in _fm(_aprof(conc, "crase", "detalhado--alfa"))
+        assert rel["antes"]["pacotes_com_notebooklm_url"] == 3 == \
+            rel["depois"]["pacotes_com_notebooklm_url"], "um endereço de notebook se perdeu"
+
+
+def test_midia_sai_do_vault_com_copia_conferida_e_manifesto():
+    with tempfile.TemporaryDirectory() as d:
+        conc, bkp = _cenario(Path(d))
+        crase, conco = _aprof(conc, "crase"), _aprof(conc, "concordancia", "detalhado--alfa")
+        esperadas = {}
+        for aprof, tipos in ((crase, ("podcast", "video")), (conco, ("podcast", "report"))):
+            for t in tipos:
+                arq = aprof / _nome_midia(aprof, t)
+                esperadas[_rel(conc, arq)] = arq.read_bytes()
+        bak = crase / (_nome_midia(crase, "podcast") + ".bak")
+        esperadas[_rel(conc, bak)] = bak.read_bytes()
+
+        rel, rc = mig.migrar(conc, bkp, aplicar=True)
+        assert rc == 0, rel.get("erro")
+        assert sorted(m["arquivo"] for m in rel["midia"]["movidos"]) == sorted(esperadas)
+        for caminho, conteudo in esperadas.items():
+            assert not (conc / caminho).exists(), f"ficou no vault: {caminho}"
+            assert (bkp / caminho).read_bytes() == conteudo, f"backup diferente: {caminho}"
+
+        manifesto = json.loads((bkp / "manifesto.json").read_text(encoding="utf-8"))
+        assert manifesto["concurso"] == CONCURSO
+        por_caminho = {a["caminho"]: a for a in manifesto["arquivos"]}
+        assert sorted(por_caminho) == sorted(esperadas)
+        for caminho, conteudo in esperadas.items():
+            item = por_caminho[caminho]
+            assert item["bytes"] == len(conteudo)
+            assert item["sha256"] == hashlib.sha256(conteudo).hexdigest()
+            assert re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$", item["data"]), item
+        recursos = {Path(c).name.split("-")[0]: a["recurso"] for c, a in por_caminho.items()}
+        assert recursos == {"podcast": "audio", "video": "video", "report": "relatorio"}
+        # a mídia com nome de backup saiu COMO MÍDIA, e não com os backups
+        assert por_caminho[_rel(conc, bak)]["recurso"] == "audio"
+        assert not (bkp / "backups-do-conteudo" / _rel(conc, bak)).exists()
+        assert _rel(conc, bak) not in rel["backups"]["movidos"]
+        # nada de provisório para trás
+        assert not [p for p in bkp.rglob("*") if p.name.startswith(".copiando-")]
+
+
+def test_pasta_sem_notebook_nao_perde_a_midia_sem_flag_propria():
+    """O caso que não se apaga por padrão: mídia na pasta e NENHUM notebook
+    registrado. O backup seria a única cópia — o vault real tem uma pasta assim,
+    com podcast, vídeo e mapa mental."""
+    with tempfile.TemporaryDirectory() as d:
+        conc, bkp = _cenario(Path(d))
+        reg = _aprof(conc, "regencia")
+        midias = {n: (reg / n).read_bytes() for n in (
+            _nome_midia(reg, "podcast"), _nome_midia(reg, "video"), _nome_midia(reg, "mapa"))}
+        rel, rc = mig.migrar(conc, bkp, aplicar=True)
+        assert rc == 0, rel.get("erro")
+        assert rel["sem_notebook"] == [{
+            "pasta": _rel(conc, reg), "arquivos": sorted(midias),
+            "bytes": sum(map(len, midias.values())), "migrada": False}], rel["sem_notebook"]
+        for nome, conteudo in midias.items():
+            assert (reg / nome).read_bytes() == conteudo, f"a mídia saiu: {nome}"
+            assert not (bkp / _rel(conc, reg) / nome).exists()
+        assert {m["arquivo"] for m in rel["midia"]["mantidos"]} == \
+            {_rel(conc, reg / n) for n in midias}
+        assert all("sem notebook" in m["motivo"] for m in rel["midia"]["mantidos"])
+        # o pacote dela é regenerado normalmente, sem marca de conferência
+        fm = _fm(reg)
+        assert all(f"{c}:" in fm for c in CHAVES_LINK)
+        assert "notebooklm_midias_migradas" not in fm
+        assert "notebooklm_status: nao-criado" in fm
+
+        # com a flag, a mídia vai — e aí o pacote passa a dizer o que conferir
+        rel, rc = mig.migrar(conc, bkp, aplicar=True, incluir_sem_notebook=True)
+        assert rc == 0, rel.get("erro")
+        assert rel["sem_notebook"][0]["migrada"] is True
+        for nome, conteudo in midias.items():
+            assert not (reg / nome).exists()
+            assert (bkp / _rel(conc, reg) / nome).read_bytes() == conteudo
+        fm = _fm(reg)
+        assert 'notebooklm_midias_migradas: "audio,video,mapa_mental"' in fm
+        assert "notebooklm_status: conferir" in fm
+        assert all(f'{c}: ""' in fm for c in CHAVES_LINK), "inventou link"
+
+
+def test_midia_local_de_recurso_que_ja_tem_link_nao_fica_a_conferir():
+    """Mídia baixada + link já registrado: o arquivo sai do vault, mas não há o
+    que conferir — o recurso já está registrado. Só o relatório, que não tem
+    link, entra em `notebooklm_midias_migradas`."""
+    with tempfile.TemporaryDirectory() as d:
+        conc, bkp = _cenario(Path(d))
+        aprof = _aprof(conc, "concordancia", "detalhado--alfa")
+        rel, rc = mig.migrar(conc, bkp, aplicar=True)
+        assert rc == 0, rel.get("erro")
+        fm = _fm(aprof)
+        assert 'notebooklm_midias_migradas: "relatorio"' in fm, fm
+        assert "notebooklm_status: conferir" in fm
+        assert f'notebooklm_link_audio: "{LINK_AUDIO}"' in fm
+        assert rel["midia"]["com_link_registrado"] == [
+            {"pasta": _rel(conc, aprof), "recursos": ["audio"]}]
+        assert not list(aprof.glob("podcast-*")) and not list(aprof.glob("report-*"))
+    # e se TODA a mídia da pasta já tem link, o pacote nem entra em `conferir`
+    with tempfile.TemporaryDirectory() as d:
+        conc = _montar(Path(d), assuntos=("Crase",))
+        aprof = _aprof(conc)
+        nlp.gerar_para_pasta(aprof, aprof.parent, concurso=CONCURSO, materia="Português",
+                             tpl=TPL, campos={"notebooklm_link_audio": LINK_AUDIO,
+                                              "notebooklm_status": "criado"})
+        _por_midia(aprof, "podcast")
+        antes = _pack(aprof)
+        rel, rc = mig.migrar(conc, Path(d) / "bkp", aplicar=True)
+        assert rc == 0, rel.get("erro")
+        assert _pack(aprof) == antes, "pacote reescrito sem ter o que conferir"
+        assert rel["pacotes"]["a_conferir"] == [] and len(rel["midia"]["movidos"]) == 1
+
+
+def test_segunda_passada_e_zero_mudancas_tambem_em_vault_misto():
+    """Idempotência. O cenário tem pacotes antigos e novos lado a lado, mídia a
+    migrar, mídia que fica (sem notebook) e tarefas que não são tocadas."""
+    with tempfile.TemporaryDirectory() as d:
+        conc, bkp = _cenario(Path(d))
+        rel, rc = mig.migrar(conc, bkp, aplicar=True)
+        assert rc == 0, rel.get("erro")
+        vault, backup = _hash_da_arvore(conc), _hash_da_arvore(bkp)
+
+        for aplicar in (False, True, True):
+            rel, rc = mig.migrar(conc, bkp, aplicar=aplicar)
+            assert rc == 0, rel.get("erro")
+            assert _hash_da_arvore(conc) == vault, "a segunda passada mexeu no vault"
+            assert _hash_da_arvore(bkp) == backup, "a segunda passada mexeu no backup"
+            assert rel["pacotes"]["regenerados"] == [] and rel["pacotes"]["criados"] == []
+            assert rel["pacotes"]["inalterados"] == 6
+            assert rel["pacotes"]["estados_traduzidos"] == []
+            assert rel["midia"]["movidos"] == [] and rel["tarefas"]["removidas"] == []
+            assert rel["backups"]["movidos"] == [] and rel["espaco_necessario_bytes"] == 0
+            assert rel["antes"] == rel["depois"]
+            # o que ficou pendente continua sendo DITO a cada passada
+            assert len(rel["sem_notebook"]) == 1 and len(rel["midia"]["mantidos"]) == 3
+            assert len(rel["tarefas"]["nao_tocadas"]) == 2
 
 
 def _run_standalone():
