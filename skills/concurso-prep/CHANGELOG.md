@@ -5,6 +5,14 @@ Todas as mudanças notáveis da skill `concurso-prep` são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.19.1] - 2026-12-06
+
+### Corrigido
+- `reconciliar.py` listava o radar como pendência **sem ferramenta** (`comando: null`,
+  "ainda não há script de transporte"). Desde a `concurso-radar` 0.2.0 há: a pendência
+  passa a trazer o comando do `radar_transportar.py` com as duas pastas, e some quando a
+  pasta nova já tem `radar.json`. O texto do `00-DIFF` acompanha.
+
 ## [1.19.0] - 2026-12-06
 
 ### Alterado

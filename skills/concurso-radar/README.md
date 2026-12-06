@@ -3,7 +3,7 @@
 Acompanha as notícias e os atos oficiais de um concurso e registra no vault o que
 aparecer de novo — com a fonte, a data e o grau de certeza declarado.
 
-Versão atual: **0.1.1** — coletor determinístico para quatro tipos de fonte, classificação pelo agente, gravador que é a única porta de escrita e execução diária sem interação; a 0.1.1 corrige a documentação: o radar passou a ser publicado no site pela `concurso-publica` 0.28.0.
+Versão atual: **0.2.0** — o radar acompanha a reconciliação: segue na pasta anterior até o `radar_transportar.py` levá-lo para a versão nova (cópia com troca do identificador, simulação por padrão, anterior intacta), e daí em diante o concurso substituído é pulado pelo job diário e recusado por coletor e gravador.
 
 ## Por que existe
 
@@ -25,6 +25,7 @@ radar.json ──> radar_coletar.py ──> lote de itens novos ──> agente �
 | `SKILL.md` | O agente: classe, relevância, confirmação em fonte oficial, resumo de até duas frases | sim |
 | `scripts/radar_gravar.py` | Valida o lote classificado, cria a nota, acrescenta a linha, marca como visto | não |
 | `scripts/radar-headless.sh` | Job diário: coletor para cada concurso configurado; chama o runner do vault só se houver item novo | — |
+| `scripts/radar_transportar.py` | Depois da reconciliação: leva notas, linha do tempo, estado e configuração para a versão nova do concurso, trocando o identificador | não |
 
 Tudo vai para `{CONCURSO}/_COMUM/09-RADAR/`: a `00-LINHA-DO-TEMPO.md` (uma linha por
 item relevante, só acrescentada) e `itens/AAAA-MM-DD-<slug>.md` (uma nota por item de
@@ -49,6 +50,7 @@ python3 $S/radar_coletar.py --concurso-dir $C               # coleta e guarda o 
 python3 $S/radar_coletar.py --concurso-dir $C --pendentes   # relê o lote, sem rede
 python3 $S/radar_gravar.py  --concurso-dir $C --lote classificado.json [--dry-run]
 python3 $S/radar_coletar.py --concurso-dir $C --confirmar lote.json   # marca como visto sem gravar
+python3 $S/radar_transportar.py --anterior $C --nova $NOVA [--aplicar]  # depois da reconciliação
 ```
 
 O `--confirmar` serve para dispensar um lote sem classificá-lo — por exemplo, o primeiro,
@@ -96,6 +98,12 @@ A instalação no servidor (timer do systemd de usuário) está em
   *visto* depois que o gravador escreveu a nota e a linha.
 - **Nada do usuário é sobrescrito.** Nota existente é pulada e reportada; a linha do tempo
   só cresce pelo fim, e o que foi anotado nela fica como está.
+- **Um radar por concurso, mesmo com duas pastas.** Na reconciliação a pasta prevista não
+  é renomeada e a oficial nasce ao lado. O radar segue na anterior até o
+  `radar_transportar.py` levá-lo (parar antes seria ficar cego na hora do edital); levado,
+  a anterior é pulada pelo job e recusada por coletor e gravador. O transporte não escreve
+  na pasta anterior (confere por hash), simula por padrão, e o que já existe e difere na
+  pasta nova fica como está — `--forcar` troca, com backup fora do vault.
 - **Esquema inválido falha alto.** Classe ou relevância fora da lista recusa o lote
   inteiro, sem gravar nada.
 - **Nenhum texto integral.** Da imprensa ficam o título, o endereço e um trecho de até

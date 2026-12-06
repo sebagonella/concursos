@@ -51,8 +51,9 @@ skills/
 └── concurso-radar/        # fora das etapas — notícias e atos oficiais → 09-RADAR
     ├── SKILL.md
     ├── assets/templates/  # noticia.md.tpl, linha-do-tempo.md.tpl
-    ├── scripts/           # radar_coletar (sem IA), radar_gravar (única escrita),
-    │                      # radar_fontes, radar_comum e radar-headless.sh (job diário)
+    ├── scripts/           # radar_coletar (sem IA), radar_gravar (escrita do dia a dia),
+    │                      # radar_fontes, radar_comum, radar-headless.sh (job diário) e
+    │                      # radar_transportar (leva o radar na reconciliação)
     └── examples/          # radar.json de exemplo
 
 scripts/install.sh          # instalador único; grava no .claude/ DESTE repo (~/.claude só com --global)

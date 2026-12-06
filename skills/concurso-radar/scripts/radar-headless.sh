@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # radar-headless.sh - Job diário do radar de concursos, sem interação.
 #
-# Para cada concurso com `_COMUM/09-RADAR/radar.json` no vault:
+# Para cada concurso com `_COMUM/09-RADAR/radar.json` no vault — menos o que foi
+# SUBSTITUÍDO por uma versão irmã que já tem radar próprio (a oficial, depois da
+# reconciliação e do `radar_transportar.py`); aí o radar roda só na versão viva:
 #   1. roda o coletor determinístico (sem IA);
 #   2. sem item novo, ENCERRA — a IA não é chamada e o custo é zero;
 #   3. com item novo, chama o runner headless do vault (`vault-run.sh`) com a skill,
@@ -84,6 +86,19 @@ else
 fi
 
 # --- quais concursos --------------------------------------------------------
+# Nome da versão irmã que substitui o concurso e já tem radar — ou vazio.
+substituido_por() { # $1 = pasta do concurso
+  python3 -B - "$SCRIPT_DIR" "$1" <<'PY'
+import sys
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[1])
+import radar_comum
+
+print(radar_comum.substituido_por(Path(sys.argv[2])) or "")
+PY
+}
+
 concursos=()
 for d in "$BASE"/*/; do
   [[ -d "$d" ]] || continue
@@ -91,6 +106,15 @@ for d in "$BASE"/*/; do
   [[ -n "$nome" ]] || continue
   [[ -f "$BASE/$nome/_COMUM/09-RADAR/radar.json" ]] || continue
   [[ -z "$SO_CONCURSO" || "$nome" == "$SO_CONCURSO" ]] || continue
+  viva="$(substituido_por "$BASE/$nome" || true)"
+  if [[ -n "$viva" ]]; then
+    if [[ -n "$SO_CONCURSO" ]]; then
+      erro "$nome foi substituído por $viva, que já tem radar — rode com --concurso $viva"
+      exit 2
+    fi
+    log "$nome: substituído por $viva, que já tem radar — pulado"
+    continue
+  fi
   concursos+=("$nome")
 done
 

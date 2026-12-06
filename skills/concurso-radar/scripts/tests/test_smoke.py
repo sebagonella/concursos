@@ -10,6 +10,7 @@ trocado por um stub que registra o argv, como o `test_deploy.sh` faz com o `ssh`
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -33,6 +34,7 @@ import radar_coletar                                        # noqa: E402
 import radar_comum                                          # noqa: E402
 import radar_fontes                                         # noqa: E402
 import radar_gravar                                         # noqa: E402
+import radar_transportar                                    # noqa: E402
 from radar_comum import ErroRadar                           # noqa: E402
 from radar_fontes import ErroFonte, Resposta                # noqa: E402
 
@@ -1167,6 +1169,254 @@ def test_headless_config_invalida_e_falha_do_job():
         p, chamadas, _ = rodar_headless(d, fontes=[dict(F_GRAN, tipo="twitter")])
         checar(p.returncode == 1 and "coletor falhou" in p.stderr and "config_invalida" in p.stderr
                and chamadas == [], "configuração errada aparece no journal e no exit", p.stderr)
+
+
+# --------------------------------------------------------------------------- #
+# concurso substituído (reconciliação) e transporte do radar
+# --------------------------------------------------------------------------- #
+OFICIAL = "ANPD_2027"
+TAG_PREVISTA, TAG_OFICIAL = "concurso/anpd/previsto", "concurso/anpd/2027"
+
+
+def _hash_do_radar(cdir: Path) -> dict:
+    raiz = radar_de(cdir)
+    return {str(p.relative_to(raiz)): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(raiz.rglob("*")) if p.is_file()}
+
+
+def _versao_oficial(base: Path, nome=OFICIAL, de=CONCURSO, tag=TAG_OFICIAL) -> Path:
+    """A pasta que a reconciliação da concurso-prep deixa: irmã, com `reconciliado_de`."""
+    nova = Path(base) / nome
+    nova.mkdir()
+    (nova / ".meta.json").write_text(json.dumps(
+        {"modo": "oficial", "versao": "V2-OFICIAL", "reconciliado_de": de, "pasta": nome}),
+        encoding="utf-8")
+    if tag:
+        (nova / "00-INDICE.md").write_text(
+            f"---\ntitle: Índice\ntipo: moc\ntags:\n  - area/carreira\n  - {tag}\n---\n\n# Índice\n",
+            encoding="utf-8")
+    return nova
+
+
+def _par_com_radar(d, **cfg_extra) -> tuple[Path, Path]:
+    """Prevista com radar de verdade (coletor + gravador) e a oficial ao lado, sem radar."""
+    cfg_extra.setdefault("tags", [TAG_PREVISTA])
+    cdir = concurso_tmp(d, [F_GRAN], **cfg_extra)
+    (cdir / ".meta.json").write_text(json.dumps({"modo": "previsto"}), encoding="utf-8")
+    radar_gravar.gravar(cdir, classificado(coletar_gran(cdir)["novos"]), quando=AGORA)
+    return cdir, _versao_oficial(d)
+
+
+def _transportar(anterior: Path, nova: Path, *args) -> tuple[int, dict]:
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        rc = radar_transportar.main(["--anterior", str(anterior), "--nova", str(nova), *args])
+    return rc, json.loads(out.getvalue())
+
+
+def test_radar_segue_na_anterior_ate_a_nova_ter_radar_e_depois_so_roda_na_nova():
+    """A pasta prevista não é renomeada na reconciliação. Parar o radar dela assim que a
+    oficial nasce seria ficar cego bem na hora do edital; deixá-lo rodando depois do
+    transporte seria ter dois radares do mesmo concurso."""
+    with tempfile.TemporaryDirectory() as d:
+        cdir, nova = _par_com_radar(d)
+        checar(radar_comum.substituido_por(cdir) is None,
+               "a oficial existe mas ainda não tem radar: a prevista segue valendo")
+        checar(coletar_gran(cdir)["novos"] == [], "e o coletor roda nela normalmente")
+
+        rc, r = _transportar(cdir, nova, "--aplicar")
+        checar(rc == 0 and r["radar_ativo_em"] == OFICIAL, "transportado", r)
+        checar(radar_comum.substituido_por(cdir) == OFICIAL, "agora a prevista foi substituída")
+        e = espera_erro(ErroRadar, "concurso_substituido", coletar_gran, cdir)
+        checar(OFICIAL in str(e), "o erro diz onde o radar roda", str(e))
+        espera_erro(ErroRadar, "concurso_substituido", coletar_gran, cdir, dry_run=True)
+        lote = classificado([{"id": "0" * 16}])
+        espera_erro(ErroRadar, "concurso_substituido", radar_gravar.gravar, cdir, lote, quando=AGORA)
+        arq = Path(d) / "lote.json"
+        arq.write_text(json.dumps(lote), encoding="utf-8")
+        espera_erro(ErroRadar, "concurso_substituido", radar_coletar.confirmar, cdir, arq)
+
+        la = coletar_gran(nova)
+        checar(la["concurso"] == OFICIAL and la["novos"] == [] and la["ja_vistos"] == 2,
+               "na oficial o radar continua de onde parou: nada é noticiado de novo", la)
+
+
+def test_cadeia_de_tres_versoes_vale_o_radar_da_mais_nova():
+    with tempfile.TemporaryDirectory() as d:
+        cdir, oficial = _par_com_radar(d)
+        retificada = _versao_oficial(d, nome="ANPD_2027_R1", de=OFICIAL)
+        checar(radar_comum.substituido_por(cdir) is None, "ninguém na cadeia tem radar ainda")
+        rc, r = _transportar(cdir, retificada, "--aplicar")      # direto para a terceira
+        checar(rc == 0, "a retificada descende da prevista pela oficial", r)
+        checar(radar_comum.substituido_por(cdir) == "ANPD_2027_R1",
+               "a do meio não tem radar, e mesmo assim a prevista é pulada")
+        checar(radar_comum.substituido_por(retificada) is None
+               and radar_comum.substituido_por(oficial) == "ANPD_2027_R1", "a viva é a retificada")
+
+
+def test_transporte_simula_aplica_e_a_anterior_fica_intacta():
+    with tempfile.TemporaryDirectory() as d:
+        cdir, nova = _par_com_radar(d)
+        antes = _hash_do_radar(cdir)
+
+        rc, r = _transportar(cdir, nova)
+        checar(rc == 0 and r["aplicado"] is False and not radar_de(nova).exists(),
+               "simulação é o padrão e não grava", r)
+        checar(r["contagem"]["antes"] == {"A-FAZER": 5}, "2 notas, linha do tempo, estado, config", r)
+        checar([o["arquivo"] for o in r["operacoes"]][-1] == "radar.json",
+               "o radar.json é o último: é ele que liga o radar na pasta nova", r["operacoes"])
+        checar(r["tags"]["nova"] == [TAG_OFICIAL] and "notas de" in r["tags"]["origem"],
+               "as tags vêm das notas vizinhas da pasta nova, e a escolha é ecoada", r["tags"])
+
+        rc, r = _transportar(cdir, nova, "--aplicar")
+        checar(rc == 0 and r["aplicado"] and r["contagem"]["depois"] == {"JA-OK": 5}
+               and r["anterior_intacta"], "aplicado", r)
+        checar(_hash_do_radar(cdir) == antes, "a pasta anterior não recebeu uma escrita sequer")
+
+        tudo = "".join(p.read_text(encoding="utf-8") for p in radar_de(nova).rglob("*") if p.is_file())
+        checar(CONCURSO not in tudo and TAG_PREVISTA not in tudo,
+               "nenhum arquivo levado carrega o nome ou a tag da versão anterior")
+        notas = sorted((radar_de(nova) / "itens").glob("*.md"))
+        checar(len(notas) == 2 and all(frontmatter(n)["concurso"] == OFICIAL for n in notas),
+               "as notas são da pasta nova", [frontmatter(n) for n in notas])
+        checar(all(TAG_OFICIAL in n.read_text(encoding="utf-8") for n in notas), "com a tag dela")
+        lt = (radar_de(nova) / "00-LINHA-DO-TEMPO.md").read_text(encoding="utf-8")
+        checar(lt.count(f"[[{OFICIAL}/_COMUM/09-RADAR/itens/") == 2, "os links apontam para a pasta nova", lt)
+        cfg = radar_comum.carregar_config(nova)
+        checar(cfg["concurso"] == OFICIAL and cfg["tags"] == [TAG_OFICIAL] and len(cfg["fontes"]) == 1,
+               "o radar.json levado é configuração válida da pasta nova", cfg)
+        est = estado_de(nova)
+        checar(est["concurso"] == OFICIAL and est["vistos"] == estado_de(cdir)["vistos"],
+               "o estado leva o que já foi visto", est)
+        checar(_validador_da_prep_reclama(nova) == [], "e passa no validador da prep",
+               _validador_da_prep_reclama(nova))
+
+        depois = _hash_do_radar(nova)
+        rc, r = _transportar(cdir, nova, "--aplicar")
+        checar(rc == 0 and r["aplicado"] is False and _hash_do_radar(nova) == depois,
+               "segunda passada não muda nada", r)
+
+
+def test_transporte_respeita_o_que_a_pasta_nova_ja_tem():
+    """Destino que difere fica como está; `--forcar` troca e guarda o da nova fora do
+    vault. Linha do tempo e estado que cresceram depois do transporte não são conflito."""
+    with tempfile.TemporaryDirectory() as d:
+        base = Path(d) / "CONCURSOS"
+        base.mkdir()
+        cdir, nova = _par_com_radar(base)
+        _transportar(cdir, nova, "--aplicar")
+
+        # o radar da pasta nova anda sozinho: mais uma fonte, mais um item
+        cfg = json.loads((radar_de(nova) / "radar.json").read_text(encoding="utf-8"))
+        cfg["fontes"].append(F_PNCP)
+        (radar_de(nova) / "radar.json").write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+        mapa = {URL_GRAN: fx("rss-gran-busca-anpd.xml"), URL_PNCP: fx("pncp-contrato.json")}
+        novos = radar_coletar.coletar(nova, baixar_fn=rede_falsa(mapa), quando=AGORA)["novos"]
+        lote = dict(classificado(novos), concurso=OFICIAL)
+        checar(len(radar_gravar.gravar(nova, lote, quando=AGORA)["notas_criadas"]) == 1, "item novo", novos)
+        nota = sorted((radar_de(nova) / "itens").glob("2026-12-04-*.md"))[0]
+        anotada = nota.read_text(encoding="utf-8") + "\nMinha anotação: conferir no DOU.\n"
+        nota.write_text(anotada, encoding="utf-8")
+        como_estava = _hash_do_radar(nova)
+
+        rc, r = _transportar(cdir, nova, "--aplicar")
+        por_arquivo = {o["arquivo"]: o["status"] for o in r["operacoes"]}
+        checar(por_arquivo["00-LINHA-DO-TEMPO.md"] == "JA-OK" and por_arquivo[".radar-estado.json"] == "JA-OK",
+               "linha do tempo e estado que já têm tudo da anterior contam como feitos", r["operacoes"])
+        checar(por_arquivo[f"itens/{nota.name}"] == "CONFLITO" and por_arquivo["radar.json"] == "CONFLITO",
+               "nota anotada e configuração mexida são conflito", por_arquivo)
+        checar(rc == 0 and r["aplicado"] is False and _hash_do_radar(nova) == como_estava,
+               "e nada é sobrescrito", r)
+
+        rc, r = _transportar(cdir, nova, "--aplicar", "--forcar", "--backup-dir", str(nova / "bk"))
+        checar(rc == 2 and "dentro da pasta do concurso" in r["recusado"][0]
+               and _hash_do_radar(nova) == como_estava, "backup dentro do concurso é recusado", r)
+
+        bk = Path(d) / "fora" / "backup"
+        rc, r = _transportar(cdir, nova, "--aplicar", "--forcar", "--backup-dir", str(bk))
+        checar(rc == 0 and r["aplicado"] and "Minha anotação" not in nota.read_text(encoding="utf-8"),
+               "--forcar troca", r)
+        guardada = bk / "_COMUM" / "09-RADAR" / "itens" / nota.name
+        checar(guardada.read_text(encoding="utf-8") == anotada, "e a versão da nova fica no backup")
+        man = json.loads((bk / "manifesto.json").read_text(encoding="utf-8"))
+        checar(sorted(m["arquivo"] for m in man) == sorted(
+            [f"_COMUM/09-RADAR/itens/{nota.name}", "_COMUM/09-RADAR/radar.json"]), "com manifesto", man)
+        checar(not list(nova.rglob("*.bak")) and not list(nova.rglob("*.tmp")),
+               "nenhum backup nem temporário ao lado do conteúdo")
+
+
+def test_transporte_recusa_sem_gravar():
+    with tempfile.TemporaryDirectory() as d:
+        cdir, nova = _par_com_radar(d)
+        (nova / ".meta.json").write_text(json.dumps({"modo": "oficial"}), encoding="utf-8")
+        rc, r = _transportar(cdir, nova, "--aplicar")
+        checar(rc == 2 and "reconciliado_de" in r["recusado"][0] and not radar_de(nova).exists(),
+               "pasta que não substitui a anterior não recebe o radar dela", r)
+        rc, r = _transportar(cdir, cdir, "--aplicar")
+        checar(rc == 2 and "mesma pasta" in r["recusado"][0], "mesma pasta", r)
+        rc, r = _transportar(nova, cdir, "--aplicar")
+        checar(rc == 2 and "não há radar para levar" in r["recusado"][0], "anterior sem radar", r)
+        rc, r = _transportar(cdir, Path(d) / "NAO_EXISTE", "--aplicar")
+        checar(rc == 2 and "não é uma pasta" in r["recusado"][0], "pasta inexistente", r)
+
+
+def test_transporte_troca_so_a_tag_e_o_nome_do_concurso():
+    frente = ("---\ntitle: \"Radar — ANPD_2027_PREVISTO\"\nconcurso: ANPD_2027_PREVISTO\ntags:\n"
+              "  - area/carreira\n  - concurso/anpd/previsto\n  - concurso/radar\n  - radar/banca\n---\n")
+    corpo = ("\nVer [[ANPD_2027_PREVISTO/_COMUM/09-RADAR/00-LINHA-DO-TEMPO|Radar — ANPD_2027_PREVISTO]].\n"
+             "A tag concurso/anpd/previsto citada no corpo fica; XANPD_2027_PREVISTO e "
+             "ANPD_2027_PREVISTO_V2 também.\n")
+    texto, n = radar_transportar.nota_transportada(frente + corpo, CONCURSO, OFICIAL,
+                                                   [TAG_PREVISTA], [TAG_OFICIAL])
+    checar(n == 4, "título, concurso, alvo e rótulo do link", n)
+    checar("  - area/carreira\n  - concurso/anpd/2027\n  - concurso/radar\n  - radar/banca\n" in texto,
+           "só a tag do concurso muda, no lugar dela", texto)
+    checar("A tag concurso/anpd/previsto citada no corpo fica" in texto, "o corpo não é frontmatter")
+    checar("XANPD_2027_PREVISTO e ANPD_2027_PREVISTO_V2" in texto,
+           "nome que só contém o do concurso não é o concurso", texto)
+    checar("[[ANPD_2027/_COMUM/09-RADAR/00-LINHA-DO-TEMPO|Radar — ANPD_2027]]" in texto, "o link muda")
+
+    with tempfile.TemporaryDirectory() as d:              # sem tag na vizinhança: avisa, não inventa
+        cdir, nova = _par_com_radar(d)
+        (nova / "00-INDICE.md").unlink()
+        rc, r = _transportar(cdir, nova)
+        checar(r["tags"]["nova"] == [TAG_PREVISTA] and any("--tags" in a for a in r["avisos"]),
+               "sem nota vizinha com tag, mantém a da anterior e diz como trocar", r)
+        rc, r = _transportar(cdir, nova, "--tags", "concurso/anpd/2027,cargo/especialista")
+        checar(r["tags"]["nova"] == ["concurso/anpd/2027", "cargo/especialista"], "--tags manda", r)
+        rc, r = _transportar(cdir, nova, "--tags", "Com Espaço")
+        checar(rc == 2 and "--tags" in r["recusado"][0], "tag fora do formato é recusada", r)
+
+
+def test_headless_pula_o_concurso_substituido():
+    if not shutil.which("bash"):
+        return
+    with tempfile.TemporaryDirectory() as d:
+        base = Path(d) / "CONCURSOS"
+        base.mkdir()
+        cdir = concurso_tmp(base, [fonte_local()])
+        (cdir / ".meta.json").write_text(json.dumps({"modo": "previsto"}), encoding="utf-8")
+        nova = _versao_oficial(base)
+
+        p, _, _ = rodar_headless(d, "--dry-run")
+        checar(p.returncode == 0 and f"{CONCURSO}: 2 item(ns) novo(s)" in p.stdout
+               and "pulado" not in p.stdout,
+               "a oficial ainda não tem radar: o da prevista roda", p.stdout + p.stderr)
+
+        radar_de(nova).mkdir(parents=True)
+        (radar_de(nova) / "radar.json").write_text(json.dumps(
+            {"concurso": OFICIAL, "termos": TERMOS, "desde": "2026-11-01", "fontes": [fonte_local()]},
+            ensure_ascii=False), encoding="utf-8")
+        p, _, _ = rodar_headless(d, "--dry-run")
+        checar(p.returncode == 0 and f"{CONCURSO}: substituído por {OFICIAL}" in p.stdout
+               and "pulado" in p.stdout, "a prevista passa a ser pulada, e isso fica no log", p.stdout)
+        checar(f"{OFICIAL}: 2 item(ns) novo(s)" in p.stdout and f"{CONCURSO}: 2 item" not in p.stdout,
+               "e o radar roda uma vez só, na versão viva", p.stdout)
+        checar(not (radar_de(cdir) / ".radar-estado.json").exists(), "nada é gravado na pulada")
+
+        p, _, _ = rodar_headless(d, "--dry-run", "--concurso", CONCURSO)
+        checar(p.returncode == 2 and f"--concurso {OFICIAL}" in p.stderr,
+               "pedir a substituída pelo nome é erro que diz qual pedir", p.stderr)
 
 
 # --------------------------------------------------------------------------- #
