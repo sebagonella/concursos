@@ -122,6 +122,37 @@ class Rotas:
         # apontaram para uma âncora que não existia naquela página. A âncora, essa,
         # é única dentro do concurso.
         self._por_ancora: dict[str, str] = {}
+        # Trecho final do caminho no vault -> rota, para o wikilink que DIZ a pasta.
+        # O índice por basename é o que o Obsidian faz com `[[edital]]`; mas quem
+        # escreve `[[documentos-oficiais/edital.pdf]]` já desambiguou, e reduzir
+        # isso ao basename devolvia o primeiro `edital.pdf` registrado na seção —
+        # o da raiz, não o da subpasta citada.
+        self._por_caminho: dict[str, str] = {}
+
+    @classmethod
+    def _partes(cls, nome: str) -> list[str]:
+        partes = [p for p in (nome or "").strip().strip("/").split("/") if p]
+        if partes:
+            partes[-1] = cls.EXTENSOES.sub("", partes[-1])
+        return [p.lower() for p in partes]
+
+    def registrar_caminho(self, rota: str, caminho: str) -> None:
+        """Indexa todos os finais do caminho com dois ou mais segmentos (o de um
+        segmento só é o basename, que já tem índice próprio). O primeiro registro
+        vence, como nos nomes; o caminho inteiro é único por construção."""
+        partes = self._partes(caminho)
+        for i in range(len(partes) - 1):
+            self._por_caminho.setdefault("/".join(partes[i:]), rota)
+
+    def rota_do_caminho(self, alvo: str) -> str | None:
+        """O final mais longo do alvo que estiver indexado — o alvo pode vir com o
+        caminho absoluto do vault na frente, que o índice não conhece."""
+        partes = self._partes(alvo)
+        for i in range(len(partes) - 1):
+            destino = self._por_caminho.get("/".join(partes[i:]))
+            if destino:
+                return destino
+        return None
 
     @classmethod
     def chave(cls, nome: str) -> str:
@@ -164,10 +195,13 @@ class Rotas:
         """Closure no formato que o `md2html` espera: `(alvo, âncora) → href`.
 
         A âncora VENCE o nome quando ela existe: é o único dos dois que
-        desambigua entre os sete `livros-recomendados.md` do concurso.
+        desambigua entre os sete `livros-recomendados.md` do concurso. Depois dela
+        vem o caminho, quando o wikilink traz pasta; o basename é o último recurso.
         """
         def resolver(alvo: str, ancora: str = "") -> str | None:
             destino = self.rota_da_ancora(ancora) if ancora else None
+            if not destino:
+                destino = self.rota_do_caminho(alvo)
             if not destino:
                 destino = self._por_nome.get(self.chave(alvo))
             return relativo(destino, rota_atual) if destino else None
@@ -1714,7 +1748,8 @@ def tamanho_legivel(n: int) -> str:
     return f"{n} B"
 
 
-def lista_documentos(secao: dict, rotas: "Rotas", rota: str) -> str:
+def lista_documentos(secao: dict, rotas: "Rotas", rota: str,
+                     documentos: list | None = None) -> str:
     """As seções de CONSULTA num registro tipográfico, sem card.
 
     Card com sombra e progresso é para o que se estuda; transformar "Sinergia" em
@@ -1722,9 +1757,12 @@ def lista_documentos(secao: dict, rotas: "Rotas", rota: str) -> str:
     é só tipográfica.
     """
     itens = []
-    for doc in secao["documentos"]:
+    for doc in (secao["documentos"] if documentos is None else documentos):
         href = rota_irma(rota, doc["slug"])
         meta = []
+        # de qual subpasta veio: é o que distingue dois documentos de mesmo nome
+        if doc.get("grupo"):
+            meta.append(doc["grupo"])
         if doc["n_secoes"]:
             meta.append(f'{doc["n_secoes"]} seções')
         if doc["progresso"]["total"]:
@@ -1742,18 +1780,96 @@ def lista_anexos(secao: dict, rotas: "Rotas", rota: str) -> str:
     quase 10 MB, e quem abre no celular na rede doméstica agradece o aviso."""
     if not secao["anexos"]:
         return ""
-    itens = []
+    # Um grupo por subpasta do vault, com o nome dela à vista. A lista era uma só,
+    # plana, e mostrava apenas o nome do arquivo: os PDFs de
+    # `01-EDITAL/documentos-oficiais/` saíam misturados aos da raiz da seção, e
+    # dois homônimos de subpastas diferentes viravam duas linhas idênticas.
+    grupos: dict[str, list] = {}
     for a in secao["anexos"]:
-        rel = relativo(rota_anexo(rota, a), rota)
-        itens.append(
-            f'<li><span class="rot">{esc(a["arquivo"])}</span>'
-            f'<span class="meta">{esc(tamanho_legivel(a["bytes"]))}</span>'
-            f'<a class="baixar" href="{esc(rel)}" download="{esc(a["arquivo"])}">'
-            f'⤓ Baixar</a></li>')
+        grupos.setdefault(a.get("subpasta") or "", []).append(a)
+    blocos = []
+    for sub, anexos in grupos.items():
+        itens = []
+        for a in anexos:
+            rel = relativo(rota_anexo(rota, a), rota)
+            itens.append(
+                f'<li><span class="rot">{esc(a["arquivo"])}</span>'
+                f'<span class="meta">{esc(tamanho_legivel(a["bytes"]))}</span>'
+                f'<a class="baixar" href="{esc(rel)}" download="{esc(a["arquivo"])}">'
+                f'⤓ Baixar</a></li>')
+        if sub:
+            peso = tamanho_legivel(sum(a["bytes"] for a in anexos))
+            blocos.append(
+                f'<h3 class="grupo-anexos" data-subpasta="{esc(sub)}">'
+                f'{esc(anexos[0].get("grupo") or sub)}'
+                f'<span class="meta">{len(anexos)} · {esc(peso)}</span></h3>')
+        blocos.append(f'<ul class="midias-extra">{"".join(itens)}</ul>')
     total = tamanho_legivel(secao["bytes_anexos"])
     return (f'<section class="papel" style="margin-top:1.5rem">'
             f'<h2 id="arquivos">Arquivos ({secao["n_anexos"]} · {esc(total)})</h2>'
-            f'<ul class="midias-extra">{"".join(itens)}</ul></section>')
+            f'{"".join(blocos)}</section>')
+
+
+def data_legivel(iso: str) -> str:
+    """`2026-12-02` → `02/12/2026`; o que não for data sai como veio."""
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", iso or "")
+    return f"{m.group(3)}/{m.group(2)}/{m.group(1)}" if m else (iso or "")
+
+
+def lista_radar(secao: dict, rotas: "Rotas", rota: str) -> str:
+    """A seção Radar: os itens, do mais novo para o mais antigo, e a linha do tempo
+    a um clique.
+
+    A linha do tempo NÃO é embutida aqui. Ela só cresce — uma linha por notícia —,
+    e documento longo aberto no topo esconde o que a página existe para mostrar: os
+    itens. Fica como link, com os demais documentos da pasta.
+
+    Cada item sai do frontmatter da nota (o contrato do `radar_gravar.py`): data,
+    classe, relevância e se foi confirmado em fonte oficial. O link da nota é
+    calculado da rota desta página, não do índice de nomes; o da fonte abre fora, em
+    outra aba — o site só mostra.
+    """
+    itens = [d for d in secao["documentos"] if d.get("radar")]
+    outros = [d for d in secao["documentos"] if not d.get("radar")]
+    itens.sort(key=lambda d: (d["radar"].get("data") or "", d["arquivo"]), reverse=True)
+
+    linhas = []
+    for d in itens:
+        r = d["radar"]
+        href = relativo(rota_irma(rota, d["slug"]), rota)
+        selos = []
+        if r.get("critico"):
+            selos.append('<span class="selo-prio prio-alta">crítico</span>')
+        if r.get("classe"):
+            selos.append(f'<span class="selo-prio">{esc(r["classe"])}</span>')
+        meta = []
+        if r.get("relevancia"):
+            meta.append(f'relevância {r["relevancia"]}')
+        meta.append("confirmado em fonte oficial" if r.get("confirmado")
+                    else "não confirmado em fonte oficial")
+        fonte = ""
+        if r.get("url"):
+            fonte = (f' <a href="{esc(r["url"])}" target="_blank" '
+                     f'rel="noopener noreferrer">{esc(r.get("fonte") or "fonte")} ↗</a>')
+        linhas.append(
+            f'<li class="item-radar{" critico" if r.get("critico") else ""}">'
+            f'<div class="radar-cabeca"><span class="radar-data">'
+            f'{esc(data_legivel(r.get("data") or ""))}</span>{"".join(selos)}</div>'
+            f'<a href="{esc(href)}">{esc(d["titulo"])}</a>'
+            f'<p class="resumo">{esc(d.get("resumo") or "")}</p>'
+            f'<p class="resumo radar-origem">{esc(" · ".join(meta))}{fonte}</p></li>')
+
+    partes = ['<p class="explica radar-nota">Notícias e atos oficiais deste concurso, '
+              'registrados no vault. O radar só informa: data e regra se conferem no '
+              'ato oficial.</p>']
+    if outros:
+        partes.append(lista_documentos(secao, rotas, rota, outros))
+    if linhas:
+        n_crit = sum(1 for d in itens if d["radar"].get("critico"))
+        quantos = f'{len(itens)} itens' + (f' · {n_crit} crítico(s)' if n_crit else "")
+        partes.append(f'<h2 id="itens">Itens <span class="meta">{esc(quantos)}</span></h2>'
+                      f'<ul class="lista-docs lista-radar">{"".join(linhas)}</ul>')
+    return "".join(partes)
 
 
 def pagina_escopo(escopo: dict, concurso: str, rotas: "Rotas", rota: str,
@@ -1875,10 +1991,11 @@ def pagina_secao(secao: dict, escopo: dict, concurso: str, rotas: "Rotas",
     """Índice de uma seção: seus documentos, seus anexos e o que ela herda."""
     rotulo_esc = nome_escopo(escopo["nome"]) or nome_legivel(concurso)
     proprio = secao["documentos"] or secao["anexos"]
+    listar = lista_radar if secao.get("modo") == "radar" else lista_documentos
     corpo = f"""<div class="papel">
   <div class="sobrancelha">{esc(secao["ordinal"])} · {esc(rotulo_esc)}</div>
   <h1>{esc(secao["rotulo"])}</h1>
-  {lista_documentos(secao, rotas, rota) if proprio else ""}
+  {listar(secao, rotas, rota) if proprio else ""}
 </div>
 {bloco_herdado(secao, slug_conc, rota)}
 {lista_anexos(secao, rotas, rota)}"""
@@ -2128,6 +2245,16 @@ def montar_rotas(modelo: dict, slug_conc: str) -> tuple[Rotas, list[dict]]:
     rotas = Rotas()
     plano: list[dict] = []
 
+    def por_caminho(rota: str, caminho: str) -> None:
+        """Indexa o documento ou anexo também pelo caminho que ele tem no vault, a
+        partir da pasta do concurso — o basename não distingue homônimos."""
+        try:
+            rel = PurePosixPath(Path(caminho).as_posix()).relative_to(
+                PurePosixPath(Path(modelo.get("dir") or "").as_posix()))
+        except ValueError:
+            return                      # modelo sem `dir`: fica só o índice de nomes
+        rotas.registrar_caminho(rota, f'{modelo["concurso"]}/{rel.as_posix()}')
+
     rota_capa = f"{slug_conc}/index.html"
     # Só o nome do concurso. `00-INDICE` NÃO é registrado: o vault tem esse nome em
     # meia dúzia de lugares (raiz do concurso, materiais, leis-baixadas, mapas), e
@@ -2157,6 +2284,7 @@ def montar_rotas(modelo: dict, slug_conc: str) -> tuple[Rotas, list[dict]]:
             if len(secao["documentos"]) == 1 and not secao["anexos"]:
                 doc = secao["documentos"][0]
                 rotas.registrar(rota_sec, doc["arquivo"], doc["slug"], secao["slug"])
+                por_caminho(rota_sec, doc["caminho"])
                 _registrar_ancoras(rotas, doc, rota_sec)
                 plano.append({"rota": rota_sec, "tipo": "documento", "doc": doc,
                               "secao": secao, "escopo": escopo,
@@ -2179,6 +2307,7 @@ def montar_rotas(modelo: dict, slug_conc: str) -> tuple[Rotas, list[dict]]:
                 # o documento é citado pelo nome do arquivo (com e sem prefixo
                 # numérico) — as duas formas aparecem nos wikilinks do vault
                 rotas.registrar(rota_doc, doc["arquivo"], doc["slug"])
+                por_caminho(rota_doc, doc["caminho"])
                 plano.append({"rota": rota_doc, "tipo": "documento", "doc": doc,
                               "secao": secao, "escopo": escopo,
                               "trilha_meio": (rota_sec, secao["rotulo"]),
@@ -2188,6 +2317,7 @@ def montar_rotas(modelo: dict, slug_conc: str) -> tuple[Rotas, list[dict]]:
             # wikilinks que apontam direto para o PDF da lei resolvam
             for anexo in secao["anexos"]:
                 rotas.registrar(rota_anexo(rota_sec, anexo), anexo["arquivo"])
+                por_caminho(rota_anexo(rota_sec, anexo), anexo["caminho"])
 
         for materia in escopo["materias"]:
             rota_mat = f'{slug_conc}/{esc_slug}/materias/{materia["slug"]}/index.html'
@@ -2344,14 +2474,19 @@ def construir(modelo: dict, destino: Path, com_raiz: bool = True) -> dict:
     # O que a coleta deixou de fora vai no resultado, não só no stderr: quem roda
     # o build (o deploy, um agente) lê este JSON.
     ignorada = modelo.get("midia_local_ignorada") or {}
+    backups = modelo.get("backups_no_conteudo") or {}
     return {"paginas": n_paginas, "concurso": concurso,
             "destino": str(base), "concursos_no_indice": n_concursos,
-            # endereço do NotebookLM recusado na leitura: não virou botão
+            # endereço do NotebookLM recusado na leitura (não virou botão) e pasta
+            # ou arquivo do primeiro nível fora da árvore conhecida (não publicado)
             "avisos": list(modelo.get("avisos") or []),
             # mídia baixada ainda no vault: não foi publicada — há o que migrar
             "midia_local_ignorada": {"arquivos": ignorada.get("arquivos", 0),
                                      "bytes": ignorada.get("bytes", 0),
-                                     "pastas": list(ignorada.get("pastas") or [])}}
+                                     "pastas": list(ignorada.get("pastas") or [])},
+            # backups ao lado do conteúdo: nunca publicados, só contados
+            "backups_no_conteudo": {"arquivos": backups.get("arquivos", 0),
+                                    "bytes": backups.get("bytes", 0)}}
 
 
 def main():
