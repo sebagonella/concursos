@@ -421,7 +421,9 @@ class Manifesto:
         self.dados = {"concurso": concurso, "arquivos": []}
         if caminho.exists():
             self.dados = json.loads(caminho.read_text(encoding="utf-8"))
-            if not isinstance(self.dados.get("arquivos"), list):
+            if not isinstance(self.dados, dict) \
+                    or not isinstance(self.dados.get("arquivos"), list) \
+                    or not all(isinstance(a, dict) for a in self.dados["arquivos"]):
                 raise ValueError("sem a lista `arquivos`")
         self._vistos = {self._chave(a) for a in self.dados["arquivos"]}
 
@@ -482,7 +484,11 @@ def mover_para_backup(origem: Path, rel: str, base: Path, manifesto: Manifesto, 
                 if lido != sha_origem or sha256_de(parcial) != sha_origem:
                     raise Parada(passo, rel, "a cópia não confere com o original "
                                              "(SHA-256 diferente); o original não foi apagado")
-                shutil.copystat(origem, parcial)
+                try:
+                    shutil.copystat(origem, parcial)
+                except OSError:
+                    pass    # data e permissão são cortesia (destino FAT/exFAT recusa);
+                            # o que autoriza apagar o original é o hash, já conferido
                 os.replace(parcial, destino)
             except BaseException:
                 parcial.unlink(missing_ok=True)
