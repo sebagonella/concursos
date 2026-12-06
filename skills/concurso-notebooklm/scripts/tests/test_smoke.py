@@ -1463,6 +1463,44 @@ def test_skill_md_documenta_toda_flag_dos_comandos():
     assert not faltando, f"flags fora do SKILL.md: {faltando}"
 
 
+# --------------------------------------------------------------------------- #
+# 0.7.0 — o recurso é um link, e a tabela dos recursos é a da concurso-aprofunda
+# --------------------------------------------------------------------------- #
+import recursos_notebooklm as rnb  # noqa: E402
+
+
+def _da_irma(skill: str, *partes: str) -> Path | None:
+    """Um arquivo de outra skill do repositório, ou None quando esta foi instalada
+    sem ela. Mesmos dois layouts de `_gerador`."""
+    aqui = Path(__file__).resolve()
+    rel = Path(skill).joinpath(*partes)
+    return next((c for c in (aqui.parents[3] / rel, aqui.parents[4] / "skills" / rel)
+                 if c.exists()), None)
+
+
+def test_copia_dos_recursos_notebooklm_nao_divergiu():
+    """A tabela dos seis recursos, a regra do endereço e os estados são compartilhados
+    por CÓPIA: as skills se instalam separadas. Se a cópia divergir, a automação
+    passa a gravar chave que o site não lê, ou endereço que o `registrar_recurso.py`
+    recusaria. A comparação começa no fim do docstring (imports incluídos), porque a
+    cópia tem cabeçalho próprio dizendo que é cópia — o mesmo corte que as suítes da
+    `concurso-aprofunda` e da `concurso-publica` usam."""
+    copia = ROOT / "recursos_notebooklm.py"
+    assert "CÓPIA SINCRONIZADA" in copia.read_text(encoding="utf-8")
+    fonte = _da_irma("concurso-aprofunda", "scripts", "recursos_notebooklm.py")
+    if fonte is None:
+        return                      # skill instalada sem a irmã: nada a comparar
+
+    def corpo(p):
+        txt = p.read_text(encoding="utf-8")
+        return txt[txt.index('"""\nimport re\n'):]
+
+    assert "RECURSOS = (" in corpo(copia) and "def link_invalido" in corpo(copia)
+    assert corpo(copia) == corpo(fonte), (
+        "recursos_notebooklm.py divergiu entre concurso-aprofunda e concurso-notebooklm; "
+        "edite o original e copie por cima")
+
+
 def _run_standalone():
     fns = [v for k, v in sorted(globals().items())
            if k.startswith("test_") and callable(v)]
