@@ -202,6 +202,7 @@ def coletar_pessoa(pessoa_dir: Path, hoje: date, avisos: list[str], rotulo: str)
             "nome": atual["nome"], "inicio": atual["inicio"].isoformat(),
             "fim": atual["fim"].isoformat(), "caminho": str(atual["md"]),
             "em_curso": atual["inicio"] <= hoje <= atual["fim"],
+            "comecou": atual["inicio"] <= hoje,
             "itens": len(ids), "feitos": feitos,
             "minutos": sum(int(it.get("minutos") or 0) for it in atual["itens"]),
             "minutos_feitos": sum(int(it.get("minutos") or 0) for it in atual["itens"]

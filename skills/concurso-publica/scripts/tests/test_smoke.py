@@ -4389,6 +4389,16 @@ def test_pagina_da_pessoa_com_plano_painel_e_simulado_corrigido():
         hub = (out / "bb_2027_previsto" / "agente-comercial" / "index.html").read_text(encoding="utf-8")
         assert 'href="estudo/index.html"' in hub
 
+        # o card do índice: o período fica só no rótulo da barra (antes vinha duas vezes,
+        # "plano de 07/12 a 13/12" e, logo abaixo, o mesmo em caixa alta)
+        ind = (out / ESTUDO / "index.html").read_text(encoding="utf-8")
+        visivel = re.sub(r"<[^>]+>", " ", ind).lower()      # sem tags nem aria-label
+        assert visivel.count("de 07/12 a 13/12") == 1, visivel.count("de 07/12 a 13/12")
+        assert "plano em curso" in ind
+        out2 = e.raiz / "site-antes"
+        _construir_em(e.c, out2, hoje="2026-12-01")
+        assert "plano começa em 07/12" in (out2 / ESTUDO / "index.html").read_text(encoding="utf-8")
+
         todo = _html_do_site(out)
         for pg in paginas:
             t = pg.read_text(encoding="utf-8")
