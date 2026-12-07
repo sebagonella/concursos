@@ -2,6 +2,32 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.5.0] - 2026-12-07
+
+### Adicionado
+- **A pergunta `publicar_no_site` no perfil** (questionário 2). Ela vem por último, para
+  não mudar a numeração das perguntas da versão 1. É opcional e o padrão é **não**:
+  "quer ver o seu plano, o painel e os simulados no site de estudo da casa? Ele abre em
+  qualquer aparelho ligado à rede de casa, sem senha." É a única resposta gravada na forma
+  canônica (`sim`/`não`, campo `canonico`): quem a lê é a `concurso-publica`, que não tem
+  a lista de sinônimos daqui. Um "claro" vira `sim` na nota.
+- **`00-PAINEL.json`, ao lado do painel.** São os números da nota em dado: por período,
+  o tempo, os itens e **os ids feitos**; por matéria, as unidades estudadas. A página de
+  estudo do site lê este arquivo e não refaz a conta pelas caixas. O "feito" é a união da
+  caixa, do `feitos::` do check-in e do simulado corrigido, e só esta skill sabe calculá-la.
+  Medido no ensaio: pelas caixas, 0 de 44 itens feitos; pelo painel, 2 de 44 (5 h 50 de
+  30 h). O JSON acompanha a nota: é gravado quando ela é, ou sozinho quando ela já está
+  igual e o JSON falta. Com a nota em `CONFLITO`, não é tocado (`status_json` no JSON de
+  saída).
+
+### Corrigido
+- **O `perfil.py preencher` recusava campo que a nota não tem.** Com isso, os perfis já
+  criados, com o questionário 1, não teriam onde gravar a resposta nova. Agora a linha
+  que falta é acrescentada no fim da seção dela (ou numa seção nova), com o número
+  seguinte ao maior da nota, e nenhuma resposta dada muda. A operação sai marcada com
+  `linha_nova`. Campo da discursiva ausente continua recusado: a ausência pode ser o
+  cargo sem discursiva.
+
 ## [0.4.0] - 2026-12-07
 
 ### Adicionado

@@ -100,6 +100,7 @@ mesmo nos dois lugares, então dá para saltar direto.
 - Cobertura é contagem; qualidade não se inventa
 - Selo de recurso no card só para o que existe
 - Índice de nomes é para wikilink; navegação é calculada
+- Estudo de uma pessoa só vai ao site com o sim dela
 - Cores só via variáveis de tema
 
 **`concurso-planeja`** — [skills/concurso-planeja/CONVENCOES.md](skills/concurso-planeja/CONVENCOES.md)

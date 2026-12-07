@@ -2,6 +2,45 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.30.0] - 2026-12-07
+
+### Adicionado
+- **A página de estudo de cada pessoa**: `{cargo}/estudo/` (as pessoas),
+  `…/estudo/{apelido}/` e `…/estudo/{apelido}/sim-nn/{resultado,caderno,folha}/`. Mostra:
+  - o plano do período que contém a data do build (`--hoje` no coletor e no builder);
+  - os simulados, cada um com a nota, se passaria e os links;
+  - as barras do período e por matéria;
+  - o painel.
+
+  **Só de quem escreveu `publicar_no_site:: sim` no perfil** (`concurso-planeja` 0.5.0).
+  Sem a linha, em branco ou `não`, nada aparece, nem a menção no hub. Outro valor também
+  fica de fora, com uma linha em `avisos`.
+- **O que conta como feito vem do `00-PAINEL.json` da planeja, unido às caixas marcadas.**
+  O site não recalcula: quem responde por mensagem teria a barra em zero para sempre.
+- **Os links do plano e dos tópicos a rever vão ao tópico.** O mapa de matéria é alcançado
+  pelo caminho (`Rotas.registrar_mapa`), e a âncora numerada (`#3. Título 🔴`) vira o id do
+  tópico na aba Plano (`#t3`). O link vai para a matéria do escopo que guarda o mapa.
+  O efeito vale fora da página de estudo: no BB, **21 dos 43** wikilinks que saíam como
+  "não publicado" (mapas citados pelo caminho no resumo do edital e na discursiva) passam a
+  levar à matéria. Comparando com a 0.29.2, essa é a única mudança nas 150 páginas do BB.
+- **O caderno embute os recortes da prova** (`converter(…, embutir_imagens=True)`). Eles são
+  copiados para `sim-nn/recortes/`, e a impressão sai sem a navegação.
+- **Nada tem campo de entrada**, e as páginas pedem `noindex`. O perfil, os check-ins, os
+  `.json` e o banco de questões nunca chegam ao site. Há teste que põe um marcador no
+  gabarito de todas as questões do banco e varre cada arquivo do site.
+
+### Corrigido
+- **O comentário HTML de fim de linha aparecia como texto.** Era o
+  `<!-- plano:AAAA-MM-DD.N -->` que fecha cada item do plano e que o Obsidian esconde.
+  Agora o `md2html` o remove no meio da linha, como já fazia com o de linha inteira.
+  O comentário **citado em código inline** continua no texto. A nota de temas diz "não
+  apague a linha `<!-- tema:… -->`", e a primeira versão desta correção a deixava com um
+  par de crases vazio. O defeito apareceu ao comparar o build do BB antes e depois.
+- **O wikilink do baralho ia para `#flashcards` mesmo sem quiz na página.** O quiz só
+  aparece com cartão legível, e a âncora ficava sem alvo. Sem cartão em nenhum
+  aprofundamento do assunto, o link agora cai na página do assunto.
+- O resolvedor que já devolve a âncora não ganha o slug do cabeçalho por cima.
+
 ## [0.29.2] - 2026-12-07
 
 ### Corrigido

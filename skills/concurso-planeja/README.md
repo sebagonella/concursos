@@ -3,7 +3,7 @@
 Plano de estudo **por pessoa** para um concurso que já está no vault — a partir de um
 questionário de perfil que a própria pessoa responde.
 
-Versão atual: **0.4.0** — o simulado do plano é o montado pela `concurso-simula` (`simulados.py`), o corrigido conta como feito, e o painel mostra a nota, o acerto por matéria, os tópicos a rever e as causas dos erros. Na 0.3.0: temas prováveis da discursiva, painel, fase e orientações. Na 0.2.0: o plano do período a partir do check-in. Na 0.1.0: cadastro e questionário de perfil.
+Versão atual: **0.5.0** — a pergunta `publicar_no_site` no perfil (opcional, padrão não) e o `00-PAINEL.json`, os números do painel para a página de estudo do site. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
 
 ## Por que existe
 

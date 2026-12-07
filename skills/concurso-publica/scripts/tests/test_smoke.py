@@ -4242,6 +4242,214 @@ def test_banco_de_questoes_e_conhecido_e_fica_fora_do_site():
         assert depois == antes, f"o banco entrou na barra: {antes} → {depois}"
 
 
+# --------------------------------------------------------------------------- #
+# estudo de cada pessoa — só com o `sim` dela no perfil
+# --------------------------------------------------------------------------- #
+from fixture_concurso import (  # noqa: E402
+    DATA_DO_BUILD, concurso_com_estudo, falta_para_o_estudo,
+)
+
+ESTUDO = Path("bb_2027_previsto") / "agente-comercial" / "estudo"
+
+
+def _construir_em(base: Path, out: Path, hoje: str = DATA_DO_BUILD) -> dict:
+    r = subprocess.run(
+        [sys.executable, str(ROOT / "site_builder.py"),
+         "--concurso-dir", str(base), "--out", str(out), "--hoje", hoje],
+        capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+def _html_do_site(out: Path) -> str:
+    return "\n".join(p.read_text(encoding="utf-8") for p in out.rglob("*.html"))
+
+
+def _trocar_escolha(perfil: Path, valor: str) -> None:
+    texto = perfil.read_text(encoding="utf-8")
+    texto = re.sub(r"^publicar_no_site::.*$", f"publicar_no_site:: {valor}", texto, flags=re.M)
+    perfil.write_text(texto, encoding="utf-8")
+
+
+def test_md2html_comentario_embed_de_imagem_e_ancora_do_resolvedor():
+    """O plano da planeja fecha cada item com `<!-- plano:ID -->`, que o Obsidian esconde
+    e o site mostrava como texto. O embed de imagem só vira `<img>` onde a página pede
+    (o caderno do simulado). E o resolvedor que já devolve a âncora (o tópico `#tN`)
+    não ganha o slug do cabeçalho por cima."""
+    def r(alvo, ancora=""):
+        return "rec/q1.png" if alvo.endswith(".png") else ("m.html#t3" if ancora else "d.html")
+    h = md2html.converter("- [ ] **Estudo** · 1 h — x <!-- plano:2026-12-28.1 -->\n",
+                          wikilink_resolver=r)
+    assert "plano:2026" not in h and "&lt;!--" not in h, h
+    # o comentário CITADO em código inline é texto, não comentário: a nota de temas da
+    # planeja explica "não apague a linha `<!-- tema:… -->`" e o site mostrava `` vazio
+    h = md2html.converter("não apague a linha `<!-- tema:… -->` abaixo\n")
+    assert "<code>&lt;!-- tema:… --&gt;</code>" in h, h
+    assert md2html.converter("![[a/recortes/q1.png]]\n", wikilink_resolver=r).count("<img") == 0
+    h = md2html.converter("![[a/recortes/q1.png]]\n", wikilink_resolver=r, embutir_imagens=True)
+    assert '<img src="rec/q1.png" alt="q1.png" loading="lazy">' in h, h
+    h = md2html.converter("[[mapa#3. Segurança 🔴|tópico]]\n", wikilink_resolver=r)
+    assert '<a href="m.html#t3">tópico</a>' in h, h
+
+
+def test_topico_do_mapa_e_alcancado_pelo_caminho_e_pelo_numero():
+    """O mapa é registrado pelo caminho, nunca pelo nome (`01-lingua-portuguesa` se
+    repete entre versões), e o cabeçalho numerado vira o id do tópico na aba Plano."""
+    rotas = sb.Rotas()
+    rotas.registrar_mapa("c/comum/materias/lp/index.html",
+                         "BB/_COMUM/03-MAPAS-COMUNS/01-lingua-portuguesa.md")
+    res = rotas.resolvedor("c/cargo/estudo/pessoa-a/index.html")
+    alvo = "30_AREAS/CONCURSOS/BB/_COMUM/03-MAPAS-COMUNS/01-lingua-portuguesa"
+    assert res(alvo, "2. Crase 🔴") == "../../../comum/materias/lp/index.html#t2"
+    assert res(alvo, "Padrão da banca") == "../../../comum/materias/lp/index.html"
+    assert res("01-lingua-portuguesa", "2. Crase") is None, "pelo nome, não"
+
+
+def test_link_para_baralho_sem_cartao_cai_na_pagina_e_nao_em_ancora_inexistente():
+    """O wikilink do baralho ia para `#flashcards` mesmo sem quiz na página — o quiz só
+    sai com cartão legível, e a âncora ficava sem alvo."""
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026")
+        (dir_aprof_crase(base) / f"flashcards-{NOME_BASE_CRASE}.md").write_text(
+            "---\ntipo: flashcards\n---\n#flashcards\n\nsem cartão nenhum\n", encoding="utf-8")
+        md = dir_aprof_crase(base) / f"{NOME_BASE_CRASE}.md"
+        md.write_text(md.read_text(encoding="utf-8")
+                      + f"\nVer [[flashcards-{NOME_BASE_CRASE}]].\n", encoding="utf-8")
+        out = Path(d) / "site"
+        _construir(base, out)
+        quebrados, _ = _auditar_links(out)
+        assert not quebrados, quebrados
+
+
+def test_estudo_so_vai_ao_site_com_o_sim_escrito_no_perfil():
+    """O site da casa abre sem senha: sem `publicar_no_site:: sim`, nada da pessoa vai
+    para lá, e o hub do cargo nem menciona o estudo. A resposta fora de sim/não fica de
+    fora com um aviso no JSON (não só no stderr)."""
+    falta = falta_para_o_estudo()
+    if falta:
+        _pulado("test_estudo_so_vai_ao_site_com_o_sim_escrito_no_perfil", falta)
+        return
+    with concurso_com_estudo(publicar=None) as e:
+        perfil = e.pessoa / "perfil.md"
+        for valor, aviso in (("", False), ("não", False), ("talvez", True), ("sim", False)):
+            _trocar_escolha(perfil, valor)
+            out = e.raiz / f"site-{valor or 'vazio'}"
+            r = _construir_em(e.c, out)
+            avisos = [a for a in r["avisos"] if "publicar_no_site" in a]
+            todo = _html_do_site(out)
+            if valor == "sim":
+                assert (out / ESTUDO / "pessoa-a" / "index.html").is_file()
+                assert "Estudo de cada pessoa" in todo and not avisos, avisos
+                continue
+            assert not (out / ESTUDO).exists(), f"{valor!r}: a pasta de estudo foi publicada"
+            assert "Estudo de cada pessoa" not in todo, f"{valor!r}: o hub cita o estudo"
+            assert "Plano de estudo" not in todo and "SIM-01" not in todo
+            assert bool(avisos) == aviso, (valor, r["avisos"])
+            if aviso:
+                assert "talvez" in avisos[0] and "PESSOA-A" in avisos[0], avisos
+
+
+def test_pagina_da_pessoa_com_plano_painel_e_simulado_corrigido():
+    """Plano do período (com o que a planeja deu como feito, pela caixa OU pela
+    mensagem), simulados, barras por matéria e painel. Os links do plano e dos tópicos
+    a rever vão para o tópico na aba Plano; nada tem campo de entrada; o perfil e os
+    check-ins não chegam ao site; e a barra da pessoa não muda a do cargo."""
+    falta = falta_para_o_estudo()
+    if falta:
+        _pulado("test_pagina_da_pessoa_com_plano_painel_e_simulado_corrigido", falta)
+        return
+    with concurso_com_estudo() as e:
+        out = e.raiz / "site"
+        r = _construir_em(e.c, out)
+        assert not [a for a in r["avisos"] if "10-ESTUDO" in a], r["avisos"]
+        pessoa = out / ESTUDO / "pessoa-a"
+        paginas = [out / ESTUDO / "index.html", pessoa / "index.html"] + [
+            pessoa / "sim-01" / d / "index.html" for d in ("resultado", "caderno", "folha")]
+        for pg in paginas:
+            assert pg.is_file(), pg
+        quebrados, orfas = _auditar_links(out)
+        assert not quebrados and not orfas, (quebrados, orfas)
+
+        h = (pessoa / "index.html").read_text(encoding="utf-8")
+        assert re.search(r'href="[^"]*materias/[^"]+/index\.html#t\d+"', h), \
+            "o plano leva ao tópico na aba Plano da matéria"
+        assert "plano:2026-12-07" not in h, "o comentário do item não aparece"
+        # a caixa marcada no Obsidian e a dada como feita no check-in: as duas contam
+        plano = h[h.index('id="plano"'):h.index('id="simulados"')]
+        assert plano.count('class="tarefa feito"') == 2, plano.count('class="tarefa feito"')
+        conta = re.search(r'Plano de 07/12 a 13/12</span><span class="medidor-conta">(\d+)/(\d+)', h)
+        assert conta and conta.group(1) == "2" and int(conta.group(2)) == len(e.itens), conta
+        assert 'unidades estudadas' in h and "Painel" in h
+        assert "passaria" in h or "não passaria" in h, "a situação do simulado corrigido"
+
+        res = (pessoa / "sim-01" / "resultado" / "index.html").read_text(encoding="utf-8")
+        assert re.search(r'href="[^"]*materias/lingua-portuguesa/index\.html#t2"', res), \
+            "o tópico a rever leva ao tópico no site"
+
+        hub = (out / "bb_2027_previsto" / "agente-comercial" / "index.html").read_text(encoding="utf-8")
+        assert 'href="estudo/index.html"' in hub
+
+        todo = _html_do_site(out)
+        for pg in paginas:
+            t = pg.read_text(encoding="utf-8")
+            assert '<meta name="robots" content="noindex, nofollow">' in t, pg
+            for proibido in ("<form", "<input", "fetch(", "<textarea"):
+                assert proibido not in t, f"{pg}: {proibido}"
+        for pessoal in ("trabalho seg a sex", "varejo", "Check-in"):
+            assert pessoal not in todo, f"do perfil ou do check-in: {pessoal!r}"
+        jsons = [p.name for p in out.rglob("*.json") if p.name != ".concurso.json"]
+        assert not jsons, f"JSON da pessoa ou da simula no site: {jsons}"
+
+        recortes = sorted((e.pessoa / "simulados" / "SIM-01" / "recortes").glob("*.png"))
+        cad = (pessoa / "sim-01" / "caderno" / "index.html").read_text(encoding="utf-8")
+        for png in recortes:
+            assert (pessoa / "sim-01" / "recortes" / png.name).is_file(), png.name
+            assert f'<img src="../recortes/{png.name}"' in cad, png.name
+        if not recortes:
+            _pulado("recortes do caderno", "sem poppler: o simulado saiu sem recorte")
+
+        # a barra do cargo é a mesma sem a pasta de estudo
+        antes = {x["nome"]: x.get("progresso_tarefas") for x in _escopos(_rodar(e.c))}
+        estudo = e.c / "AGENTE-COMERCIAL" / "10-ESTUDO"
+        estudo.rename(e.raiz / "10-ESTUDO-fora")
+        try:
+            sem = {x["nome"]: x.get("progresso_tarefas") for x in _escopos(_rodar(e.c))}
+        finally:
+            (e.raiz / "10-ESTUDO-fora").rename(estudo)
+        assert antes == sem, f"o estudo da pessoa entrou na barra do cargo: {sem} → {antes}"
+
+
+def test_gabarito_nunca_chega_ao_site():
+    """O simulado montado e não corrigido vai para o site (caderno e folha, para abrir
+    ou imprimir); o gabarito não. Ele mora no banco de questões, que o site não lê, e
+    nenhum JSON — do banco ou da pasta da pessoa — é copiado. Um marcador posto no
+    gabarito de todas as questões do banco não pode aparecer em arquivo nenhum do site."""
+    falta = falta_para_o_estudo()
+    if falta:
+        _pulado("test_gabarito_nunca_chega_ao_site", falta)
+        return
+    with concurso_com_estudo(corrigir=False, banco=True) as e:
+        banco = e.c / "_COMUM" / "11-BANCO-QUESTOES"
+        provas = sorted(banco.glob("*.json"))
+        assert provas, "o fixture traz o banco da simula"
+        for arq in provas:
+            d = json.loads(arq.read_text(encoding="utf-8"))
+            for q in d["questoes"]:
+                q["gabarito"] = "MARCADOR-DO-GABARITO"
+            arq.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+        out = e.raiz / "site"
+        _construir_em(e.c, out)
+        pessoa = out / ESTUDO / "pessoa-a"
+        assert (pessoa / "sim-01" / "caderno" / "index.html").is_file()
+        assert (pessoa / "sim-01" / "folha" / "index.html").is_file()
+        assert not (pessoa / "sim-01" / "resultado").exists()
+        assert "ainda não corrigido" in (pessoa / "index.html").read_text(encoding="utf-8")
+        for arq in out.rglob("*"):
+            if arq.is_file():
+                assert b"MARCADOR-DO-GABARITO" not in arq.read_bytes(), arq
+        assert not [p for p in out.rglob("*") if "banco" in p.name.lower()]
+
+
 def test_pasta_da_raiz_sem_nada_reconhecido_vira_um_aviso_so():
     """Na raiz toda pasta é candidata a escopo; a que não tem seção nem matéria
     era descartada calada. Um aviso pela pasta — não um por filho dela."""

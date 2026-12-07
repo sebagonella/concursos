@@ -45,8 +45,10 @@ concurso-radar ──> _COMUM/09-RADAR/   ──> publica (seção Radar, só le
 concurso-planeja ──> {CARGO}/10-ESTUDO/{PESSOA}/ ──> concurso-planeja (o planejador lê o
                      perfil.md (respostas)           perfil, os check-ins e os planos da
                      checkins/<período>.md           própria pessoa, nesta versão e nas
-                     planos/<período>.md + .json     anteriores); publica (conhece a pasta
-                     00-PAINEL.md (derivado)         e não publica)
+                     planos/<período>.md + .json     anteriores); publica (a página de
+                     00-PAINEL.md + .json (derivado) estudo, só de quem escreveu
+                                                     `publicar_no_site:: sim` no perfil:
+                                                     plano do período, painel e simulados)
 concurso-planeja ──> {CARGO}/07-DISCURSIVA/temas-provaveis.md ──> concurso-planeja (um tema
                                                      por semana); publica (seção Discursiva)
 lê: .meta.json (materias[].cargos_ids, banca, estrutura_prova, estrutura_prova_por_cargo
@@ -66,7 +68,10 @@ concurso-simula ──> {CARGO}/10-ESTUDO/{PESSOA}/simulados/SIM-NN/ ──> con
                     simulado.json, recortes/*.png,        já viu; o corretor lê a folha e
                     resultado.md + resultado.json         grava o resultado); planeja (o
                                                           plano aponta para o montado; o
-                                                          painel lê o resultado e as causas)
+                                                          painel lê o resultado e as causas);
+                                                          publica (caderno, folha e resultado
+                                                          na página de estudo, com a escolha
+                                                          da pessoa; nunca os JSON)
 lê: o caderno e o gabarito em 05-HISTORICO-CONCURSO/provas-anteriores/ (pela afere: a capa,
     o par prova × gabarito, a tabela do caderno e as anuladas), .meta.json
     (estrutura_prova_por_cargo[*].objetiva.materias[].nome → materia_id; a matriz do cargo
@@ -137,7 +142,7 @@ lista, e pasta em que nada foi reconhecido, viram aviso.
 | `07-DISCURSIVA/` | `concurso-prep` | Guia da prova discursiva do cargo | **sim** — seção **Discursiva** |
 | `08-TITULOS.md` | `concurso-prep` | Avaliação de títulos do cargo, quando o edital prevê. Arquivo solto, não pasta | **sim** — seção **Títulos** |
 | `09-RADAR/` | `concurso-radar` | Notícias e atos oficiais do concurso (só no `_COMUM`) | **sim** — seção **Radar** |
-| `10-ESTUDO/` | `concurso-planeja` | Uma pasta por pessoa que estuda o cargo: perfil, planos e simulados dela ([Estudo por pessoa](#estudo-por-pessoa-10-estudo)) | **não** — dado pessoal; as caixas dos planos são o progresso de uma pessoa e ficam fora da barra do cargo |
+| `10-ESTUDO/` | `concurso-planeja` | Uma pasta por pessoa que estuda o cargo: perfil, planos e simulados dela ([Estudo por pessoa](#estudo-por-pessoa-10-estudo)) | **não** como seção — dado pessoal, fora da barra do cargo; vira a [página de estudo](#a-página-de-estudo-no-site) só de quem escreveu `publicar_no_site:: sim` no perfil |
 | `11-BANCO-QUESTOES/` | `concurso-simula` | O banco de questões das provas anteriores: um JSON por prova e o resumo `00-BANCO.md` (só no `_COMUM`; [Banco de questões](#banco-de-questões-11-banco-questoes)) | **não** — lê-se no vault; a página de simulado ainda não existe |
 | `99-Status.md` | `concurso-prep` | Checklist global de progresso do cargo | **não** — é lido (os checkboxes entram na barra de tarefas do escopo), não vira página |
 
@@ -179,9 +184,11 @@ diferentes ganham slugs distintos — nome de arquivo repete entre subpastas.
 | `09-RADAR/itens/AAAA-MM-DD-<slug>.md` | `concurso-radar` (`radar_gravar.py`, só criando) | Uma nota por item, com frontmatter (`classe`, `relevancia`, `confirmado_em_fonte_oficial`, `fonte`, `url`, `publicado_em`) | sim — a lista da seção Radar sai do frontmatter; cada nota tem página |
 | `09-RADAR/radar.json` | à mão (ou `--configurar`) | Configuração: termos e fontes | não — configuração |
 | `09-RADAR/.radar-estado.json` · `.radar-classificado.json` · `.radar-ultimo-resultado.json` | `concurso-radar` | Estado do coletor, o último lote do agente e o último resultado do gravador | não — estado |
-| `10-ESTUDO/{PESSOA}/perfil.md` | `concurso-planeja` (`iniciar_pessoa.py` cria; `perfil.py preencher` grava as respostas) | O questionário de perfil de uma pessoa: respostas em linhas `campo:: valor` e a tabela de matérias | não — dado pessoal |
-| `10-ESTUDO/{PESSOA}/00-PAINEL.md` | `concurso-planeja` (`painel.py`, refeito a cada plano) | O painel da pessoa, derivado dos planos e dos check-ins dela | não — dado pessoal |
-| `10-ESTUDO/{PESSOA}/simulados/SIM-NN/` | `concurso-simula` (`montar_simulado.py` cria; `corrigir_simulado.py` transcreve na folha e grava o resultado) | Um simulado da pessoa: caderno, folha de respostas, `simulado.json`, os recortes da prova original e, depois de corrigido, o resultado ([Simulado](#simulado-10-estudopessoasimulados)) | não — dado pessoal |
+| `10-ESTUDO/{PESSOA}/perfil.md` | `concurso-planeja` (`iniciar_pessoa.py` cria; `perfil.py preencher` grava as respostas) | O questionário de perfil de uma pessoa: respostas em linhas `campo:: valor` e a tabela de matérias | **nunca** — dado pessoal; só a linha `publicar_no_site::` é lida, para decidir se a pessoa tem página |
+| `10-ESTUDO/{PESSOA}/checkins/*.md` | `concurso-planeja` (`checkin.py`) | O tempo de cada dia e o que foi feito do plano anterior | **nunca** |
+| `10-ESTUDO/{PESSOA}/planos/<período>.md` · `.json` | `concurso-planeja` (`planejar.py`) | O plano do período e o que é cada item | com o `sim` da pessoa, o `.md` do período em curso vira a seção Plano da página dela; o `.json` é só lido |
+| `10-ESTUDO/{PESSOA}/00-PAINEL.md` · `00-PAINEL.json` | `concurso-planeja` (`painel.py`, refeito a cada plano) | O painel da pessoa, derivado dos planos e dos check-ins dela; o `.json` traz os mesmos números para a automação | com o `sim` da pessoa, a nota vira a seção Painel e o `.json` dá as barras; sem ele, não |
+| `10-ESTUDO/{PESSOA}/simulados/SIM-NN/` | `concurso-simula` (`montar_simulado.py` cria; `corrigir_simulado.py` transcreve na folha e grava o resultado) | Um simulado da pessoa: caderno, folha de respostas, `simulado.json`, os recortes da prova original e, depois de corrigido, o resultado ([Simulado](#simulado-10-estudopessoasimulados)) | com o `sim` da pessoa, `caderno.md`, `folha-de-respostas.md` e `resultado.md` viram páginas e os recortes são copiados; os `.json`, nunca |
 
 Dentro de `03-APROFUNDAMENTO/` a regra é outra — não é seção, é a matéria:
 
@@ -531,6 +538,10 @@ Dentro de cada escopo, as que mais confundem:
   zero: é *desconhecido*, e ela fica fora do denominador agregado.
 - **`mapa_em`** — a matéria usa o mapa de outro escopo, e por isso **não** soma os
   itens do plano (quem soma é quem guarda o arquivo).
+- **`estudo[]`** — as pessoas do escopo que escreveram `publicar_no_site:: sim`, cada uma
+  `{pasta, slug, nome, dir, painel, dados, plano, simulados[]}` ([a página de
+  estudo](#a-página-de-estudo-no-site)). Fica **fora** de `progresso_tarefas`: o progresso é
+  de cada pessoa.
 - **`recursos`** — no assunto e em cada aprofundamento: `{audio, video,
   mapa_mental, cartoes, teste, relatorio}` → link conferido ou `null`. No assunto é
   a **união** dos aprofundamentos (indicador de presença, para o selo); o botão de
@@ -643,7 +654,9 @@ Escrito pela `concurso-planeja` em `{CONCURSO}/{CARGO}/10-ESTUDO/{PESSOA}/`, uma
 pessoa que estuda o cargo. Existe porque as caixas de marcar das notas de conteúdo são de
 uma pessoa só, e duas pessoas podem estudar o mesmo cargo: o progresso de cada uma mora
 na pasta dela, e **nenhuma skill lê ou soma** essas caixas fora dela (a `concurso-publica`
-conhece a pasta e não a publica; ver a [árvore](#no-primeiro-nível-de-um-escopo-_comum-ou-um-cargo)).
+só mostra a pasta de quem escolheu, numa página própria e fora da barra do cargo; ver a
+[árvore](#no-primeiro-nível-de-um-escopo-_comum-ou-um-cargo) e
+[a página de estudo](#a-página-de-estudo-no-site)).
 
 `{PESSOA}` é um apelido em UPPERCASE (`^[A-Z0-9][A-Z0-9-]*$`). O nome real fica só no vault.
 
@@ -668,6 +681,13 @@ A leitura devolve `respostas` (valores canônicos: listas para escolha múltipla
 para o número de semanas, pares de datas ISO para `datas_sem_estudo`), `materias`,
 `pendencias` (campo ou matéria e o problema) e `completo`. Valor fora das opções é
 pendência, nunca chute.
+
+`publicar_no_site::` (desde o questionário 2) é a exceção ao "valor como a pessoa
+escreveu": opcional, gravado sempre na forma canônica (`sim` ou `não`), porque quem o lê é
+outra skill — a `concurso-publica`, que só publica com `sim` e não tem a lista de
+sinônimos. Linha ausente (perfil do questionário 1) ou em branco é **não**. O
+`perfil.py preencher` acrescenta a linha que falta num perfil anterior, no fim da seção
+dela, sem tocar nas respostas dadas.
 
 **O check-in** (`checkins/AAAA-MM-DD--AAAA-MM-DD.md`, um por período, de 1 a 28 dias; o nome
 e o frontmatter dizem o mesmo período, e períodos não se cruzam) é a entrada de cada plano.
@@ -722,6 +742,29 @@ Frontmatter: `tipo: painel-de-estudo`, `pessoa`, `concurso`, `cargo`, `data`,
 `gerado_por: painel.py`, `conteudo_sha256` (o hash do corpo) e `tags`. Corpo cujo hash não
 confere foi editado à mão: é `CONFLITO` e não é tocado sem `--forcar`, que faz backup fora do
 vault.
+
+Ao lado, **`00-PAINEL.json`** (desde a planeja 0.5.0): os mesmos números, para a automação.
+É gravado junto com a nota (ou sozinho, quando a nota já está igual e ele falta); com a nota
+em `CONFLITO`, não é tocado.
+
+| Campo | Valor |
+|---|---|
+| `tipo`, `versao`, `gerado_por` | `painel-de-estudo-dados`, `1`, `painel.py` |
+| `pessoa`, `concurso`, `cargo`, `data` | as pastas e o dia do painel |
+| `periodos[]` | `{plano, versao, inicio, fim, declarado_min, planejado_min, feito_min, itens, itens_feitos, feitos[]}` — `feitos` são os ids dos itens feitos (a união abaixo) |
+| `por_materia[]` | `{materia_id, materia, pontos, nivel, unidades, unidades_estudadas, sessoes_feitas, revisoes_feitas, ultimo_estudo}`; `null` sem a matriz da prova |
+
+### A página de estudo no site
+
+A `concurso-publica` publica o estudo de uma pessoa **só** com `publicar_no_site:: sim` no
+perfil dela; qualquer outro valor que não seja `não` (ou vazio) fica de fora e entra em
+`avisos`. Rotas: `{concurso}/{cargo}/estudo/` (as pessoas), `…/estudo/{apelido}/` (plano do
+período, simulados, barras por matéria e painel) e `…/estudo/{apelido}/sim-nn/{resultado,
+caderno,folha}/`. O plano é o do período que contém a data do build (`--hoje`; sem um em
+curso, o último que já começou). A caixa de um item aparece marcada se está marcada no
+`.md` **ou** se o id está em `feitos[]` do período no `00-PAINEL.json` — o site não
+recalcula o progresso. As páginas não têm campo de entrada e pedem `noindex`; perfil,
+check-ins, os `.json` e o banco de questões nunca chegam ao site.
 
 **O que foi feito** é a união de duas fontes, sempre pelo id: a caixa marcada no plano
 (`[x]`; o `[-]` do plugin Tasks é cancelado e não conta), com a data do `✅ AAAA-MM-DD` que o

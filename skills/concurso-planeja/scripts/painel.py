@@ -21,8 +21,17 @@ Derivado não quer dizer descartável: o hash do corpo vai no frontmatter. Paine
 mão (o hash não confere) é `CONFLITO` e não é tocado; `--forcar` refaz com backup fora do
 vault. Painel igual ao que sairia é `IGUAL`.
 
+Ao lado, `00-PAINEL.json`: os mesmos números em dado, para a automação (a página de
+estudo da `concurso-publica`). O que a automação consome é contrato, não prosa — e o
+"feito" de um item é uma união (caixa marcada, `feitos::` do check-in, simulado
+corrigido) que só esta skill sabe calcular; refazê-la no site, pelas caixas, daria zero
+para sempre a quem responde por mensagem. O JSON acompanha a nota: é gravado quando ela
+é, ou quando ela já está igual e o JSON não; com a nota em `CONFLITO`, nenhum dos dois.
+
 Uso:
     python painel.py <{CARGO}/10-ESTUDO/{PESSOA}> [--aplicar] [--forcar] [--hoje D]
+
+Grava `00-PAINEL.md` e `00-PAINEL.json`.
 
 Código 0 = feito (ou nada a fazer); 2 = recusado, nada gravado.
 """
@@ -52,6 +61,9 @@ from planeja_comum import (                                 # noqa: E402
 
 SAIDA_OK, SAIDA_RECUSADO = 0, 2
 ARQ_PAINEL = "00-PAINEL.md"
+ARQ_PAINEL_JSON = "00-PAINEL.json"
+TIPO_DADOS = "painel-de-estudo-dados"
+DADOS_VERSAO = 1
 TIPO_NOTA = "painel-de-estudo"
 RE_SHA = re.compile(r"^conteudo_sha256:\s*([0-9a-f]{64})\s*$", re.M)
 TOPICOS_NO_PAINEL = 10
@@ -123,6 +135,7 @@ def montar(pessoa_dir: Path, hoje: date) -> dict:
             "planejado": sum(int(it.get("minutos") or 0) for it in its),
             "feito": sum(int(it.get("minutos") or 0) for it in its if it["feito"]),
             "itens": len(its), "itens_feitos": sum(1 for it in its if it["feito"]),
+            "feitos": [it["id"] for it in its if it["feito"]],
             "fim": max(it["data"] for it in its)})
     periodos.sort(key=lambda p: p["plano"])
 
@@ -396,6 +409,31 @@ def nota(p: dict) -> str:
     return "\n".join(frente) + corpo
 
 
+def dados(p: dict) -> dict:
+    """Os números do painel, em dado: o contrato que a página de estudo do site lê. Só o
+    que a nota já mostra — nada do perfil além do nível que ela também traz."""
+    def _iso(d):
+        return d.isoformat() if d else None
+    return {
+        "tipo": TIPO_DADOS, "versao": DADOS_VERSAO, "gerado_por": "painel.py",
+        "pessoa": p["pessoa"], "concurso": p["concurso_dir"].name, "cargo": p["cargo"],
+        "data": p["hoje"].isoformat(),
+        "periodos": [{"plano": per["plano"], "versao": per["versao"],
+                      "inicio": per["plano"].split("--")[0], "fim": per["plano"].split("--")[1],
+                      "declarado_min": per["declarado"], "planejado_min": per["planejado"],
+                      "feito_min": per["feito"], "itens": per["itens"],
+                      "itens_feitos": per["itens_feitos"], "feitos": per["feitos"]}
+                     for per in p["periodos"]],
+        "por_materia": None if p["matriz"] is None else [
+            {"materia_id": m["materia_id"], "materia": m["materia"], "pontos": m["pontos"],
+             "nivel": m["nivel"], "unidades": m["unidades"],
+             "unidades_estudadas": m["unidades_estudadas"],
+             "sessoes_feitas": m["sessoes_feitas"], "revisoes_feitas": m["revisoes_feitas"],
+             "ultimo_estudo": _iso(m["ultimo_estudo"])}
+            for m in p["por_materia"]],
+    }
+
+
 def editado_a_mao(texto: str) -> bool:
     frente, corpo = partes(texto)
     m = RE_SHA.search(frente)
@@ -445,12 +483,27 @@ def main(argv: list[str] | None = None) -> int:
             and editado_a_mao(destino.read_text(encoding="utf-8"))
         if precisa_backup and (problema := recusa_do_backup_dir(p["concurso_dir"], backup_dir)):
             raise ErroPlaneja("backup_dir_recusado", f"--backup-dir {problema}")
+        destino_json = pessoa_dir / ARQ_PAINEL_JSON
+        json_novo = json.dumps(dados(p), ensure_ascii=False, indent=2) + "\n"
+        try:
+            json_atual = destino_json.read_text(encoding="utf-8")
+        except OSError:
+            json_atual = None
+        if saida["status"] == "CONFLITO":
+            saida["status_json"] = "PULADO"      # acompanha a nota, que não foi tocada
+        elif json_atual == json_novo:
+            saida["status_json"] = "IGUAL"
+        else:
+            saida["status_json"] = "CRIAR" if json_atual is None else "ATUALIZAR"
         if a.aplicar and saida["status"] in ("CRIAR", "ATUALIZAR"):
             if precisa_backup:
                 b = guardar_backup(destino, p["concurso_dir"].parent, backup_dir.resolve())
                 saida["backup"] = caminho_legivel(Path(b["backup"]))
             gravar_atomico(destino, conteudo_novo)
             saida["aplicado"] = True
+        if a.aplicar and saida["status_json"] in ("CRIAR", "ATUALIZAR"):
+            gravar_atomico(destino_json, json_novo)
+            saida["aplicado_json"] = True
     except ErroPlaneja as e:
         saida.update(e.como_json())
         print(json.dumps(saida, ensure_ascii=False, indent=2))
