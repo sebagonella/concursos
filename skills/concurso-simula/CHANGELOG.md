@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.3.1] - 2026-12-07
+
+### Corrigido
+- **Link com rótulo dentro de tabela quebrava a tabela no Obsidian.** A barra do
+  `[[alvo|rótulo]]` crua, dentro de uma linha `| … |`, é lida como divisória de coluna: a
+  linha sai com uma coluna a mais e o link se parte. Acontecia na tabela de provas do
+  `00-BANCO.md` (as 5 linhas do banco do BB já gravado) e na de tópicos a rever do
+  `resultado.md`. Agora a barra sai escapada (`\|`), que o Obsidian e o site leem. Fora de
+  tabela (a lista "Para conferir", os erros e brancos) a barra continua crua. Para corrigir
+  um resumo já gravado: `resumo_banco.py --concurso-dir … --aplicar`.
+
 ## [0.3.0] - 2026-12-07
 
 ### Adicionado

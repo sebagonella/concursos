@@ -27,7 +27,10 @@ O que entra em cada dia, nesta ordem:
     discursiva (uma a cada 7 dias, se o cargo tem e a pessoa topou), com o próximo tema de
             `07-DISCURSIVA/temas-provaveis.md` que a pessoa ainda não treinou (temas.py)
 O simulado completo ocupa o dia inteiro, no dia com mais tempo a partir do vencimento
-(`simulado_a_cada_semanas` desde o último feito).
+(`simulado_a_cada_semanas` desde o último feito — pela caixa do plano ou pelo resultado da
+correção). De onde ele vem, nesta ordem: o simulado da pessoa montado e ainda não corrigido
+(`simulados/SIM-NN/`, da concurso-simula); um a montar do banco de questões, se houver prova
+de treino (a saída pede `montar_simulado`); uma prova anterior do cargo, inteira, em PDF.
 
 A fase do estudo (fase.py: data da prova × faixas do `config.yml` da concurso-prep, a
 partir do primeiro plano da pessoa) vai no cabeçalho e no JSON; nesta versão ela informa e
@@ -63,6 +66,7 @@ import conteudo                                             # noqa: E402
 import fase as fs                                           # noqa: E402
 import perfil as pf                                         # noqa: E402
 import progresso                                            # noqa: E402
+import simulados as sm                                      # noqa: E402
 import temas as tm                                          # noqa: E402
 from planeja_comum import (                                 # noqa: E402
     ARQ_PERFIL, ErroPlaneja, backup_dir_padrao, caminho_legivel, discursiva_presente,
@@ -72,7 +76,7 @@ from planeja_comum import (                                 # noqa: E402
 )
 
 SAIDA_OK, SAIDA_DIVERGIU, SAIDA_RECUSADO = 0, 1, 2
-PLANEJADOR_VERSAO = 2
+PLANEJADOR_VERSAO = 3
 DOMINIO_POR_NIVEL = {0: 0.0, 1: 0.25, 2: 0.5, 3: 0.8}
 REVISOES = (1, 7, 30)
 HORIZONTE_DE_REVISAO = 60
@@ -232,8 +236,18 @@ class Redator:
             alvo = u["topico"]
         return cab + corpo, f"Revisão +{etapa} · {self.nomes.get(u['materia_id'])} · {alvo}"
 
-    def simulado(self, minutos: int, prova: Path | None, banca: str) -> tuple[str, str]:
+    def simulado(self, minutos: int, prova: Path | None, banca: str, sim: dict | None = None,
+                 montar: bool = False) -> tuple[str, str]:
         cab = f"**Simulado completo** · {fmt_min(minutos)} — "
+        if sim is not None:
+            cad = conteudo.wikilink(sim["pasta"] / "caderno.md", self.c, sim["id"])
+            folha = conteudo.wikilink(sim["pasta"] / "folha-de-respostas.md", self.c, "folha de respostas")
+            return (cab + f"{cad}: em tempo de prova, sem consulta, de uma vez. Marque na {folha} "
+                          "(ou mande as letras por mensagem)", f"Simulado completo · {sim['id']}")
+        if montar:
+            return (cab + "o próximo simulado do banco de questões (monte antes do dia, pela "
+                          "concurso-simula): em tempo de prova, sem consulta, de uma vez",
+                    "Simulado completo · a montar")
         if prova is None:
             return (cab + f"uma prova anterior da {banca or 'banca'} para o cargo, em tempo de prova "
                           "e sem consulta (o vault não tem uma que você ainda não fez)",
@@ -244,7 +258,17 @@ class Redator:
                                  "correção" if gab else ""))
         return cab + corpo, f"Simulado completo · {prova.stem}"
 
-    def correcao(self, minutos: int) -> tuple[str, str]:
+    def correcao(self, minutos: int, sim: dict | None = None, do_banco: bool = False) -> tuple[str, str]:
+        if sim is not None or do_banco:
+            # o resultado ainda não existe: link para ele, clicado no Obsidian, criaria a nota
+            # vazia — e o corretor tomaria o simulado por já corrigido. Linka-se a folha.
+            qual = sim["id"] if sim is not None else "simulado"
+            folha = (conteudo.wikilink(sim["pasta"] / "folha-de-respostas.md", self.c, "folha")
+                     if sim is not None else "folha")
+            return (f"**Correção do {qual}** · {fmt_min(minutos)} — corrija a {folha} pela "
+                    "concurso-simula e, no resultado que ela grava ao lado, escreva a causa de cada "
+                    "erro (conteudo, interpretacao, distracao ou tempo); depois releia os tópicos a "
+                    "rever", f"Correção do {qual}")
         return (f"**Correção do simulado** · {fmt_min(minutos)} — confira com o gabarito, conte os "
                 "acertos por matéria e anote cada erro com o motivo (conteúdo, interpretação, "
                 "distração ou tempo)", "Correção do simulado")
@@ -341,12 +365,18 @@ def planejar(ent: dict) -> dict:
 
     # --- simulado completo
     dia_simulado = None
+    montar_simulado = False
     dur = conteudo.duracao_em_minutos(duracao_da_prova(ent["meta"]))
     semanas = int(perfil.get("simulado_a_cada_semanas") or 0)
     feitos_sim = [it for it in hist if it.get("tipo") == "simulado" and it["feito"]]
+    sims = sm.da_pasta(ent["pessoa_dir"])
+    # o simulado corrigido conta como feito mesmo sem a caixa marcada no plano
+    feitos_em = [it["feito_em"] for it in feitos_sim] + [
+        s["feito_em"] for s in sm.da_cadeia(ent["pessoa_dir"])
+        if s["escopo"] == "completo" and s["feito_em"] and s["feito_em"] < inicio]
     if semanas:
         planos_ini = [date.fromisoformat(it["data"]) for it in hist] or [inicio]
-        base = max(it["feito_em"] for it in feitos_sim) if feitos_sim else min(planos_ini + [inicio])
+        base = max(feitos_em) if feitos_em else min(planos_ini + [inicio])
         vence = base + timedelta(days=7 * semanas)
         if vence <= fim:
             if dur is None:
@@ -360,14 +390,23 @@ def planejar(ent: dict) -> dict:
                                       f"tem {fmt_min(dur)} — reserve um bloco no próximo check-in")
                 else:
                     dia_simulado = max(cands, key=lambda d: (cap[d], -d.toordinal()))
-                    usadas = {it.get("prova") for it in feitos_sim}
-                    restantes = [p for p in conteudo.provas_anteriores(ent["concurso_dir"], cargo)
-                                 if p.name not in usadas]
-                    prova = restantes[0] if restantes else None
-                    if prova is None:
-                        pendencias.append("nenhuma prova anterior do cargo no vault que a pessoa "
-                                          "ainda não tenha feito")
-                    reservas[dia_simulado].append(("simulado", dur, {"prova": prova}))
+                    # de onde vem: o simulado montado e não corrigido; senão, um a montar do
+                    # banco (concurso-simula); senão, uma prova anterior inteira em PDF
+                    pend = sm.pendente(sims)
+                    do_banco = pend is None and sm.tem_banco_de_treino(ent["concurso_dir"])
+                    prova = None
+                    if pend is None and not do_banco:
+                        usadas = {it.get("prova") for it in feitos_sim}
+                        restantes = [p for p in conteudo.provas_anteriores(ent["concurso_dir"], cargo)
+                                     if p.name not in usadas]
+                        prova = restantes[0] if restantes else None
+                        if prova is None:
+                            pendencias.append("nenhuma prova anterior do cargo no vault que a pessoa "
+                                              "ainda não tenha feito")
+                    if do_banco:
+                        montar_simulado = True
+                    reservas[dia_simulado].append(("simulado", dur, {"prova": prova, "sim": pend,
+                                                                     "montar": do_banco}))
                     livre[dia_simulado] = 0
                     seguinte = next((d for d in dias if d > dia_simulado
                                      and livre[d] >= MIN_SESSAO), None)
@@ -376,7 +415,7 @@ def planejar(ent: dict) -> dict:
                                           "no começo do próximo")
                     else:
                         m_cor = min(foco, livre[seguinte])
-                        reservas[seguinte].append(("correcao", m_cor, {}))
+                        reservas[seguinte].append(("correcao", m_cor, {"sim": pend, "montar": do_banco}))
                         livre[seguinte] -= m_cor
 
     # --- discursiva: uma a cada bloco de 7 dias (o último, se tiver 4 dias ou mais), com o
@@ -465,9 +504,10 @@ def planejar(ent: dict) -> dict:
 
         for tipo, minutos, extra in reservas[d]:
             if tipo == "simulado":
-                p = extra["prova"]
-                por("simulado", minutos, red.simulado(minutos, p, str(ent["meta"].get("banca") or "")),
-                    prova=p.name if p else None)
+                p, sim = extra["prova"], extra["sim"]
+                por("simulado", minutos, red.simulado(minutos, p, str(ent["meta"].get("banca") or ""),
+                                                      sim, extra["montar"]),
+                    prova=p.name if p else None, simulado=sim["id"] if sim else None)
         if d == dia_simulado:
             agenda[d.isoformat()] = do_dia
             itens += do_dia
@@ -482,9 +522,11 @@ def planejar(ent: dict) -> dict:
                 materia_id=por_chave[chave]["materia_id"], unidade=chave, etapa=etapa)
             teto -= MIN_REVISAO
             livre[d] -= MIN_REVISAO
-        for tipo, minutos, _ in reservas[d]:
+        for tipo, minutos, extra in reservas[d]:
             if tipo == "correcao":
-                por("correcao", minutos, red.correcao(minutos))
+                sim = extra.get("sim")
+                por("correcao", minutos, red.correcao(minutos, sim, extra.get("montar", False)),
+                    simulado=sim["id"] if sim else None)
         if pedida and livre[d] >= MIN_SESSAO:
             m_ped = min(foco, livre[d])
             por("revisao_pedida", m_ped, red.pedida(m_ped, pedida))
@@ -539,7 +581,8 @@ def planejar(ent: dict) -> dict:
                                                 if u["chave"] in estudado_em),
                       "unidades": total})
     return {"itens": itens, "agenda": agenda, "ciclo": ciclo, "pendencias": pendencias,
-            "avisos": avisos, "capacidade": {d.isoformat(): cap[d] for d in dias},
+            "avisos": avisos, "montar_simulado": montar_simulado,
+            "capacidade": {d.isoformat(): cap[d] for d in dias},
             "livre": {d.isoformat(): livre[d] for d in dias}}
 
 
@@ -700,6 +743,10 @@ def main(argv: list[str] | None = None) -> int:
                    for d, do_dia in res["agenda"].items()},
         "fase": ent["fase"], "ciclo": res["ciclo"], "pendencias": res["pendencias"],
         "avisos": res["avisos"]})
+    if res["montar_simulado"]:
+        saida["montar_simulado"] = ("o simulado vence no período e não há um montado: monte com a "
+                                    "concurso-simula (montar_simulado.py) e simule o plano de novo, "
+                                    "para ele apontar para o caderno")
     if saida.get("aplicado"):
         saida["proximo_passo"] = ("atualizar o painel: python3 <concurso-planeja>/scripts/painel.py "
                                   f"{caminho_legivel(ent['pessoa_dir'])} --aplicar")

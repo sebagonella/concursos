@@ -3,7 +3,7 @@
 Plano de estudo **por pessoa** para um concurso que já está no vault — a partir de um
 questionário de perfil que a própria pessoa responde.
 
-Versão atual: **0.3.0** — temas prováveis da discursiva com base declarada (`temas.py`), um por semana no plano; painel da pessoa (`painel.py`); fase do estudo pela data da prova; orientações do período. Na 0.2.0: o plano do período a partir do check-in. Na 0.1.0: cadastro e questionário de perfil.
+Versão atual: **0.4.0** — o simulado do plano é o montado pela `concurso-simula` (`simulados.py`), o corrigido conta como feito, e o painel mostra a nota, o acerto por matéria, os tópicos a rever e as causas dos erros. Na 0.3.0: temas prováveis da discursiva, painel, fase e orientações. Na 0.2.0: o plano do período a partir do check-in. Na 0.1.0: cadastro e questionário de perfil.
 
 ## Por que existe
 
@@ -40,7 +40,8 @@ edital + provas anteriores + mapas + radar ──> agente propõe (JSON, cada te
 | `scripts/checkin.py` | O check-in do período: a nota (tempo de cada dia, o que foi feito do plano anterior, o que rever, o que mudou), o texto para mensagem, a leitura e o preenchimento |
 | `scripts/planejar.py` | O planejador: ciclo por matéria, revisões, simulado, discursiva com tema, fase, orientações; simula por padrão |
 | `scripts/temas.py` | Os temas prováveis da discursiva: valida o JSON do agente (toda base com fonte que existe), escreve a nota e a lê pelo id |
-| `scripts/painel.py` | O painel da pessoa, derivado dos planos e dos check-ins; editado à mão é `CONFLITO` |
+| `scripts/painel.py` | O painel da pessoa, derivado dos planos, dos check-ins e dos simulados; editado à mão é `CONFLITO` |
+| `scripts/simulados.py` | Lê os simulados da pessoa (`simulados/SIM-NN/`, gravados pela `concurso-simula`): o montado e não corrigido, o resultado e as causas anotadas; contrato de arquivo, sem import |
 | `scripts/fase.py` | A fase do estudo: data da prova × faixas do `config.yml` da concurso-prep, a partir do primeiro plano |
 | `scripts/conteudo.py` | O que o plano lê do concurso: matriz da prova, tópicos dos mapas (com o id da concurso-aprofunda), assuntos pelo `topico_id`, provas anteriores |
 | `scripts/progresso.py` | O que a pessoa fez: caixas dos planos dela e `feitos::` dos check-ins, seguindo a cadeia de versões do concurso |
@@ -61,7 +62,7 @@ O que vai para o vault:
     temas-provaveis.md   os temas do cargo, cada um com o id e a base (publicado no site)
 ```
 
-Os simulados da pessoa entram na mesma pasta com a `concurso-simula`.
+Os simulados da pessoa (`simulados/SIM-NN/`) entram na mesma pasta com a `concurso-simula`; esta skill só os lê.
 
 ## Uso
 

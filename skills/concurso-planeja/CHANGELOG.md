@@ -2,6 +2,30 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.4.0] - 2026-12-07
+
+### Adicionado
+- **`simulados.py`: os simulados da pessoa, lidos da pasta dela.** O que a
+  `concurso-simula` grava em `simulados/SIM-NN/` — `simulado.json`, `resultado.json` e as
+  linhas `causa-NN::` do `resultado.md` — é lido sem importar código dela: cada skill é
+  instalada sozinha, e o contrato é o arquivo. Causa fora das quatro (conteúdo,
+  interpretação, distração, tempo) não é trocada pela mais parecida: vira lacuna com o
+  texto que a pessoa escreveu.
+- **O simulado do plano é o montado.** Quando o simulado vence, o item aponta para o
+  `SIM-NN` montado e ainda não corrigido (caderno e folha de respostas), e a correção, para
+  o resultado. Sem um montado e com prova de treino no banco, o item diz "a montar" e a
+  saída traz `montar_simulado`. Sem banco, continua a prova anterior do cargo em PDF. O
+  item do plano ganha a chave `simulado`.
+- **O simulado corrigido conta como feito**, mesmo sem a caixa marcada, com a data em que
+  foi feito; o corrigido fora de qualquer plano também conta para o próximo vencimento.
+- **Painel:** tabela dos simulados (nota, se passaria, erros e brancos, quantos sem causa),
+  acerto por matéria somado nos simulados, os dez tópicos com mais erros e brancos (com
+  link para o cabeçalho do mapa) e a contagem das causas; nas lacunas, o simulado montado e
+  não corrigido, o erro sem causa e a causa inválida.
+
+### Mudado
+- `planejador_versao` 3: o texto do item de simulado e de correção mudou.
+
 ## [0.3.0] - 2026-12-07
 
 ### Adicionado

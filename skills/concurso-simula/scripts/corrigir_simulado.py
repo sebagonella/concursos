@@ -605,8 +605,10 @@ def resultado_md(r: dict, hoje: date, causas_antes: dict[int, str]) -> str:
                 f"outros {certos} tópicos cobrados, tudo certo.\n",
                 "| Matéria | Tópico | Questões | Acertos | Erros | Em branco |", "|---|---|---|---|---|---|"]
         for tp in com_erro:
-            nome = (_link_topico(r, tp, f"{tp['numero']}. {tp['titulo']}") if tp["topico_id"]
-                    else "sem tópico vinculado")
+            # na tabela, a barra do rótulo do wikilink vai escapada: crua, o Obsidian a toma por
+            # divisória de coluna
+            nome = (_link_topico(r, tp, f"{tp['numero']}. {tp['titulo']}").replace("|", "\\|")
+                    if tp["topico_id"] else "sem tópico vinculado")
             out.append(f"| {tp['materia']} | {nome} | {tp['questoes']} | {tp['acertos']} | {tp['erros']} | "
                        f"{tp['brancos']} |")
         out.append("")

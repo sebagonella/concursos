@@ -68,7 +68,8 @@ def corpo_md(concurso_dir: Path, lista: list[tuple[Path, dict]]) -> str:
         top = sum(1 for q in qs if (q.get("topico") or {}).get("topico_id"))
         pdf = (b.get("prova") or {}).get("arquivo", "")
         nome = Path(pdf).stem or arq.stem
-        linhas.append(f"| [[{nome}.pdf|{nome}]] | {b.get('uso', '?')} | {len(qs)} | {anul} | "
+        # `\|`: dentro de tabela, a barra crua do rótulo vira divisória de coluna no Obsidian
+        linhas.append(f"| [[{nome}.pdf\\|{nome}]] | {b.get('uso', '?')} | {len(qs)} | {anul} | "
                       f"{len(rev)} | {top} |")
         for q in qs:
             c = por_materia[q.get("materia_id") or "(sem matéria)"]

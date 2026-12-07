@@ -198,7 +198,7 @@ def test_plano_mostra_a_fase_e_sem_data_nao_inventa():
         md = (pessoa / "planos" / f"{i}--{f}.md").read_text(encoding="utf-8")
         assert f"fase 1 de 2: {out['fase']['nome']}" in md, md[:600]
         js = json.loads((pessoa / "planos" / f"{i}--{f}.json").read_text(encoding="utf-8"))
-        assert js["fase"] == out["fase"] and js["planejador_versao"] == 2
+        assert js["fase"] == out["fase"] and js["planejador_versao"] == 3
         # a fase do período seguinte é contada do PRIMEIRO plano: a 2ª começa no meio dele
         i2, f2 = "2026-12-14", "2027-01-10"
         ck2 = novo_checkin(raiz, pessoa, i2, f2, {(date(2026, 12, 14) + timedelta(days=k))

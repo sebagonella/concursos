@@ -15,6 +15,7 @@ import contextlib
 import hashlib
 import io
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -303,6 +304,15 @@ def test_materia_pela_faixa_e_texto_so_da_mesma_materia():
         assert "Louis Braille" in t1["conteudo"] and "PORTUGUESA" not in t1["conteudo"], t1
 
 
+# dentro de tabela, a barra do rótulo do wikilink vai escapada (`\\|`): crua, o Obsidian a
+# toma por divisória de coluna e a linha sai com uma coluna a mais
+RE_BARRA_CRUA = re.compile(r"\[\[[^\]]*?(?<!\\)\|[^\]]*\]\]")
+
+
+def tabela_com_barra_crua(md: str) -> list[str]:
+    return [l for l in md.splitlines() if l.lstrip().startswith("|") and RE_BARRA_CRUA.search(l)]
+
+
 def test_figura_vai_para_conferencia_e_o_resumo_diz_a_pagina():
     with cenario() as s:
         s.extrair(s.prova(), "--aplicar")
@@ -311,6 +321,8 @@ def test_figura_vai_para_conferencia_e_o_resumo_diz_a_pagina():
         assert q7["paginas"] == [3], q7["paginas"]
         resumo = (s.c / "_COMUM" / "11-BANCO-QUESTOES" / "00-BANCO.md").read_text(encoding="utf-8")
         assert f"[[{PROVA_A}.pdf|{PROVA_A}]], questão 7 (p. 3): figura" in resumo, resumo
+        assert f"| [[{PROVA_A}.pdf\\|{PROVA_A}]] | treino |" in resumo, "na tabela, escapada"
+        assert not tabela_com_barra_crua(resumo), tabela_com_barra_crua(resumo)
         assert "tipo: banco-de-questoes" in resumo and "concurso/bb/previsto" in resumo
 
 

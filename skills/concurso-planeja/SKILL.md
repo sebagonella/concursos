@@ -1,6 +1,6 @@
 ---
 name: concurso-planeja
-version: 0.3.0
+version: 0.4.0
 description: >
   Use quando o usuário quiser montar o PLANO DE ESTUDO de uma pessoa para um concurso que
   já tem pasta no vault — começando pelo cadastro de quem vai estudar e pelo questionário
@@ -29,12 +29,11 @@ Planeja o estudo **de uma pessoa** para um concurso que já existe no vault. O p
 nasce do nada: nasce do perfil que a própria pessoa respondeu e, depois, do que ela fez
 nos planos anteriores e nos simulados.
 
-> **Estado desta versão (0.3.0):** cadastra a pessoa, cuida do questionário de perfil, do
+> **Estado desta versão (0.4.0):** cadastra a pessoa, cuida do questionário de perfil, do
 > check-in de cada período, monta o plano (com o tema da discursiva, a fase do estudo e as
 > orientações do período) e o painel da pessoa; escreve os temas prováveis da discursiva
-> do cargo. **Ainda não:** o simulado montado do banco de questões (`concurso-simula`) —
-> até lá o simulado é uma prova anterior do cargo — e a fase mudando o ciclo (hoje ela só
-> informa).
+> do cargo. O simulado do plano é o que a `concurso-simula` montou para a pessoa, e o painel
+> lê a correção dele. **Ainda não:** a fase mudando o ciclo (hoje ela só informa).
 
 ## Pré-condições
 
@@ -156,8 +155,17 @@ os `avisos`. O que o plano agenda, e por quê:
 - **Revisões** de 15 min a +1, +7 e +30 dias do estudo feito, até 1/3 do dia. Atrasada é
   absorvida pela etapa seguinte; 60 dias depois do estudo a unidade sai das revisões.
 - **Simulado completo** quando vence (`simulado_a_cada_semanas` desde o último feito), no
-  dia com mais tempo que comporte a duração da prova — o dia inteiro é dele —, com uma
-  prova anterior **do cargo** ainda não feita, e a correção no dia seguinte.
+  dia com mais tempo que comporte a duração da prova — o dia inteiro é dele —, e a correção
+  no dia seguinte. De onde ele vem, nesta ordem:
+  1. o simulado da pessoa **montado e ainda não corrigido** (`simulados/SIM-NN/`, da
+     `concurso-simula`): o item leva o link para o caderno e para a folha; a correção manda
+     escrever a causa de cada erro no resultado, que a simula grava ao lado. O resultado não
+     tem link no plano: ainda não existe, e o link clicado no Obsidian criaria a nota vazia
+     que o corretor toma por correção feita;
+  2. sem um montado, mas com prova de **treino** no banco de questões: o item diz "a
+     montar" e a saída traz `montar_simulado` — monte com a `concurso-simula` e simule o
+     plano de novo, para o item apontar para o caderno;
+  3. sem banco: uma prova anterior **do cargo** ainda não feita, inteira, em PDF.
 - **Discursiva**, uma a cada 7 dias, se o cargo tem e a pessoa topou, com o próximo tema de
   `07-DISCURSIVA/temas-provaveis.md` que ela ainda não treinou (passo 8). O tema não feito
   volta; esgotada a lista, recomeça pelo treinado há mais tempo. Sem a nota de temas, o
@@ -182,7 +190,10 @@ Saem dois arquivos: `planos/<período>.md` (o que a pessoa lê e marca) e
 marcada — regerar apagaria o progresso.
 
 O que a pessoa fez é lido das caixas do plano (`[x]`; a data do `✅` do plugin Tasks, se
-houver) e dos números de `feitos::` no check-in seguinte. Os dois valem.
+houver) e dos números de `feitos::` no check-in seguinte. Os dois valem. O simulado (e a
+correção dele) do `SIM-NN` que já tem resultado conta como feito mesmo sem a caixa, com a
+data em que foi feito; e um simulado corrigido que não veio de plano nenhum também conta
+para o próximo vencimento.
 
 ### 7. O painel
 
@@ -193,9 +204,13 @@ python3 scripts/painel.py <…/10-ESTUDO/APELIDO>            # simula
 python3 scripts/painel.py <…/10-ESTUDO/APELIDO> --aplicar  # grava 00-PAINEL.md
 ```
 
-O painel é derivado dos planos e dos check-ins: tempo declarado, planejado e feito por
-período; sessões, unidades e revisões por matéria; simulados e discursivas; lacunas (matéria
-sem sessão feita, o que ficou sem marcar, revisões não feitas). É `CRIAR`, `ATUALIZAR` ou
+O painel é derivado dos planos, dos check-ins e dos simulados: tempo declarado, planejado
+e feito por período; sessões, unidades e revisões por matéria; a nota de cada simulado
+corrigido, o acerto por matéria somado, os tópicos com mais erros e brancos (com link para
+o mapa) e as causas que a pessoa anotou; discursivas; lacunas (matéria sem sessão feita, o
+que ficou sem marcar, revisões não feitas, simulado montado e não corrigido, erro sem
+causa, causa fora das quatro). A causa é da pessoa: o painel conta, nunca escolhe uma por
+ela. É `CRIAR`, `ATUALIZAR` ou
 `IGUAL`. Painel editado à mão é `CONFLITO` e não é tocado — mostre ao dono; `--forcar` refaz
 com backup fora do vault. Para "como a X está indo", leia o painel e responda com os números
 dele.
@@ -256,8 +271,8 @@ Grave a matriz da prova da oficial (passo 10.4b da concurso-prep) antes do prime
 - Não lê nem marca as caixas das notas de conteúdo (assuntos, mapas, `99-Status.md`): elas
   são de uma pessoa só, e o progresso de cada pessoa é dela (ver `CONVENCOES.md`).
 - Não cria evento em agenda externa: o plano fica no vault (e no site, quando publicado).
-- Não monta nem corrige simulado a partir de um banco de questões (é da `concurso-simula`,
-  que vem a seguir): o simulado do plano é uma prova anterior do cargo.
+- Não monta nem corrige simulado (é da `concurso-simula`): lê o que ela gravou na pasta da
+  pessoa, sem importar código dela — o contrato é o arquivo.
 - Não corrige a redação: o plano manda corrigir pelos critérios da banca, na nota de
   discursiva da concurso-prep.
 - Não escreve a matriz da prova: lê a que a concurso-prep gravou.
