@@ -308,6 +308,17 @@ def test_painel_grava_os_numeros_em_json_para_o_site():
         assert set(per["feitos"]) == esperados and per["itens_feitos"] == 3, \
             f"os ids feitos são a união da caixa e do check-in: {per['feitos']} != {esperados}"
         assert per["planejado_min"] == sum(it["minutos"] for it in its)
+        # v2: o tempo de cada dia (os gráficos do site) e os simulados corrigidos
+        assert d["versao"] == 2, d["versao"]
+        dias = {x["data"]: x for x in per["por_dia"]}
+        assert sorted(dias) == sorted(semana(i)), "todo dia do check-in, inclusive o de 0"
+        assert {k: v["declarado_min"] for k, v in dias.items()} == \
+            {k: {"1h40": 100, "2h": 120, "0": 0}[v] for k, v in semana(i).items()}
+        assert sum(x["planejado_min"] for x in per["por_dia"]) == per["planejado_min"]
+        assert sum(x["feito_min"] for x in per["por_dia"]) == per["feito_min"] > 0
+        for it in its:
+            assert it["minutos"] <= dias[it["data"]]["planejado_min"], "o item conta no seu dia"
+        assert d["simulados"] == [], "sem simulado corrigido, a lista é vazia (não ausente)"
         texto = (pessoa / "00-PAINEL.md").read_text(encoding="utf-8")
         for m in d["por_materia"]:
             assert f"| {m['unidades_estudadas']} de {m['unidades']} |" in texto, m

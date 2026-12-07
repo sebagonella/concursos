@@ -187,6 +187,10 @@ def coletar_pessoa(pessoa_dir: Path, hoje: date, avisos: list[str], rotulo: str)
         avisos.append(f"{rotulo}: o painel não tem `00-PAINEL.json` (painel anterior à "
                       "concurso-planeja 0.5.0) — as barras da pessoa ficam de fora até o "
                       "`painel.py --aplicar`")
+    elif dados is not None and (dados.get("versao") or 1) < 2:
+        avisos.append(f"{rotulo}: o `00-PAINEL.json` é da versão {dados.get('versao') or 1} — os "
+                      "gráficos da pessoa ficam de fora até o `painel.py --aplicar` da "
+                      "concurso-planeja 0.7.0")
 
     plano = None
     atual = plano_atual(_planos(pessoa_dir), hoje)

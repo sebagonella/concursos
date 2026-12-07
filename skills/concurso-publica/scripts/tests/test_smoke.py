@@ -4274,6 +4274,61 @@ def _trocar_escolha(perfil: Path, valor: str) -> None:
     perfil.write_text(texto, encoding="utf-8")
 
 
+def test_evolucao_da_pessoa_em_graficos_do_painel():
+    """A seção Evolução desenha o que a planeja gravou no `00-PAINEL.json` v2, sem refazer
+    conta: o tempo de cada dia do plano, a nota de cada simulado corrigido, o acerto por
+    matéria e as causas. Cor só por classe (o tema pinta), números numa tabela recolhida,
+    e o que não existe não aparece. Painel da v1 vira aviso, não gráfico quebrado."""
+    falta = falta_para_o_estudo()
+    if falta:
+        _pulado("test_evolucao_da_pessoa_em_graficos_do_painel", falta)
+        return
+    rel = "bb_2027_previsto/agente-comercial/estudo/pessoa-a/index.html"
+    with concurso_com_estudo() as e:
+        dados = json.loads((e.pessoa / "00-PAINEL.json").read_text(encoding="utf-8"))
+        res = json.loads(next(e.pessoa.rglob("resultado.json")).read_text(encoding="utf-8"))
+        out = e.raiz / "site"
+        r = _construir_em(e.c, out)
+        h = (out / rel).read_text(encoding="utf-8")
+        assert 'id="evolucao"' in h
+        [per] = dados["periodos"]
+        assert 'aria-label="Tempo por dia: planejado e feito"' in h
+        for d in per["por_dia"]:
+            assert f"<td>{d['data'][8:10]}/{d['data'][5:7]}</td>" in h, d
+        # a nota do simulado vem do resultado, pelo JSON do painel
+        pct = res["total"]["percentual"]
+        assert f">{pct:g}%</text>" in h and f"<td>{pct}%</td>" in h, pct
+        assert "Acerto por matéria" in h and "Causas dos erros e brancos" in h
+        # um período só: o gráfico por período não aparece (os números já estão na barra)
+        assert 'aria-label="Tempo por período"' not in h
+        # cor nunca no SVG: só classe
+        for svg in re.findall(r"<svg class=\"grafico-svg\".*?</svg>", h, re.S):
+            assert not re.search(r"(fill|stroke|style)=", svg), svg[:200]
+            assert not re.search(r"#[0-9a-fA-F]{3,6}\b", svg), svg[:200]
+        assert h.count('<details class="grafico-numeros">') >= 3
+        # por matéria: do que mais vale na prova ao que menos vale, com os pontos
+        bloco = h.split('id="por-materia"')[1].split("</section>")[0]
+        pontos = [float(x.replace(",", ".")) for x in re.findall(r"· ([\d.]+) pts", bloco)]
+        assert pontos and pontos == sorted(pontos, reverse=True), pontos
+        assert not [a for a in r["avisos"] if "versão 1" in a], r["avisos"]
+
+        # painel da v1: aviso na página e no build, nenhum gráfico
+        dados["versao"] = 1
+        (e.pessoa / "00-PAINEL.json").write_text(json.dumps(dados), encoding="utf-8")
+        r = _construir_em(e.c, out)
+        h = (out / rel).read_text(encoding="utf-8")
+        assert 'id="evolucao"' in h and "grafico-svg" not in h and "painel.py --aplicar" in h
+        assert any("versão 1" in a for a in r["avisos"]), r["avisos"]
+
+    # simulado montado e não corrigido: sem nota, sem causas — mas o tempo por dia fica
+    with concurso_com_estudo(corrigir=False) as e:
+        out = e.raiz / "site"
+        _construir_em(e.c, out)
+        h = (out / rel).read_text(encoding="utf-8")
+        assert 'aria-label="Tempo por dia: planejado e feito"' in h
+        assert "Nota dos simulados" not in h and "Causas dos erros" not in h
+
+
 def test_estudo_a_um_clique_da_pagina_inicial_e_da_capa():
     """O caminho até a página da pessoa passava por início → concurso → cargo → estudo
     → pessoa. Agora o início e a capa têm o bloco `#estudo` com um card por pessoa, e

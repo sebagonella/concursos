@@ -2,6 +2,31 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.32.0] - 2026-12-07
+
+### Adicionado
+- **Seção Evolução na página de estudo da pessoa**, com gráficos do `00-PAINEL.json` v2 da
+  concurso-planeja 0.7.0. São SVG gerados no build, sem biblioteca nem script, em um módulo
+  novo, `site_graficos.py`:
+  - **Tempo por dia do plano mostrado:** colunas de planejado e feito, com o traço do
+    tempo disponível declarado no check-in.
+  - **Tempo por período:** disponível, planejado e feito de cada plano. Só aparece com
+    dois períodos ou mais; com um, os números já estão na barra da pessoa.
+  - **Nota dos simulados:** o percentual de cada simulado corrigido.
+  - **Acerto por matéria:** no simulado corrigido mais recente, em barras.
+  - **Causas dos erros e brancos:** somadas em todos os simulados, com as que ficaram sem
+    causa anotada.
+- **Regras dos gráficos:**
+  - a cor vem só de classe e variável de tema, nunca do SVG;
+  - cada gráfico tem os números numa tabela recolhida;
+  - o que não existe não aparece, e o vazio aparece com o aviso;
+  - painel na versão 1 vira um aviso na página e em `avisos`.
+- A seção **Por matéria** vem em ordem de pontos na prova, com os pontos no rótulo.
+
+### Corrigido
+- As classes do SVG levam o prefixo `g-`: a classe `eixo`, que já existe no CSS para outro
+  fim, escondia os rótulos dos eixos.
+
 ## [0.31.0] - 2026-12-07
 
 ### Adicionado

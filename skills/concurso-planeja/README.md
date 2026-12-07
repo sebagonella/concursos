@@ -3,7 +3,7 @@
 Plano de estudo **por pessoa** para um concurso que já está no vault — a partir de um
 questionário de perfil que a própria pessoa responde.
 
-Versão atual: **0.6.0** — "mapa mental" entre as opções de como a pessoa aprende (pergunta 10). O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
+Versão atual: **0.7.0** — o `00-PAINEL.json` passa à versão 2, com o tempo de cada dia do período e os simulados corrigidos, para os gráficos do site. Na 0.6.0, "mapa mental" entrou nas opções de como a pessoa aprende.
 
 ## Por que existe
 
