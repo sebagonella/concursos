@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """gabarito.py — respostas oficiais da faixa de questões, do caderno CERTO.
 
-O PDF de gabarito da CESGRANRIO traz uma tabela por caderno (GABARITO 1 a 4), cada
-uma com as respostas embaralhadas de forma diferente. Ler a primeira tabela da
+O PDF de gabarito da CESGRANRIO traz uma tabela por caderno (GABARITO 1, 2, …), cada
+uma com as respostas embaralhadas de forma diferente. Quantos cadernos há não é fixo: os
+cinco gabaritos do BB 2023 vão de 1 a 5. Ler a primeira tabela da
 página é o erro mais fácil e o mais caro: no BB 2022/001, o caderno 1 e o caderno 4
 divergem em 9 das 10 questões de Português.
 
@@ -30,23 +31,28 @@ def tabela_do_caderno(pdf: Path, caderno: str) -> str:
     t = texto(pdf)
     marcas = [m.start() for m in re.finditer(rf"GABARITO\s+{re.escape(caderno)}\b", t)]
     if not marcas:
-        disponiveis = sorted(set(re.findall(r"GABARITO\s+([1-4])\b", t)))
+        disponiveis = sorted(set(re.findall(r"GABARITO\s+(\d{1,2})\b", t)), key=int)
         raise GabaritoErro(
             f"não achei a tabela do caderno GABARITO {caderno} em {pdf.name}"
             + (f" (o arquivo tem: {', '.join(disponiveis)})" if disponiveis else ""))
     ini = marcas[0]
-    # o bloco termina no próximo "GABARITO n" — ou no fim do arquivo
-    prox = [m.start() for m in re.finditer(r"GABARITO\s+[1-4]\b", t) if m.start() > ini]
+    # O bloco termina no próximo "GABARITO n", seja qual for o n, ou no fim do arquivo.
+    # Com `[1-4]` aqui, a tabela do caderno 4 ia até o fim e engolia a do caderno 5, que
+    # vem depois e sobrescrevia as respostas: nas três provas do Agente Comercial do BB
+    # 2023 (todas caderno 4), a leitura sem `secao` devolvia o caderno 5 em silêncio.
+    prox = [m.start() for m in re.finditer(r"GABARITO\s+\d{1,2}\b", t) if m.start() > ini]
     return t[ini:prox[0]] if prox else t[ini:]
 
 
-def respostas(pdf: Path, caderno: str, secao: str | None = None,
-              questoes: range | None = None) -> dict[int, str]:
-    """Respostas do caderno. `secao` recorta a matéria (ex.: "LÍNGUA PORTUGUESA").
+RE_RESPOSTA = re.compile(r"(\d{1,3})\s*-\s*([A-Ea-e])\b")
+# "37 - Anulada": o gabarito do Agente de Tecnologia 2021 anula a 37 (ou a 36) em cada
+# caderno. `RE_RESPOSTA` não a confunde com "A" (o `\b` exige fim de palavra depois da
+# letra), mas também não a lê: sem `anuladas()`, a questão sumia em silêncio.
+RE_ANULADA = re.compile(r"(\d{1,3})\s*-\s*Anulad[ao]\b", re.I)
 
-    Quando `secao` é dada, o recorte vai do título dela até o título seguinte em
-    CAIXA ALTA — é o que separa Português de Inglês na mesma tabela.
-    """
+
+def _bloco(pdf: Path, caderno: str, secao: str | None) -> str:
+    """A tabela do caderno; com `secao`, só o trecho daquela matéria."""
     bloco = tabela_do_caderno(pdf, caderno)
     if secao:
         i = bloco.upper().find(secao.upper())
@@ -56,8 +62,28 @@ def respostas(pdf: Path, caderno: str, secao: str | None = None,
         # próximo cabeçalho de seção: linha em caixa alta com 8+ caracteres
         m = re.search(r"\n\s*[A-ZÁÂÃÉÊÍÓÔÕÚÇ][A-ZÁÂÃÉÊÍÓÔÕÚÇ \-]{7,}\s*\n", resto)
         bloco = resto[:m.start()] if m else resto
+    return bloco
 
-    achado = {int(q): r.upper() for q, r in re.findall(r"(\d{1,3})\s*-\s*([A-Ea-e])\b", bloco)}
+
+def respostas(pdf: Path, caderno: str, secao: str | None = None,
+              questoes: range | None = None) -> dict[int, str]:
+    """Respostas do caderno. `secao` recorta a matéria (ex.: "LÍNGUA PORTUGUESA").
+
+    Quando `secao` é dada, o recorte vai do título dela até o título seguinte em
+    CAIXA ALTA — é o que separa Português de Inglês na mesma tabela.
+    """
+    bloco = _bloco(pdf, caderno, secao)
+    lidas = [(int(q), r.upper()) for q, r in RE_RESPOSTA.findall(bloco)]
+    # Numa tabela de um caderno, cada questão aparece uma vez. Número repetido é o sinal
+    # de duas tabelas coladas (o corte não reconheceu o cabeçalho da seguinte), e o dict
+    # ficaria com a segunda — a resposta de outro caderno, plausível e errada.
+    repetidas = sorted({q for q, _ in lidas if sum(1 for x, _ in lidas if x == q) > 1})
+    if repetidas:
+        raise GabaritoErro(
+            f"a tabela do caderno {caderno} repete as questões {repetidas[:5]}"
+            + ("…" if len(repetidas) > 5 else "")
+            + " — duas tabelas coladas? o cabeçalho da seguinte mudou de forma")
+    achado = dict(lidas)
     if not achado:
         raise GabaritoErro(f"nenhuma resposta legível no caderno {caderno}"
                            + (f", seção '{secao}'" if secao else ""))
@@ -72,11 +98,16 @@ def respostas(pdf: Path, caderno: str, secao: str | None = None,
     return dict(sorted(achado.items()))
 
 
+def anuladas(pdf: Path, caderno: str, secao: str | None = None) -> set[int]:
+    """Questões que o gabarito do caderno marca como "Anulada"."""
+    return {int(q) for q in RE_ANULADA.findall(_bloco(pdf, caderno, secao))}
+
+
 def main() -> int:
     import argparse
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("gabarito", type=Path)
-    ap.add_argument("--caderno", required=True, help="1 a 4")
+    ap.add_argument("--caderno", required=True, help="o número do caderno (GABARITO n da capa)")
     ap.add_argument("--secao", help='ex.: "LÍNGUA PORTUGUESA"')
     ap.add_argument("--de", type=int, help="primeira questão")
     ap.add_argument("--ate", type=int, help="última questão")

@@ -13,7 +13,7 @@ raiz é carregado em todo turno de toda sessão, inclusive nas que não a tocam.
 
 ---
 
-- **Aferir prova é casar VERSÃO e CARGO, ou falhar alto**: gabarito errado não dá erro — dá resposta plausível. A prova do Agente Comercial cruzada com o gabarito do Agente de Tecnologia devolve 10 respostas completamente erradas, porque os dois têm "GABARITO 4" e o de Tecnologia nem declara A/B/C. E a tabela do caderno 1 diverge da do 4 em **9 das 10** questões de Português: a versão do exemplar decide o gabarito inteiro.
+- **Aferir prova é casar VERSÃO e CARGO, ou falhar alto**: gabarito errado não dá erro — dá resposta plausível. A prova do Agente Comercial cruzada com o gabarito do Agente de Tecnologia devolve 10 respostas completamente erradas, porque os dois têm "GABARITO 4" e o de Tecnologia nem declara A/B/C. E a tabela do caderno 1 diverge da do 4 em **9 das 10** questões de Português: a versão do exemplar decide o gabarito inteiro. E quantos cadernos há não é fixo: o gabarito do BB 2023 tem **cinco** tabelas, e o corte em `GABARITO [1-4]` fazia o caderno 4 — o das três provas do Agente Comercial — ler a tabela 5 em silêncio (na prova A, **0 de 6** respostas conferíveis batiam).
 
 - **Na aferição, `SEM MATERIAL` nunca vira nota baixa**: tópico que jamais foi aprofundado é falha de **cobertura**; assunto escrito que não cobre a questão é falha de **profundidade**. As ações são diferentes — escrever × aprofundar —, então o primeiro sai do denominador da nota. Conhecimentos Bancários tem 15 assuntos para 24 tópicos do mapa; misturar as duas coisas puniria o texto por uma lacuna de planejamento.
 
