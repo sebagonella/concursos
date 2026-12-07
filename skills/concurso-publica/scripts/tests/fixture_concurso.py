@@ -12,10 +12,12 @@ ficou verde por meses (assuntos sob `03-MAPAS-MATERIAS`, caminho que a
 template nunca escrevia, passou a ser esperada pelo parser. Um segundo fixture
 para o deploy seria a terceira vez. Por isso: um só, aqui.
 """
+import contextlib
 import json
 import os
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 # Identidade do aprofundamento principal do fixture. Exportadas porque a suíte
@@ -578,6 +580,85 @@ def montar_base_composta(base: Path) -> dict:
     # homônimo do `edital-original.pdf` que o `_montar_secoes` põe na raiz da seção
     (oficiais / "edital-original.pdf").write_bytes(b"%PDF-1.4 OFICIAL da subpasta")
     return composta
+
+
+# --------------------------------------------------------------------------- #
+# estudo de uma pessoa (`{CARGO}/10-ESTUDO/{PESSOA}/`) — pela planeja e pela simula
+# --------------------------------------------------------------------------- #
+# O estudo não é escrito aqui: o concurso, o perfil, o check-in e o plano saem dos
+# geradores REAIS da concurso-planeja (o `cenario()` da suíte dela, que monta a matriz
+# com o `matriz_prova.py` da prep), e o simulado é MONTADO e CORRIGIDO pela
+# concurso-simula (o `sim_real()` da suíte da planeja, com recortes de verdade quando há
+# poppler). A suíte da publica só pede o que precisa e constrói o site.
+DATA_DO_BUILD = "2026-12-10"          # dentro do primeiro plano (07/12 a 13/12)
+
+
+def _testes_da_irma(skill: str) -> Path | None:
+    aqui = Path(__file__).resolve()
+    for cand in (aqui.parents[3] / skill / "scripts" / "tests",
+                 aqui.parents[4] / "skills" / skill / "scripts" / "tests"):
+        if cand.is_dir():
+            return cand
+    return None
+
+
+def falta_para_o_estudo() -> str | None:
+    """Por que o fixture do estudo não pode ser gerado — ou None, se pode."""
+    for skill, arq in (("concurso-planeja", "test_simulados.py"),
+                       ("concurso-simula", "test_correcao.py")):
+        t = _testes_da_irma(skill)
+        if t is None or not (t / arq).exists():
+            return f"a suíte da {skill} não está ao lado desta skill"
+    return None
+
+
+def _modulos_do_estudo():
+    t = _testes_da_irma("concurso-planeja")
+    for caminho in (t, t.parent):
+        if str(caminho) not in sys.path:
+            sys.path.insert(0, str(caminho))
+    sys.dont_write_bytecode = True
+    import painel                                           # noqa: E402
+    import test_planejar                                    # noqa: E402
+    import test_simulados                                   # noqa: E402
+    return painel, test_planejar, test_simulados
+
+
+@contextlib.contextmanager
+def concurso_com_estudo(publicar: str | None = "sim", corrigir: bool = True,
+                        banco: bool = False, segundo_checkin: bool = True):
+    """Um concurso (BB_2027_PREVISTO, cargo AGENTE-COMERCIAL) com a PESSOA-A cadastrada,
+    o perfil respondido (`publicar_no_site` = `publicar`, ou sem resposta se None), um
+    plano de 07/12 a 13/12 com uma caixa marcada no Obsidian, um segundo check-in que dá
+    outro item como feito por mensagem, o SIM-01 montado (e corrigido, se `corrigir`) e
+    o painel com o `00-PAINEL.json`. `banco` copia o banco de questões da simula para o
+    `_COMUM/11-BANCO-QUESTOES/` do concurso.
+
+    Devolve um objeto com `c` (a pasta do concurso), `pessoa`, `itens` (do plano),
+    `marcado` (o id da caixa marcada) e `pela_mensagem` (o id dado como feito no
+    check-in)."""
+    assert falta_para_o_estudo() is None, falta_para_o_estudo()
+    painel, tp, ts = _modulos_do_estudo()
+    campos = {} if publicar is None else {"publicar_no_site": publicar}
+    with tp.cenario(**campos) as (raiz, c, pessoa):
+        ck1 = tp.novo_checkin(raiz, pessoa, "2026-12-07", "2026-12-13", tp.SEMANA_1)
+        rc, out = tp.planejar_(ck1, "--aplicar")
+        assert rc == 0, out
+        its = tp.itens(pessoa, "2026-12-07--2026-12-13")
+        estudos = [it for it in its if it["tipo"] == "estudo"]
+        marcado, pela_mensagem = estudos[0]["id"], estudos[1]["id"]
+        tp.marcar(pessoa, "2026-12-07--2026-12-13", {marcado: "x 2026-12-08"})
+        if segundo_checkin:
+            tp.novo_checkin(raiz, pessoa, "2026-12-14", "2026-12-20",
+                            {d: "1h" for d in ("2026-12-14", "2026-12-15", "2026-12-16",
+                                               "2026-12-17", "2026-12-18", "2026-12-19",
+                                               "2026-12-20")},
+                            feitos=str(its.index(next(i for i in its if i["id"] == pela_mensagem)) + 1))
+        ts.sim_real(pessoa, corrigir=corrigir, banco_para=c if banco else None)
+        rc, out = tp.rodar(painel, pessoa, "--hoje", DATA_DO_BUILD, "--aplicar")
+        assert rc == 0 and out.get("aplicado_json"), out
+        yield types.SimpleNamespace(raiz=raiz, c=c, pessoa=pessoa, itens=its,
+                                    marcado=marcado, pela_mensagem=pela_mensagem)
 
 
 # Nomes públicos, para quem importa de fora da suíte da skill.

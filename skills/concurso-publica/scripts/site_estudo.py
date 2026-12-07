@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""site_estudo.py — o que o site mostra do estudo de cada pessoa (`{CARGO}/10-ESTUDO/`).
+
+O estudo é por pessoa e é dado pessoal: o site da casa abre em qualquer aparelho da rede,
+sem senha. Por isso nada de uma pessoa é publicado sem um `sim` escrito por ela no perfil
+(`publicar_no_site:: sim`, a pergunta que a `concurso-planeja` faz). Sem a linha, em
+branco ou `não`: a pasta fica de fora, calada. Qualquer outra coisa também fica de fora,
+mas com um aviso — o site não tem a lista de sinônimos da planeja, e a planeja grava
+esta resposta na forma canônica justamente para o site comparar com a palavra.
+
+Do que a pessoa tem, o site leva:
+    o plano do período         `planos/AAAA-MM-DD--AAAA-MM-DD.md` (o que contém a data
+                               do build; sem ele, o último que já começou)
+    o painel                   `00-PAINEL.md`, e os números de `00-PAINEL.json`
+    cada simulado              `caderno.md`, `folha-de-respostas.md`, `resultado.md` e
+                               os `recortes/` que o caderno embute
+
+E nunca: o perfil (rotina e respostas pessoais), os check-ins, nenhum JSON da simula
+(`simulado.json` e `resultado.json`) e nada do banco de questões. O gabarito do simulado
+não está na pasta da pessoa — a simula garante — e o banco (`_COMUM/11-BANCO-QUESTOES/`),
+onde ele está, não é lido aqui.
+
+O progresso NÃO é recalculado: um item do plano conta como feito pela caixa marcada, pelo
+`feitos::` do check-in seguinte ou pelo simulado corrigido, e só a planeja sabe fazer essa
+união. O site lê o resultado dela no `00-PAINEL.json` e junta as caixas marcadas no plano
+(que podem ser mais novas que o painel).
+"""
+from __future__ import annotations
+
+import json
+import re
+import unicodedata
+from datetime import date
+from pathlib import Path
+
+PASTA_ESTUDO = "10-ESTUDO"
+RE_PUBLICAR = re.compile(r"^publicar_no_site::[ \t]*(?P<valor>.*?)[ \t]*$", re.M)
+RE_NOME = re.compile(r"^nome_no_plano::[ \t]*(?P<valor>.*?)[ \t]*$", re.M)
+RE_ITEM_DO_PLANO = re.compile(
+    r"^\s*[-*]\s*\[(?P<x>[^\]])\].*?<!--\s*plano:(?P<id>\d{4}-\d{2}-\d{2}\.\d+)\s*-->")
+RE_PERIODO = re.compile(r"^(\d{4}-\d{2}-\d{2})--(\d{4}-\d{2}-\d{2})$")
+RE_SIM = re.compile(r"^SIM-\d+$")
+EXT_RECORTE = {".png", ".jpg", ".jpeg", ".webp", ".svg"}
+
+# os documentos de um simulado, na ordem em que a página da pessoa os oferece
+DOCS_DO_SIMULADO = (("resultado", "resultado.md", "Resultado"),
+                    ("caderno", "caderno.md", "Caderno"),
+                    ("folha", "folha-de-respostas.md", "Folha de respostas"))
+
+
+def _sem_acento(s: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", s)
+                   if unicodedata.category(c) != "Mn")
+
+
+def escolha_de_publicar(texto_perfil: str) -> str:
+    """`sim`, `nao` ou o valor escrito, normalizado. Linha ausente ou em branco é `nao`:
+    a pergunta é opcional, e o padrão é não publicar."""
+    m = RE_PUBLICAR.search(texto_perfil)
+    if not m:
+        return "nao"
+    v = _sem_acento(m.group("valor")).lower().strip().strip(".!`*_ ")
+    return v or "nao"
+
+
+def _slug(nome: str) -> str:
+    return re.sub(r"[^a-z0-9-]+", "-", _sem_acento(nome).lower()).strip("-") or "pessoa"
+
+
+def _frontmatter(md: Path) -> dict:
+    """Chaves planas do frontmatter (as que a simula grava no resultado)."""
+    try:
+        texto = md.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    m = re.match(r"^---\s*\n(.*?)\n---\s*\n", texto, re.S)
+    saida = {}
+    for linha in (m.group(1).splitlines() if m else []):
+        k, sep, v = linha.partition(":")
+        if sep and not linha.startswith((" ", "\t", "-")):
+            saida[k.strip()] = v.strip().strip('"').strip("'")
+    return saida
+
+
+def _numero(v) -> float | None:
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def marcas_do_plano(md: Path) -> dict[str, bool]:
+    """{id: caixa marcada} das linhas do plano, pelo comentário — nunca pela prosa."""
+    try:
+        texto = md.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    return {m.group("id"): m.group("x") in "xX"
+            for m in map(RE_ITEM_DO_PLANO.match, texto.splitlines()) if m}
+
+
+def _planos(pessoa_dir: Path) -> list[dict]:
+    saida = []
+    for js in sorted((pessoa_dir / "planos").glob("*.json")):
+        m = RE_PERIODO.match(js.stem)
+        if not m:
+            continue
+        try:
+            dados = json.loads(js.read_text(encoding="utf-8"))
+            inicio, fim = date.fromisoformat(m.group(1)), date.fromisoformat(m.group(2))
+        except (OSError, ValueError):
+            continue
+        saida.append({"nome": js.stem, "inicio": inicio, "fim": fim,
+                      "md": js.with_suffix(".md"), "itens": dados.get("itens") or []})
+    return saida
+
+
+def plano_atual(planos: list[dict], hoje: date) -> dict | None:
+    """O que contém `hoje`; sem ele, o último que já começou; sem nenhum começado, o
+    primeiro. O site é uma foto do vault no build: o plano é o do dia do build."""
+    if not planos:
+        return None
+    em_curso = [p for p in planos if p["inicio"] <= hoje <= p["fim"]]
+    if em_curso:
+        return em_curso[-1]
+    comecados = [p for p in planos if p["inicio"] <= hoje]
+    return comecados[-1] if comecados else planos[0]
+
+
+def _simulados(pessoa_dir: Path) -> list[dict]:
+    saida = []
+    raiz = pessoa_dir / "simulados"
+    for d in sorted(raiz.iterdir()) if raiz.is_dir() else []:
+        if not (d.is_dir() and RE_SIM.match(d.name)):
+            continue
+        docs = [{"chave": chave, "rotulo": rotulo, "caminho": str(d / arq)}
+                for chave, arq, rotulo in DOCS_DO_SIMULADO if (d / arq).is_file()]
+        if not any(x["chave"] == "caderno" for x in docs):
+            continue                      # simulado sem caderno não é o que a simula grava
+        recortes = [str(p) for p in sorted((d / "recortes").glob("*"))
+                    if p.is_file() and p.suffix.lower() in EXT_RECORTE]
+        cad = _frontmatter(d / "caderno.md")
+        res = _frontmatter(d / "resultado.md") if (d / "resultado.md").is_file() else {}
+        saida.append({
+            "id": d.name, "slug": d.name.lower(), "docs": docs, "recortes": recortes,
+            "corrigido": bool(res),
+            "questoes": cad.get("questoes"),
+            "escopo": cad.get("escopo"),
+            "feito_em": res.get("feito_em") or None,
+            "pontos": _numero(res.get("pontos")), "maximo": _numero(res.get("maximo")),
+            "percentual": _numero(res.get("percentual")),
+            "passaria": {"true": True, "false": False}.get(str(res.get("passaria")).lower()),
+            "indicativo": str(res.get("indicativo")).lower() == "true",
+        })
+    return saida
+
+
+def _dados_do_painel(pessoa_dir: Path) -> dict | None:
+    try:
+        d = json.loads((pessoa_dir / "00-PAINEL.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return d if isinstance(d, dict) and d.get("tipo") == "painel-de-estudo-dados" else None
+
+
+def coletar_pessoa(pessoa_dir: Path, hoje: date, avisos: list[str], rotulo: str) -> dict | None:
+    """Uma pessoa, se ela escolheu publicar; senão None (e um aviso, se a escolha não é
+    sim nem não)."""
+    perfil = pessoa_dir / "perfil.md"
+    try:
+        texto_perfil = perfil.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    escolha = escolha_de_publicar(texto_perfil)
+    if escolha != "sim":
+        if escolha != "nao":
+            avisos.append(f"{rotulo}: `publicar_no_site:: {escolha}` não é sim nem não — "
+                          "nada desta pessoa foi publicado (grave a resposta com o "
+                          "`perfil.py preencher` da concurso-planeja)")
+        return None
+
+    m = RE_NOME.search(texto_perfil)
+    nome = (m.group("valor").strip() if m else "") or pessoa_dir.name
+    dados = _dados_do_painel(pessoa_dir)
+    painel_md = pessoa_dir / "00-PAINEL.md"
+    if painel_md.is_file() and dados is None:
+        avisos.append(f"{rotulo}: o painel não tem `00-PAINEL.json` (painel anterior à "
+                      "concurso-planeja 0.5.0) — as barras da pessoa ficam de fora até o "
+                      "`painel.py --aplicar`")
+
+    plano = None
+    atual = plano_atual(_planos(pessoa_dir), hoje)
+    if atual is not None and atual["md"].is_file():
+        marcas = marcas_do_plano(atual["md"])
+        do_painel = next((set(p.get("feitos") or []) for p in (dados or {}).get("periodos") or []
+                          if p.get("plano") == atual["nome"]), set())
+        ids = [it["id"] for it in atual["itens"] if it.get("id")]
+        # união: a caixa marcada (pode ser mais nova que o painel) e o que a planeja deu
+        # como feito (check-in e simulado corrigido)
+        feitos = sorted(i for i in ids if marcas.get(i) or i in do_painel)
+        plano = {
+            "nome": atual["nome"], "inicio": atual["inicio"].isoformat(),
+            "fim": atual["fim"].isoformat(), "caminho": str(atual["md"]),
+            "em_curso": atual["inicio"] <= hoje <= atual["fim"],
+            "itens": len(ids), "feitos": feitos,
+            "minutos": sum(int(it.get("minutos") or 0) for it in atual["itens"]),
+            "minutos_feitos": sum(int(it.get("minutos") or 0) for it in atual["itens"]
+                                  if it.get("id") in feitos),
+        }
+
+    return {
+        "pasta": pessoa_dir.name, "slug": _slug(pessoa_dir.name), "nome": nome,
+        "dir": str(pessoa_dir),
+        "painel": str(painel_md) if painel_md.is_file() else None,
+        "dados": dados, "plano": plano, "simulados": _simulados(pessoa_dir),
+    }
+
+
+def coletar_estudo(escopo_dir: Path, hoje: date) -> tuple[list[dict], list[str]]:
+    """As pessoas do escopo que escolheram publicar, e os avisos."""
+    raiz = escopo_dir / PASTA_ESTUDO
+    pessoas: list[dict] = []
+    avisos: list[str] = []
+    if not raiz.is_dir():
+        return pessoas, avisos
+    for d in sorted(raiz.iterdir()):
+        if d.is_dir() and not d.name.startswith((".", "_")):
+            p = coletar_pessoa(d, hoje, avisos, f"{escopo_dir.name}/{PASTA_ESTUDO}/{d.name}")
+            if p:
+                pessoas.append(p)
+    return pessoas, avisos

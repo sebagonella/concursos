@@ -46,7 +46,7 @@ from planeja_comum import (                                 # noqa: E402
 )
 
 SAIDA_OK, SAIDA_DIVERGIU, SAIDA_RECUSADO = 0, 1, 2
-QUESTIONARIO_VERSAO = 1
+QUESTIONARIO_VERSAO = 2
 STATUS_A_RESPONDER, STATUS_RESPONDIDO = "pendente", "ativo"
 RE_CAMPO = re.compile(r"^(?P<id>[a-z][a-z_]*)::[ \t]*(?P<valor>.*?)[ \t]*$")
 RE_LINHA_MATERIA = re.compile(
@@ -73,6 +73,9 @@ class Campo:
     minimo: int = 0
     maximo: int = 0
     so_com_discursiva: bool = False
+    # grava a opção na forma canônica ("sim", não "claro"): quem lê a linha fora desta
+    # skill (o site) compara com a palavra, sem a lista de sinônimos que mora aqui
+    canonico: bool = False
 
 
 @dataclass(frozen=True)
@@ -165,6 +168,17 @@ SECOES: tuple[Secao, ...] = (
         Campo("observacoes", "O que atrapalha ou ajuda o seu estudo? (sono, cansaço, "
               "ansiedade…)", "texto", obrigatorio=False, ajuda="opcional"),
     )),
+    # Por último, para não mudar a numeração das perguntas da versão 1 do questionário.
+    # Opcional e com "não" como padrão: o site da casa abre em qualquer aparelho da rede,
+    # sem senha, e o plano e os simulados são dado pessoal — sem um "sim" escrito, nada
+    # da pessoa vai para lá (a `concurso-publica` lê esta linha e só ela).
+    Secao("Site de estudo", (
+        Campo("publicar_no_site",
+              "Quer ver o seu plano, o painel e os simulados no site de estudo da casa? "
+              "Ele abre em qualquer aparelho ligado à rede de casa, sem senha.", "simnao",
+              SIM_NAO, obrigatorio=False, canonico=True,
+              ajuda="opcional; sem resposta, nada seu vai para o site"),
+    )),
 )
 
 
@@ -219,16 +233,49 @@ def corpo_md(meta: dict, cargo: str) -> str:
         linhas += [f"## {s.titulo}", ""]
         for c in cs:
             n += 1
-            linhas.append(f"**{n}. {_pergunta(c, ctx)}**")
-            dica = _opcoes_legiveis(c, com_valor=True)
-            if c.tipo == "simnao":
-                dica = "`sim` · `não`"
-            extra = " — ".join(x for x in (dica, c.ajuda) if x)
-            if extra:
-                linhas.append(f"Opções: {extra}" if dica else extra[0].upper() + extra[1:])
-            linhas += [f"{c.id}:: ", ""]
+            linhas += _bloco_do_campo(c, n, ctx)
     # só as quebras: `rstrip()` comia o espaço depois do último `campo::`
     return "\n".join(linhas).rstrip("\n") + "\n"
+
+
+def _bloco_do_campo(c: Campo, n: int, ctx: dict, valor: str = "") -> list[str]:
+    """As linhas de uma pergunta na nota: o enunciado numerado, as opções e a linha
+    `campo::`. Uma fonte só para a nota nova e para a pergunta acrescentada depois."""
+    linhas = [f"**{n}. {_pergunta(c, ctx)}**"]
+    dica = _opcoes_legiveis(c, com_valor=True)
+    if c.tipo == "simnao":
+        dica = "`sim` · `não`"
+    extra = " — ".join(x for x in (dica, c.ajuda) if x)
+    if extra:
+        linhas.append(f"Opções: {extra}" if dica else extra[0].upper() + extra[1:])
+    return linhas + [f"{c.id}:: {valor}".rstrip() if valor else f"{c.id}:: ", ""]
+
+
+def _secao_do_campo(cid: str) -> Secao:
+    return next(s for s in SECOES if any(c.id == cid for c in s.campos))
+
+
+def _acrescentar_campo(linhas: list[str], c: Campo, valor: str) -> None:
+    """Põe a pergunta que a nota não tem no fim da seção dela (ou numa seção nova, no
+    fim da nota), com o número seguinte ao maior que a nota já usa. É o caminho de um
+    perfil criado numa versão anterior do questionário: as respostas dadas ficam onde
+    estão, e só a linha que falta é escrita."""
+    numeros = [int(m.group(1)) for l in linhas if (m := re.match(r"^\*\*(\d+)\. ", l))]
+    bloco = _bloco_do_campo(c, max(numeros, default=0) + 1, _contexto({}), valor)
+    titulo = f"## {_secao_do_campo(c.id).titulo}"
+    if titulo in linhas:
+        i = linhas.index(titulo) + 1
+        while i < len(linhas) and not linhas[i].startswith("## "):
+            i += 1
+        while i > 0 and not linhas[i - 1].strip():      # depois do último texto da seção
+            i -= 1
+    else:
+        while linhas and not linhas[-1].strip():
+            linhas.pop()
+        linhas += ["", titulo]
+        i = len(linhas)
+    # a linha em branco que separa a pergunta da seguinte já existe, a não ser no fim
+    linhas[i:i] = [""] + bloco[:-1] + ([] if i < len(linhas) else [""])
 
 
 def texto_para_mensagem(meta: dict, cargo: str) -> str:
@@ -505,6 +552,8 @@ def respostas_brutas(texto: str) -> dict:
 # --------------------------------------------------------------------------- #
 def _valor_escrito(c: Campo, valor) -> str:
     """O valor como ele vai na linha `campo::` — legível para a pessoa e relido igual."""
+    if c.canonico and (v := _casar_opcao(c, str(valor))):
+        return next(o.rotulo for o in c.opcoes if o.valor == v)
     if isinstance(valor, list):
         return ", ".join(str(v) for v in valor)
     return str(valor).strip()
@@ -535,10 +584,17 @@ def planejar_preenchimento(texto: str, respostas: dict, forcar: bool) -> tuple[s
             pos_materia[m.group("id")] = i
 
     erros = []
+    a_acrescentar = []
     for cid, valor in pedidos_campos.items():
         if cid not in pos_campo:
-            erros.append(f"campo {cid!r} não existe neste perfil")
-            continue
+            # pergunta que veio numa versão posterior do questionário: a nota antiga não
+            # tem a linha, e ela é acrescentada. A da discursiva, não — a ausência dela
+            # pode ser o cargo sem discursiva, e isso não se adivinha.
+            c = CAMPO_POR_ID.get(cid)
+            if c is None or c.so_com_discursiva:
+                erros.append(f"campo {cid!r} não existe neste perfil")
+                continue
+            a_acrescentar.append(cid)
         _, problema = normalizar(CAMPO_POR_ID[cid], _valor_escrito(CAMPO_POR_ID[cid], valor), referencia)
         if problema:
             erros.append(f"{cid}: {problema}")
@@ -570,6 +626,8 @@ def planejar_preenchimento(texto: str, respostas: dict, forcar: bool) -> tuple[s
         return status
 
     for cid, valor in pedidos_campos.items():
+        if cid in a_acrescentar:
+            continue
         i = pos_campo[cid]
         atual = RE_CAMPO.match(linhas[i]).group("valor")
         novo = _valor_escrito(CAMPO_POR_ID[cid], valor)
@@ -584,6 +642,12 @@ def planejar_preenchimento(texto: str, respostas: dict, forcar: bool) -> tuple[s
         if "gosta" in v and decidir(f"materia:{mid}:gosta", gosta, str(v["gosta"])) == "A-FAZER":
             gosta = str(v["gosta"])
         linhas[i] = f"| {m.group('nome').strip()} <!-- materia:{mid} --> | {nivel} | {gosta} |"
+    # por último: acrescentar desloca as linhas, e as trocas acima usam as posições lidas
+    for cid in a_acrescentar:
+        novo = _valor_escrito(CAMPO_POR_ID[cid], pedidos_campos[cid])
+        decidir(cid, "", novo)
+        ops[-1]["linha_nova"] = True
+        _acrescentar_campo(linhas, CAMPO_POR_ID[cid], novo)
 
     novo_texto = frente + "\n".join(linhas)
     if any(op["status"] == "A-FAZER" for op in ops):

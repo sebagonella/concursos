@@ -328,7 +328,7 @@ def test_perguntas_tem_uma_fonte_so():
            "o roteiro em JSON tem a numeração da mensagem", r["perguntas"])
     sem = perfil.roteiro(meta_bb(discursiva=False), CARGO)
     checar(len(sem["perguntas"]) == len(r["perguntas"]) - 2
-           and r["perguntas"][-1]["campo"] == sem["perguntas"][-1]["campo"] == "observacoes",
+           and r["perguntas"][-1]["campo"] == sem["perguntas"][-1]["campo"] == "publicar_no_site",
            "sem discursiva, duas perguntas a menos — a numeração muda com o cargo")
 
 
@@ -455,6 +455,88 @@ def test_o_exemplo_de_respostas_do_readme_e_aceito():
         checar(rc == 0 and out["aplicado"], "o exemplo grava sem recusa", out)
         r = perfil.ler(perfil_de(c).read_text(encoding="utf-8"))["respostas"]
         checar(all(r[k] is not None for k in exemplo["campos"]), "e todo campo do exemplo é lido", r)
+
+
+def test_publicar_no_site_e_opcional_e_o_padrao_e_nao():
+    """O site da casa abre sem senha: o plano e os simulados só vão para lá com um "sim"
+    escrito. A pergunta é opcional (o perfil fica completo sem ela) e o que não for sim
+    nem não é pendência, nunca um sim presumido."""
+    with vault() as (_, c):
+        iniciar(c, "PESSOA-A", "--aplicar")
+        p = perfil_de(c)
+        checar("publicar_no_site:: \n" in p.read_text(encoding="utf-8"),
+               "o perfil novo já traz a pergunta, em branco")
+        rc, out = preencher(p, respostas_completas(), "--aplicar")
+        lido = perfil.ler(p.read_text(encoding="utf-8"))
+        checar(rc == 0 and lido["completo"] and lido["respostas"]["publicar_no_site"] is None,
+               "sem resposta, o perfil está completo e o valor é vazio (= não)", lido)
+        texto = p.read_text(encoding="utf-8").replace("publicar_no_site:: ", "publicar_no_site:: talvez")
+        lido = perfil.ler(texto)
+        checar({"campo": "publicar_no_site", "problema": "fora das opções: 'talvez'"} in lido["pendencias"],
+               "resposta fora das opções é pendência", lido["pendencias"])
+        txt = perfil.texto_para_mensagem(meta_bb(), CARGO)
+        checar("SITE DE ESTUDO" in txt and "sem senha" in txt,
+               "a pergunta vai também no texto da mensagem, dizendo que o site não tem senha")
+        # o site compara com a palavra: o "claro" da mensagem é gravado como "sim"
+        rc, out = preencher(p, {"campos": {"publicar_no_site": "claro"}, "materias": {}}, "--aplicar")
+        checar(rc == 0 and "publicar_no_site:: sim\n" in p.read_text(encoding="utf-8"),
+               "a resposta é gravada na forma canônica", out)
+
+
+def test_perfil_da_versao_anterior_ganha_a_linha_que_falta():
+    """Os perfis criados com o questionário 1 não têm a linha `publicar_no_site::`, e o
+    `preencher` recusava campo ausente da nota: a resposta que chegasse por mensagem não
+    teria onde ser gravada. A linha é acrescentada no fim da seção (numa seção nova, se
+    a nota não a tem), e nenhuma resposta dada muda."""
+    with vault() as (_, c):
+        iniciar(c, "PESSOA-A", "--aplicar")
+        p = perfil_de(c)
+        preencher(p, respostas_completas(), "--aplicar")
+        texto = p.read_text(encoding="utf-8")
+        v1 = texto[:texto.index("\n## Site de estudo")] + "\n"
+        p.write_text(v1, encoding="utf-8")
+
+        rc, out = preencher(p, {"campos": {"publicar_no_site": "sim"}, "materias": {}})
+        checar(rc == 0 and not out["aplicado"] and p.read_text(encoding="utf-8") == v1,
+               "sem --aplicar, só simula", out)
+        op = out["operacoes"][0]
+        checar(op["alvo"] == "publicar_no_site" and op["status"] == "A-FAZER" and op["linha_nova"],
+               "a simulação diz que a linha é nova", out)
+
+        rc, out = preencher(p, {"campos": {"publicar_no_site": "sim"}, "materias": {}}, "--aplicar")
+        novo = p.read_text(encoding="utf-8")
+        checar(rc == 0 and out["aplicado"], "grava", out)
+        _, corpo_v1 = planeja_comum.partes(v1)
+        _, corpo_novo = planeja_comum.partes(novo)
+        checar(corpo_novo.startswith(corpo_v1.rstrip("\n")),
+               "tudo o que a nota tinha fica igual; a pergunta entra no fim", corpo_novo[-400:])
+        checar(corpo_novo.endswith("\n## Site de estudo\n\n**20. Quer ver o seu plano, o painel e os "
+                                   "simulados no site de estudo da casa? Ele abre em qualquer aparelho "
+                                   "ligado à rede de casa, sem senha.**\nOpções: `sim` · `não` — "
+                                   "opcional; sem resposta, nada seu vai para o site\n"
+                                   "publicar_no_site:: sim\n"),
+               "numa seção nova, com o número seguinte", corpo_novo[-400:])
+        lido = perfil.ler(novo)
+        checar(lido["respostas"]["publicar_no_site"] == "sim" and lido["completo"],
+               "e é lida como sim", lido)
+
+        # a seção existe, mas sem a pergunta: entra no fim dela, antes da seção seguinte
+        sem_linha = novo.replace("publicar_no_site:: sim\n", "").replace(
+            "## Site de estudo\n", "## Site de estudo\n\nTexto meu.\n\n## Outra coisa minha\n")
+        sem_linha = sem_linha[:sem_linha.index("**20.")]
+        p.write_text(sem_linha, encoding="utf-8")
+        rc, out = preencher(p, {"campos": {"publicar_no_site": "não"}, "materias": {}}, "--aplicar")
+        corpo = p.read_text(encoding="utf-8")
+        checar(rc == 0 and "## Site de estudo\n\nTexto meu.\n\n**20." in corpo
+               and "publicar_no_site:: não\n\n## Outra coisa minha" in corpo,
+               "no fim da seção que já existe", corpo[-500:])
+
+        # a pergunta da discursiva não é acrescentada: a ausência dela pode ser o cargo
+        p.write_text(v1.replace("discursiva_por_semana:: sim\n", ""), encoding="utf-8")
+        antes = p.read_bytes()
+        rc, out = preencher(p, {"campos": {"discursiva_por_semana": "sim"}, "materias": {}}, "--aplicar")
+        checar(rc == 2 and "discursiva_por_semana" in out["mensagem"] and p.read_bytes() == antes,
+               "campo da discursiva ausente continua recusado", out)
 
 
 def test_backup_nunca_dentro_do_vault_nem_do_concurso():

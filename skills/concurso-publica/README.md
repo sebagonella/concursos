@@ -26,7 +26,7 @@ edital) e **Estudo** (os assuntos aprofundados). No Plano, cada tópico traz o l
 do edital e o checklist derivado à vista, e a um clique o material recomendado, as
 pegadinhas da banca, a meta de questões e o que mais o mapa tiver escrito.
 
-Versão atual: **0.29.2** — a pasta `11-BANCO-QUESTOES/` (banco de questões, da `concurso-simula`) entra na árvore conhecida: não gera mais aviso e não é publicada. Na 0.29.1, a `10-ESTUDO/` (estudo por pessoa). O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
+Versão atual: **0.30.0** — a página de estudo de cada pessoa (`{cargo}/estudo/`): o plano do período, os simulados, as barras por matéria e o painel, só de quem escreveu `publicar_no_site:: sim` no perfil, sem gabarito, sem perfil nem check-ins. Na 0.29.2, a pasta `11-BANCO-QUESTOES/` entra na árvore conhecida. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
 que é o que permite ao `deploy.sh` reconstruir todo o build antes de enviar — sem isso,
 concurso construído numa sessão anterior era republicado com o conteúdo daquela data).
 Na 0.13.0: a ficha do aprofundamento mostra onde **cada** fonte foi

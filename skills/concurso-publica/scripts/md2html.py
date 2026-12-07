@@ -110,9 +110,18 @@ def _autolink(m) -> str:
     return f'<a href="{url}">{url}</a>{cauda}'
 
 
+IMAGEM_RE = re.compile(r"\.(png|jpe?g|gif|svg|webp)$", re.IGNORECASE)
+
+# Comentário HTML no meio da linha (já escapado). O de linha inteira é pulado em
+# `converter`; o de fim de linha ficava como texto: o plano de estudo da concurso-planeja
+# fecha cada item com `<!-- plano:ID -->`, que o Obsidian esconde e o site mostrava.
+_COMENTARIO_RE = re.compile(r"[ \t]*&lt;!--.*?--&gt;", re.S)
+
+
 def _inline(texto: str, wikilink_resolver=None) -> str:
     """Aplica formatação inline. O texto JÁ deve estar escapado."""
-    # código inline primeiro (protege o conteúdo do resto)
+    # código inline primeiro (protege o conteúdo do resto — inclusive do removedor de
+    # comentário: "não apague a linha `<!-- tema:… -->`" cita o comentário, não o usa)
     fragmentos: list[str] = []
 
     def _guardar(m):
@@ -120,6 +129,7 @@ def _inline(texto: str, wikilink_resolver=None) -> str:
         return f"\x00{len(fragmentos) - 1}\x00"
 
     texto = re.sub(r"`([^`]+)`", _guardar, texto)
+    texto = _COMENTARIO_RE.sub("", texto)
 
     # wikilinks [[alvo]], [[alvo|rotulo]], [[alvo#secao]], [[alvo#secao|rotulo]]
     def _wiki(m):
@@ -135,7 +145,15 @@ def _inline(texto: str, wikilink_resolver=None) -> str:
             except TypeError:            # resolvedor antigo, de um argumento só
                 href = wikilink_resolver(alvo)
             if href:
-                if ancora:
+                # embed de imagem (`![[…/recortes/q16-1.png]]`) vira a imagem — só onde a
+                # página pediu (`converter(…, embutir_imagens=True)`): no resto do site o
+                # embed continua link, como sempre foi
+                if (m.group(0).startswith("!") and IMAGEM_RE.search(alvo)
+                        and getattr(wikilink_resolver, "embutir_imagens", False)):
+                    return f'<img src="{href}" alt="{rotulo}" loading="lazy">'
+                # o resolvedor que já devolve a âncora (o tópico do mapa vira `#tN` na
+                # página da matéria) sabe melhor que o slug do cabeçalho
+                if ancora and "#" not in href:
                     href = f"{href}#{slug_ancora(ancora)}"
                 return f'<a href="{href}">{rotulo}</a>'
         return f'<span class="wikilink-morto" title="não publicado">{rotulo}</span>'
@@ -197,7 +215,13 @@ def _inline(texto: str, wikilink_resolver=None) -> str:
 # blocos
 # --------------------------------------------------------------------------- #
 def converter(md: str, wikilink_resolver=None, pular_frontmatter=True,
-              prefixo_id="") -> str:
+              prefixo_id="", embutir_imagens=False) -> str:
+    if embutir_imagens and wikilink_resolver:
+        original = wikilink_resolver
+
+        def wikilink_resolver(alvo, ancora=""):
+            return original(alvo, ancora)
+        wikilink_resolver.embutir_imagens = True
     if pular_frontmatter:
         md = re.sub(r"^---\s*\n.*?\n---\s*\n", "", md, count=1, flags=re.DOTALL)
 

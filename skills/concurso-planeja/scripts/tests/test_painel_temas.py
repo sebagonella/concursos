@@ -277,6 +277,53 @@ def test_painel_vem_do_progresso_e_nao_atropela_edicao_a_mao():
         assert "minha anotação" not in p.read_text(encoding="utf-8")
 
 
+def test_painel_grava_os_numeros_em_json_para_o_site():
+    """A página de estudo do site não recalcula o progresso: o "feito" é a união da caixa,
+    do `feitos::` do check-in e do simulado corrigido, e só a planeja sabe fazê-la. Pelas
+    caixas, quem responde por mensagem teria zero para sempre. O JSON traz os números da
+    nota e os ids feitos, e acompanha a nota: com ela em CONFLITO, não é gravado."""
+    import json as _json
+    with cenario() as (raiz, c, pessoa):
+        i, f = periodo("2026-12-07")
+        ck = novo_checkin(raiz, pessoa, i, f, semana(i))
+        planejar_(ck, "--aplicar")
+        its = itens(pessoa, f"{i}--{f}")
+        feitos = [it for it in its if it["tipo"] == "estudo"][:2]
+        marcar(pessoa, f"{i}--{f}", {it["id"]: "x 2026-12-08" for it in feitos})
+        # o segundo check-in dá como feito pela mensagem um item cuja caixa ninguém marcou
+        pela_mensagem = next(it for it in its if it["tipo"] == "estudo" and it not in feitos)
+        numero = its.index(pela_mensagem) + 1
+        i2, f2 = periodo("2026-12-14")
+        novo_checkin(raiz, pessoa, i2, f2, semana(i2), feitos=str(numero))
+        js = pessoa / "00-PAINEL.json"
+        rc, out = rodar(painel, pessoa, "--hoje", "2026-12-14")
+        assert rc == 0 and out["status_json"] == "CRIAR" and not js.exists(), "sem --aplicar, simula"
+        rc, out = rodar(painel, pessoa, "--hoje", "2026-12-14", "--aplicar")
+        assert rc == 0 and out["aplicado_json"], out
+        d = _json.loads(js.read_text(encoding="utf-8"))
+        assert d["tipo"] == "painel-de-estudo-dados" and d["pessoa"] == "PESSOA-A", d
+        [per] = d["periodos"]
+        assert per["plano"] == f"{i}--{f}" and per["itens"] == len(its), per
+        esperados = {it["id"] for it in feitos} | {pela_mensagem["id"]}
+        assert set(per["feitos"]) == esperados and per["itens_feitos"] == 3, \
+            f"os ids feitos são a união da caixa e do check-in: {per['feitos']} != {esperados}"
+        assert per["planejado_min"] == sum(it["minutos"] for it in its)
+        texto = (pessoa / "00-PAINEL.md").read_text(encoding="utf-8")
+        for m in d["por_materia"]:
+            assert f"| {m['unidades_estudadas']} de {m['unidades']} |" in texto, m
+        # nota igual e JSON apagado: só o JSON é gravado de novo
+        js.unlink()
+        rc, out = rodar(painel, pessoa, "--hoje", "2026-12-14", "--aplicar")
+        assert out["status"] == "IGUAL" and out["status_json"] == "CRIAR" and js.exists(), out
+        # nota editada à mão: nenhum dos dois é tocado
+        p = pessoa / "00-PAINEL.md"
+        p.write_text(texto + "\nminha anotação\n", encoding="utf-8")
+        js.write_text("{}", encoding="utf-8")
+        rc, out = rodar(painel, pessoa, "--hoje", "2026-12-14", "--aplicar")
+        assert out["status"] == "CONFLITO" and out["status_json"] == "PULADO", out
+        assert js.read_text(encoding="utf-8") == "{}", "o JSON acompanha a nota em CONFLITO"
+
+
 def test_painel_mostra_a_discursiva_com_o_tema():
     with cenario() as (raiz, c, pessoa):
         gravar_temas(raiz, c, TRES_TEMAS, "--aplicar")

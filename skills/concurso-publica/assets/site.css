@@ -844,3 +844,31 @@ blockquote.callout-caution, blockquote.callout-important { border-left-color: va
   .bussola > .bussola-corpo,
   .afericao > .bussola-corpo { display: block !important; padding-top: 0; }
 }
+
+/* ---------- estudo de cada pessoa (só de quem escolheu publicar) ----------
+   Plano do período, painel e simulados de UMA pessoa. Só leitura: as caixas do plano
+   são a foto do vault (e do check-in) no dia do build. */
+.lista-simulados { list-style: none; padding: 0; margin: .5rem 0 0; }
+.lista-simulados .estudo-sim {
+  display: flex; flex-wrap: wrap; gap: .25rem .9rem; align-items: baseline;
+  padding: .55rem 0; border-top: 1px solid var(--pauta);
+}
+.lista-simulados .estudo-sim:first-child { border-top: 0; }
+.lista-simulados .estudo-sim .meta {
+  font-family: var(--fonte-dado); font-size: .78rem; color: var(--grafite-fraco);
+}
+.lista-simulados .estudo-sim.feito strong { color: var(--confere); }
+.lista-simulados .estudo-sim .ir { margin-left: auto; font-size: .88rem; }
+.estudo-plano h2 .meta {
+  font-family: var(--fonte-dado); font-size: .74rem; font-weight: normal;
+  color: var(--grafite-fraco); margin-left: .5rem;
+}
+.irmaos-simulado { font-size: .88rem; padding-top: .7rem; padding-bottom: .7rem; }
+.doc-simulado img { max-width: 100%; height: auto; display: block; margin: .6rem 0; }
+
+@media print {
+  /* o caderno impresso é a prova: sem a navegação do site em volta */
+  body:has(.doc-simulado) .rodape, .irmaos-simulado { display: none; }
+  .doc-simulado img, .doc-simulado blockquote, .doc-simulado table { break-inside: avoid; }
+  .doc-simulado h2, .doc-simulado h3 { break-after: avoid; }
+}

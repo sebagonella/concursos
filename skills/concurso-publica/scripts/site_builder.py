@@ -26,7 +26,7 @@ import json
 import re
 import shutil
 import sys
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path, PurePosixPath
 
 AQUI = Path(__file__).resolve().parent
@@ -35,6 +35,7 @@ sys.path.insert(0, str(AQUI))
 import md2html  # noqa: E402
 from aprofundamento_id import FONTE_PROPRIA  # noqa: E402
 from site_collector import coletar_concurso, ler_baralho, PRIORIDADES  # noqa: E402
+from site_estudo import RE_ITEM_DO_PLANO  # noqa: E402
 from recursos_notebooklm import RECURSOS  # noqa: E402
 
 ASSETS = AQUI.parent / "assets"
@@ -151,6 +152,12 @@ class Rotas:
         # isso ao basename devolvia o primeiro `edital.pdf` registrado na seção —
         # o da raiz, não o da subpasta citada.
         self._por_caminho: dict[str, str] = {}
+        # Rotas que hospedam um mapa de matéria (a aba Plano). O wikilink para o tópico
+        # do mapa traz o cabeçalho como âncora (`#3. Segurança da informação 🔴`), e o
+        # tópico, na página, tem o id `t3`: o slug do cabeçalho apontaria para um id
+        # que não existe. É a forma dos links do plano de estudo e do resultado do
+        # simulado ("tópicos a rever"), que vão para o tópico certo.
+        self._rotas_de_mapa: set[str] = set()
 
     @classmethod
     def _partes(cls, nome: str) -> list[str]:
@@ -166,6 +173,12 @@ class Rotas:
         partes = self._partes(caminho)
         for i in range(len(partes) - 1):
             self._por_caminho.setdefault("/".join(partes[i:]), rota)
+
+    def registrar_mapa(self, rota: str, caminho: str) -> None:
+        """O mapa é alcançado pelo caminho (o nome `01-lingua-portuguesa` se repete
+        entre versões e escopos), e a âncora numerada vira o id do tópico."""
+        self.registrar_caminho(rota, caminho)
+        self._rotas_de_mapa.add(rota)
 
     def rota_do_caminho(self, alvo: str) -> str | None:
         """O final mais longo do alvo que estiver indexado — o alvo pode vir com o
@@ -227,7 +240,12 @@ class Rotas:
                 destino = self.rota_do_caminho(alvo)
             if not destino:
                 destino = self._por_nome.get(self.chave(alvo))
-            return relativo(destino, rota_atual) if destino else None
+            if not destino:
+                return None
+            topico = re.match(r"\s*(\d+)\.\s", ancora or "")
+            if topico and destino in self._rotas_de_mapa:
+                return f"{relativo(destino, rota_atual)}#t{topico.group(1)}"
+            return relativo(destino, rota_atual)
         return resolver
 
 
@@ -320,18 +338,22 @@ def versao_asset(nome: str) -> str:
 
 
 def pagina(titulo: str, trilha_html: str, corpo: str, rota: str,
-           descricao: str = "") -> str:
+           descricao: str = "", privado: bool = False) -> str:
     """Esqueleto comum. `rota` é o caminho da própria página relativo à raiz do
-    site; o prefixo até os assets sai dela, em vez de ser contado à mão."""
+    site; o prefixo até os assets sai dela, em vez de ser contado à mão.
+
+    `privado`: a página é dado de uma pessoa (o estudo dela) e pede para não ser
+    indexada — o site é da rede de casa, mas não custa nada não convidar buscador."""
     prefixo = prefixo_de(rota)
     ano = datetime.now().strftime("%d/%m/%Y às %H:%M")
+    robots = '\n<meta name="robots" content="noindex, nofollow">' if privado else ""
     return f"""<!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(titulo)}</title>
-{f'<meta name="description" content="{esc(descricao)}">' if descricao else ''}
+{f'<meta name="description" content="{esc(descricao)}">' if descricao else ''}{robots}
 <link rel="stylesheet" href="{prefixo}assets/site.css?v={versao_asset("site.css")}">
 <script>
 /* aplica o tema antes da pintura, para não piscar */
@@ -1950,6 +1972,19 @@ def pagina_escopo(escopo: dict, concurso: str, rotas: "Rotas", rota: str,
   <div class="grade">{"".join(cards)}</div>
 </section>""")
 
+    # o estudo de cada pessoa: só aparece quando alguém escolheu publicar, e não
+    # entra na barra do escopo (o progresso é de cada pessoa)
+    pessoas = escopo.get("estudo") or []
+    if pessoas:
+        href = relativo(f'{PurePosixPath(rota).parent}/estudo/index.html', rota)
+        nomes = ", ".join(p["nome"] for p in pessoas)
+        grupos.append(f"""<section class="grupo grupo-escopo" data-registro="estudo">
+  <header><h2>Estudo de cada pessoa</h2><span class="quantos">{len(pessoas)} pessoa(s)</span></header>
+  <p class="explica">O plano do período, o painel e os simulados de quem escolheu publicar.</p>
+  <ul class="lista-secoes"><li><span class="ordinal">10</span><a href="{esc(href)}">Estudo</a>
+  <span class="meta">{esc(nomes)}</span></li></ul>
+</section>""")
+
     for registro, titulo, explica in (
             ("estudo", "Estudo e planejamento",
              "O que fazer e como treinar."),
@@ -2084,6 +2119,228 @@ def pagina_documento(doc: dict, secao: dict, escopo: dict, concurso: str,
               f'{esc(doc["titulo"])}')
     return pagina(f'{doc["titulo"]} — {nome_legivel(concurso)}', trilha, corpo, rota,
                   doc.get("resumo", ""))
+
+
+# --------------------------------------------------------------------------- #
+# estudo de cada pessoa (`{CARGO}/10-ESTUDO/`) — só de quem escolheu publicar
+# --------------------------------------------------------------------------- #
+# O site mostra; quem marca é o vault (ou a mensagem, transcrita no check-in). Nada
+# aqui tem campo de entrada: as páginas são uma foto do vault no dia do build.
+
+def fmt_min(m: int | None) -> str:
+    """Minutos como a planeja escreve no painel: `45 min`, `2 h`, `5 h 50`."""
+    m = int(m or 0)
+    h, r = divmod(m, 60)
+    if not h:
+        return f"{r} min"
+    return f"{h} h" + (f" {r:02d}" if r else "")
+
+
+def _dm(iso: str | None) -> str:
+    try:
+        return date.fromisoformat(str(iso)[:10]).strftime("%d/%m")
+    except ValueError:
+        return str(iso or "")
+
+
+def _sem_titulo(md: str) -> str:
+    """O documento da pessoa sem o `# Título` que abre o corpo: a página já tem o dela."""
+    md = re.sub(r"^---\s*\n.*?\n---\s*\n", "", md, count=1, flags=re.DOTALL)
+    return re.sub(r"^\s*# .*\n", "", md, count=1)
+
+
+def linhas_da_pessoa(p: dict) -> list[dict]:
+    """As barras de UMA pessoa — nunca somadas à do cargo, que é de todos.
+
+    O "feito" vem da planeja (caixa marcada, `feitos::` do check-in, simulado
+    corrigido): quem responde por mensagem também enche a barra."""
+    linhas = []
+    pl = p.get("plano")
+    if pl:
+        linhas.append({"rotulo": f"Plano de {_dm(pl['inicio'])} a {_dm(pl['fim'])}",
+                       "classe": "tarefa", "feitos": len(pl["feitos"]), "total": pl["itens"],
+                       "sufixo": f"{fmt_min(pl['minutos_feitos'])} de {fmt_min(pl['minutos'])}"})
+    periodos = (p.get("dados") or {}).get("periodos") or []
+    if len(periodos) > 1:
+        linhas.append({"rotulo": f"Todos os {len(periodos)} períodos", "classe": "tarefa",
+                       "feitos": sum(int(x.get("itens_feitos") or 0) for x in periodos),
+                       "total": sum(int(x.get("itens") or 0) for x in periodos),
+                       "sufixo": (f"{fmt_min(sum(int(x.get('feito_min') or 0) for x in periodos))}"
+                                  f" de {fmt_min(sum(int(x.get('planejado_min') or 0) for x in periodos))}")})
+    return linhas
+
+
+def linhas_por_materia_da_pessoa(p: dict) -> list[dict]:
+    return [{"rotulo": m.get("materia") or m.get("materia_id"), "classe": "tarefa",
+             "feitos": m.get("unidades_estudadas") or 0, "total": m.get("unidades") or 0,
+             "sufixo": "unidades estudadas"}
+            for m in (p.get("dados") or {}).get("por_materia") or []]
+
+
+def _plano_com_feitos(md: str, feitos: list[str]) -> str:
+    """O plano com a caixa marcada também para o que a planeja deu como feito por outra
+    via (o check-in, o simulado corrigido). Só a caixa muda; a linha é a do vault."""
+    feitos = set(feitos)
+    saida = []
+    for linha in md.split("\n"):
+        m = RE_ITEM_DO_PLANO.match(linha)
+        if m and m.group("id") in feitos and m.group("x") == " ":
+            linha = re.sub(r"\[ \]", "[x]", linha, count=1)
+        saida.append(linha)
+    return "\n".join(saida)
+
+
+def _trilha_estudo(concurso: str, escopo: dict, rota: str, rota_capa: str,
+                   rota_escopo: str, *meio: tuple[str, str], fim: str) -> str:
+    partes = [f'<a href="{relativo(rota_capa, rota)}">{esc(nome_legivel(concurso))}</a>',
+              f'<a href="{relativo(rota_escopo, rota)}">{esc(nome_escopo(escopo["nome"]))}</a>']
+    partes += [f'<a href="{relativo(r, rota)}">{esc(rot)}</a>' for r, rot in meio]
+    return " › ".join(partes + [esc(fim)])
+
+
+def _situacao_do_simulado(sim: dict) -> str:
+    if not sim["corrigido"]:
+        q = f'{sim["questoes"]} questões · ' if sim.get("questoes") else ""
+        return f"{q}ainda não corrigido"
+    partes = []
+    if sim.get("feito_em"):
+        partes.append(f'feito em {_dm(sim["feito_em"])}')
+    if sim.get("pontos") is not None and sim.get("maximo"):
+        pct = f' ({sim["percentual"]:g}%)' if sim.get("percentual") is not None else ""
+        partes.append(f'{sim["pontos"]:g} de {sim["maximo"]:g}{pct}')
+    if sim.get("passaria") is not None:
+        partes.append(("passaria" if sim["passaria"] else "não passaria")
+                      + (" (indicativo)" if sim.get("indicativo") else ""))
+    return " · ".join(partes)
+
+
+def pagina_estudo_indice(escopo: dict, concurso: str, rota: str, rota_escopo: str,
+                         rota_capa: str) -> str:
+    cards = []
+    for p in escopo["estudo"]:
+        href = relativo(rota_irma(rota, p["slug"]), rota)
+        pl = p.get("plano")
+        meta = (f'plano de {_dm(pl["inicio"])} a {_dm(pl["fim"])}'
+                + (" (em curso)" if pl["em_curso"] else "")) if pl else "ainda sem plano"
+        n_sim = len(p["simulados"])
+        if n_sim:
+            meta += f" · {n_sim} simulado(s)"
+        cards.append(f"""<a class="item" href="{esc(href)}">
+  <h3>{esc(p["nome"])}</h3>
+  <div class="meta">{esc(meta)}</div>
+  {medidor(linhas_da_pessoa(p), compacto=True)}
+</a>""")
+    corpo = f"""<div class="papel">
+  <div class="sobrancelha">{esc(nome_legivel(concurso))} · {esc(nome_escopo(escopo["nome"]))}</div>
+  <h1>Estudo de cada pessoa</h1>
+  <p class="explica">O plano do período, o painel e os simulados de quem escolheu, no
+  perfil, ver o próprio estudo aqui. O progresso de cada pessoa é só dela: não entra na
+  barra do cargo.</p>
+</div>
+<section class="grupo grupo-escopo" style="margin-top:1.25rem">
+  <div class="grade">{"".join(cards)}</div>
+</section>"""
+    trilha = _trilha_estudo(concurso, escopo, rota, rota_capa, rota_escopo, fim="Estudo")
+    return pagina(f"Estudo — {nome_escopo(escopo['nome'])} — {nome_legivel(concurso)}",
+                  trilha, corpo, rota, privado=True)
+
+
+def pagina_estudo_pessoa(p: dict, escopo: dict, concurso: str, rotas: "Rotas", rota: str,
+                         rota_indice: str, rota_escopo: str, rota_capa: str) -> str:
+    resolver = rotas.resolvedor(rota)
+    pl = p.get("plano")
+    blocos = []
+
+    if pl:
+        md = _plano_com_feitos(Path(pl["caminho"]).read_text(encoding="utf-8"), pl["feitos"])
+        quando = "em curso" if pl["em_curso"] else "o mais recente"
+        blocos.append(f"""<section class="papel estudo-plano">
+  <h2 id="plano">Plano de {esc(_dm(pl["inicio"]))} a {esc(_dm(pl["fim"]))}
+  <span class="meta">{esc(quando)}</span></h2>
+  {md2html.converter(_sem_titulo(md), wikilink_resolver=resolver, prefixo_id="plano-")}
+</section>""")
+    else:
+        blocos.append('<section class="papel"><h2 id="plano">Plano</h2>'
+                      '<p>Ainda não há plano: ele sai do primeiro check-in.</p></section>')
+
+    if p["simulados"]:
+        itens = []
+        for sim in p["simulados"]:
+            links = " · ".join(
+                f'<a href="{esc(relativo(rota_irma(rota, sim["slug"], d["chave"]), rota))}">'
+                f'{esc(d["rotulo"])}</a>' for d in sim["docs"])
+            estado = "feito" if sim["corrigido"] else "aberto"
+            itens.append(f'<li class="estudo-sim {estado}"><strong>{esc(sim["id"])}</strong>'
+                         f'<span class="meta">{esc(_situacao_do_simulado(sim))}</span>'
+                         f'<span class="ir">{links}</span></li>')
+        blocos.append(f"""<section class="papel">
+  <h2 id="simulados">Simulados</h2>
+  <p class="explica">O gabarito não fica aqui: a correção vem depois de mandar as
+  respostas (pela folha no Obsidian ou por mensagem).</p>
+  <ul class="lista-simulados">{"".join(itens)}</ul>
+</section>""")
+
+    por_materia = medidor(linhas_por_materia_da_pessoa(p))
+    if por_materia:
+        blocos.append(f"""<section class="papel">
+  <h2 id="por-materia">Por matéria</h2>
+  <p class="explica">Unidades do conteúdo da prova já estudadas (pelo plano).</p>
+  {por_materia}
+</section>""")
+
+    if p.get("painel"):
+        md = Path(p["painel"]).read_text(encoding="utf-8")
+        blocos.append(f"""<section class="papel">
+  <h2 id="painel">Painel</h2>
+  {md2html.converter(_sem_titulo(md), wikilink_resolver=resolver, prefixo_id="painel-")}
+</section>""")
+
+    corpo = f"""<div class="papel">
+  <div class="sobrancelha">{esc(nome_legivel(concurso))} · {esc(nome_escopo(escopo["nome"]))}</div>
+  <h1>{esc(p["nome"])}</h1>
+  {medidor(linhas_da_pessoa(p))}
+  <p class="meta">Só leitura: o que se marca é no vault ou no check-in por mensagem. Esta
+  página mostra o vault como estava em {datetime.now():%d/%m/%Y}.</p>
+</div>
+{"".join(f'<div style="margin-top:1rem">{b}</div>' for b in blocos)}"""
+    trilha = _trilha_estudo(concurso, escopo, rota, rota_capa, rota_escopo,
+                            (rota_indice, "Estudo"), fim=p["nome"])
+    return pagina(f'{p["nome"]} — {nome_legivel(concurso)}', trilha, corpo, rota,
+                  privado=True)
+
+
+def pagina_estudo_doc(item: dict, concurso: str, rotas: "Rotas", rota: str) -> str:
+    """Caderno, folha de respostas ou resultado de um simulado: a nota do vault, com os
+    recortes da prova embutidos como imagem."""
+    doc, sim, p = item["doc"], item["simulado"], item["pessoa"]
+    md = Path(doc["caminho"]).read_text(encoding="utf-8")
+    corpo_html = md2html.converter(md, wikilink_resolver=rotas.resolvedor(rota),
+                                   embutir_imagens=True)
+    base_sim = PurePosixPath(rota).parent.parent
+    # sem f-string dentro de f-string com as mesmas aspas: só o Python 3.12 aceita (o CI é 3.11)
+    def _irmao(d):
+        if d["chave"] == doc["chave"]:
+            return f'<strong>{esc(d["rotulo"])}</strong>'
+        href = relativo(str(base_sim / d["chave"] / "index.html"), rota)
+        return f'<a href="{esc(href)}">{esc(d["rotulo"])}</a>'
+    irmaos = " · ".join(_irmao(d) for d in sim["docs"])
+    corpo = (f'<nav class="papel irmaos-simulado">{esc(sim["id"])}: {irmaos}</nav>'
+             f'<article class="papel doc-simulado doc-{esc(doc["chave"])}">{corpo_html}</article>')
+    trilha = _trilha_estudo(concurso, item["escopo"], rota, item["rota_capa"],
+                            item["rota_escopo"], (item["rota_indice"], "Estudo"),
+                            (item["rota_pessoa"], p["nome"]),
+                            fim=f'{sim["id"]} · {doc["rotulo"]}')
+    return pagina(f'{sim["id"]} · {doc["rotulo"]} — {p["nome"]}', trilha, corpo, rota,
+                  privado=True)
+
+
+def copiar_recortes(p: dict, destino: Path, rota_pessoa: str) -> None:
+    """As figuras e tabelas que o caderno embute, ao lado das páginas do simulado."""
+    for sim in p["simulados"]:
+        for recorte in sim["recortes"]:
+            alvo = destino / PurePosixPath(rota_pessoa).parent / sim["slug"] / "recortes" / Path(recorte).name
+            alvo.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(recorte, alvo)
 
 
 def fmt_valor(campo: str, v) -> str:
@@ -2376,6 +2633,17 @@ def montar_rotas(modelo: dict, slug_conc: str) -> tuple[Rotas, list[dict]]:
             rota_mat = f'{slug_conc}/{esc_slug}/materias/{materia["slug"]}/index.html'
             rotas.registrar(rota_mat, materia["slug"],
                             f'00-INDICE-{materia["slug"]}')
+            # o mapa mora na matéria do escopo que o guarda; a que o empresta
+            # (`mapa_em`) mostra o mesmo, mas o link vai para o dono
+            if materia.get("mapa") and not materia.get("mapa_em"):
+                mapa_md = materia["mapa"].get("caminho")
+                if mapa_md:
+                    try:
+                        rel = PurePosixPath(Path(mapa_md).as_posix()).relative_to(
+                            PurePosixPath(Path(modelo.get("dir") or "").as_posix()))
+                        rotas.registrar_mapa(rota_mat, f'{modelo["concurso"]}/{rel.as_posix()}')
+                    except ValueError:
+                        pass
             plano.append({"rota": rota_mat, "tipo": "materia", "materia": materia,
                           "escopo": escopo, "rota_escopo": rota_esc,
                           "rota_capa": rota_capa})
@@ -2390,13 +2658,17 @@ def montar_rotas(modelo: dict, slug_conc: str) -> tuple[Rotas, list[dict]]:
                 nomes = [assunto["slug"]] + [Path(a["resumo_md"]).stem for a in aprofs]
                 rotas.registrar(rota_a, *nomes)
 
+                # o quiz (e o id `flashcards`) só existe se algum baralho tem cartão;
+                # sem nenhum, a âncora não teria alvo e o link cai na página
+                tem_quiz = any((ap.get("flashcards") or {}).get("n_cards") for ap in aprofs)
                 for ap in aprofs:
                     # 2ª classe — artefato embutido: flashcards não são página,
                     # então o wikilink do baralho vai para a âncora do quiz
                     for chave in ("obsidian", "anki"):
                         fc = (ap.get("flashcards") or {}).get(chave)
                         if fc:
-                            rotas.registrar(rota_a, fc, ancora="flashcards")
+                            rotas.registrar(rota_a, fc,
+                                            ancora="flashcards" if tem_quiz else "")
                     # Mídia NÃO entra: o site não a copia, então não há rota a
                     # registrar. A 3ª classe (arquivo copiado) é só a dos anexos
                     # das seções, registrados acima.
@@ -2413,6 +2685,37 @@ def montar_rotas(modelo: dict, slug_conc: str) -> tuple[Rotas, list[dict]]:
                     plano.append({"rota": rota_nb, "tipo": "notebooklm",
                                   "assunto": assunto, "materia": materia,
                                   "rota_assunto": rota_a, "rota_capa": rota_capa})
+
+        # estudo de cada pessoa que escolheu publicar. Só pelo CAMINHO, nunca pelo
+        # nome: `caderno`, `resultado` e `folha-de-respostas` existem em cada simulado
+        # de cada pessoa, e o índice de nomes daria o primeiro a quem pedisse qualquer um
+        pessoas = escopo.get("estudo") or []
+        if pessoas:
+            rota_idx = f"{slug_conc}/{esc_slug}/estudo/index.html"
+            rotas.marcar(rota_idx)
+            plano.append({"rota": rota_idx, "tipo": "estudo-indice", "escopo": escopo,
+                          "rota_escopo": rota_esc, "rota_capa": rota_capa})
+            for p in pessoas:
+                rota_p = f"{slug_conc}/{esc_slug}/estudo/{p['slug']}/index.html"
+                rotas.marcar(rota_p)
+                for caminho in (p.get("painel"), (p.get("plano") or {}).get("caminho")):
+                    if caminho:
+                        por_caminho(rota_p, caminho)
+                for sim in p["simulados"]:
+                    base_sim = f"{slug_conc}/{esc_slug}/estudo/{p['slug']}/{sim['slug']}"
+                    for doc in sim["docs"]:
+                        rota_d = f"{base_sim}/{doc['chave']}/index.html"
+                        rotas.marcar(rota_d)
+                        por_caminho(rota_d, doc["caminho"])
+                        plano.append({"rota": rota_d, "tipo": "estudo-doc", "doc": doc,
+                                      "simulado": sim, "pessoa": p, "escopo": escopo,
+                                      "rota_pessoa": rota_p, "rota_indice": rota_idx,
+                                      "rota_escopo": rota_esc, "rota_capa": rota_capa})
+                    for recorte in sim["recortes"]:
+                        por_caminho(f"{base_sim}/recortes/{Path(recorte).name}", recorte)
+                plano.append({"rota": rota_p, "tipo": "estudo-pessoa", "pessoa": p,
+                              "escopo": escopo, "rota_indice": rota_idx,
+                              "rota_escopo": rota_esc, "rota_capa": rota_capa})
     return rotas, plano
 
 
@@ -2488,6 +2791,16 @@ def construir(modelo: dict, destino: Path, com_raiz: bool = True) -> dict:
         elif tipo == "notebooklm":
             html_pag = pagina_notebooklm(item["assunto"], item["materia"], concurso,
                                          rotas, rota, item["rota_assunto"], rota_capa)
+        elif tipo == "estudo-indice":
+            html_pag = pagina_estudo_indice(item["escopo"], concurso, rota,
+                                            item["rota_escopo"], rota_capa)
+        elif tipo == "estudo-pessoa":
+            html_pag = pagina_estudo_pessoa(item["pessoa"], item["escopo"], concurso,
+                                            rotas, rota, item["rota_indice"],
+                                            item["rota_escopo"], rota_capa)
+            copiar_recortes(item["pessoa"], destino, rota)
+        elif tipo == "estudo-doc":
+            html_pag = pagina_estudo_doc(item, concurso, rotas, rota)
         else:
             html_pag = pagina_assunto(item["assunto"], item["materia"], concurso,
                                       rotas, rota,
@@ -2553,6 +2866,9 @@ def main():
     ap.add_argument("--modelo", type=Path, default=None,
                     help="usar um site-model.json já coletado")
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--hoje", type=date.fromisoformat, default=None,
+                    help="data que escolhe o plano do período de cada pessoa "
+                         "(padrão: hoje)")
     args = ap.parse_args()
 
     if args.modelo:
@@ -2561,7 +2877,7 @@ def main():
         if not args.concurso_dir.is_dir():
             sys.stderr.write(f"ERRO: não é diretório: {args.concurso_dir}\n")
             sys.exit(1)
-        modelo = coletar_concurso(args.concurso_dir)
+        modelo = coletar_concurso(args.concurso_dir, args.hoje)
     else:
         sys.stderr.write("ERRO: informe --concurso-dir ou --modelo\n")
         sys.exit(1)

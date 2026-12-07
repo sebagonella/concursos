@@ -1,7 +1,7 @@
 ---
 name: concurso-publica
-version: 0.29.2
-description: Use quando o usuário quiser transformar a estrutura de um concurso já gerada no vault (pelas skills concurso-prep e concurso-aprofunda) em um site estático navegável para uso local/rede doméstica. Publica TODO o conteúdo abaixo da pasta do concurso, espelhando a organização do vault (COMUM e um galho por cargo) - edital e análise da banca, cronograma, mapas de matéria, materiais e leis baixadas, histórico, sinergia, discursiva, títulos, o radar de notícias e o aprofundamento. Cada matéria tem duas visões (Plano, do mapa do edital, e Estudo, dos assuntos aprofundados); no Plano, cada tópico leva o literal do edital, os subtópicos derivados, o material recomendado, as pegadinhas da banca, a meta de questões e as seções que o mapa tiver além dessas. Cada assunto tem os seis recursos do NotebookLM (resumo em áudio, resumo em vídeo, mapa mental, cartões de estudo, teste e relatório) a um clique, por link para o notebook — nenhuma mídia é copiada para o site —, flashcards como quiz e uma página com os prompts do pacote NotebookLM prontos para copiar. O site é só leitura. Triggers - "publicar o concurso como site", "gerar páginas web do concurso", "site do vault", "ver o material no navegador", "montar o site de estudo", "levar os mapas de matéria para a web", "ver as pegadinhas da banca no site", "publicar o pacote do NotebookLM".
+version: 0.30.0
+description: Use quando o usuário quiser transformar a estrutura de um concurso já gerada no vault (pelas skills concurso-prep e concurso-aprofunda) em um site estático navegável para uso local/rede doméstica. Publica TODO o conteúdo abaixo da pasta do concurso, espelhando a organização do vault (COMUM e um galho por cargo) - edital e análise da banca, cronograma, mapas de matéria, materiais e leis baixadas, histórico, sinergia, discursiva, títulos, o radar de notícias e o aprofundamento. Cada matéria tem duas visões (Plano, do mapa do edital, e Estudo, dos assuntos aprofundados); no Plano, cada tópico leva o literal do edital, os subtópicos derivados, o material recomendado, as pegadinhas da banca, a meta de questões e as seções que o mapa tiver além dessas. Cada assunto tem os seis recursos do NotebookLM (resumo em áudio, resumo em vídeo, mapa mental, cartões de estudo, teste e relatório) a um clique, por link para o notebook — nenhuma mídia é copiada para o site —, flashcards como quiz e uma página com os prompts do pacote NotebookLM prontos para copiar. De quem escolheu no perfil, publica também a página de estudo (plano do período, painel e simulados, sem gabarito). O site é só leitura. Triggers - "publicar o concurso como site", "gerar páginas web do concurso", "site do vault", "ver o material no navegador", "montar o site de estudo", "levar os mapas de matéria para a web", "ver as pegadinhas da banca no site", "publicar o pacote do NotebookLM", "ver o plano da X no site", "página de estudo no site".
 ---
 
 # concurso-publica
@@ -43,7 +43,24 @@ out/site/
     │           ├── index.html            aprofundamento (abas por fonte/nível)
     │           └── notebooklm/index.html  pacote: fontes + prompts com copiar
     └── {cargo}/                          idem, mais cronograma/, discursiva/, titulos/
+        └── estudo/                       só com o `sim` da pessoa no perfil (ver abaixo)
+            ├── index.html                as pessoas que escolheram publicar
+            └── {apelido}/
+                ├── index.html            plano do período, simulados, barras, painel
+                └── sim-01/{resultado,caderno,folha}/   + recortes/ do caderno
 ```
+
+**O estudo de uma pessoa só vai ao site com o `sim` dela.** A pasta
+`{CARGO}/10-ESTUDO/{PESSOA}/` é da `concurso-planeja` e é dado pessoal, e o site da casa
+abre sem senha. A página da pessoa só existe com `publicar_no_site:: sim` no perfil.
+Sem a linha, em branco ou `não`: nada, calado. Outro valor: nada, e uma linha em `avisos`.
+O plano mostrado é o do período que contém a data do build (`--hoje`, padrão hoje). Se
+nenhum está em curso, é o último que já começou. Um item aparece feito se a caixa está
+marcada **ou** se o `00-PAINEL.json` da planeja o dá como feito, por check-in ou por
+simulado corrigido: o site não recalcula o progresso. Os links do plano e dos tópicos a
+rever vão para o tópico na aba Plano da matéria (`#tN`). O caderno embute os recortes da
+prova e imprime limpo. **Nunca** vão para o site o perfil, os check-ins, nenhum `.json`
+nem o banco de questões, onde está o gabarito. A barra da pessoa não entra na do cargo.
 
 O caminho espelha a organização do vault (`_COMUM` e um galho por cargo). Seção com
 um documento só e sem anexo **é** o documento — índice de um item é página inútil.
@@ -266,6 +283,7 @@ Para as duas aparecerem certas, as duas precisam ser construídas: publique a of
 
 - `site_collector.py` — varre o concurso e monta o modelo do site
 - `site_builder.py` — gera as páginas HTML, com os recursos do NotebookLM por link e o quiz de flashcards
+- `site_estudo.py` — lê o estudo de quem escolheu publicar (`10-ESTUDO/`): o plano do período, o painel e os simulados
 - `recursos_notebooklm.py` — tabela dos seis recursos e regra do endereço (cópia sincronizada da `concurso-aprofunda`)
 - `md2html.py` — conversor Markdown→HTML próprio (sem dependências; o site roda offline)
 - `tests/test_smoke.py` — suíte standalone
@@ -275,6 +293,7 @@ Para as duas aparecerem certas, as duas precisam ser construídas: publique a of
 ```bash
 python scripts/site_builder.py --concurso-dir <.../SEDES_2026> --out out/site
 # abrir out/site/index.html, ou servir: python -m http.server -d out/site
+# --hoje AAAA-MM-DD escolhe o plano do período de cada pessoa (padrão: hoje)
 ```
 
 Saída: capa do concurso → índice por matéria → página por assunto (resumo renderizado,
@@ -317,5 +336,6 @@ Em `deploy/`: ambiente Docker para servir o site em `concursos.casa:8099`.
 
 ## Fora de escopo desta versão
 
-Backend, login, sincronização site→vault, qualquer marcação ou edição pelo site,
+Backend, login, sincronização site→vault, qualquer marcação ou edição pelo site
+(inclusive na página de estudo: a pessoa marca no Obsidian ou responde o check-in),
 iframe do NotebookLM, hospedagem ou cópia de mídia, PWA/offline-first.

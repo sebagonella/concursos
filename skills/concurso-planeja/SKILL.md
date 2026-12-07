@@ -1,6 +1,6 @@
 ---
 name: concurso-planeja
-version: 0.4.0
+version: 0.5.0
 description: >
   Use quando o usuário quiser montar o PLANO DE ESTUDO de uma pessoa para um concurso que
   já tem pasta no vault — começando pelo cadastro de quem vai estudar e pelo questionário
@@ -90,7 +90,11 @@ Entregue o texto ao dono, que manda à pessoa. Quem usa o Obsidian pode responde
    `perfil.py questionario --concurso-dir <CONCURSO> --cargo <CARGO> --json`.
 2. Transcreva a resposta colada num JSON, **com as palavras da pessoa**:
    `{"campos": {"horas_semana": "de 5 a 10 h", …}, "materias": {"<materia_id>": {"nivel": 2, "gosta": "sim"}}}`.
-   A nota guarda o que a pessoa escreveu; quem normaliza é a leitura.
+   A nota guarda o que a pessoa escreveu; quem normaliza é a leitura. A exceção é
+   `publicar_no_site` (a última pergunta, opcional): é gravada como `sim` ou `não`,
+   porque quem a lê é o site. Sem um sim claro da pessoa, deixe fora do JSON — sem a
+   resposta, nada dela vai para o site. Perfil criado antes da pergunta (questionário 1)
+   não tem a linha: o `preencher` a acrescenta no fim, sem tocar no resto.
 3. **Não adivinhe.** Resposta ambígua, ausente ou fora das opções fica fora do JSON e vira
    pergunta de volta ao dono. Nível de matéria só de 0 a 3.
 4. Simule: `perfil.py preencher <perfil.md> --respostas <arquivo.json>`. O JSON lista cada
@@ -201,8 +205,14 @@ Depois de cada plano gravado (o JSON do `planejar.py` traz o comando em `proximo
 
 ```bash
 python3 scripts/painel.py <…/10-ESTUDO/APELIDO>            # simula
-python3 scripts/painel.py <…/10-ESTUDO/APELIDO> --aplicar  # grava 00-PAINEL.md
+python3 scripts/painel.py <…/10-ESTUDO/APELIDO> --aplicar  # grava 00-PAINEL.md e 00-PAINEL.json
 ```
+
+O `00-PAINEL.json` traz os mesmos números em dado, para o site: é dele que a página de
+estudo da `concurso-publica` tira as barras e o que conta como feito. Ela não refaz a
+conta pelas caixas, e por isso quem responde por mensagem também aparece com o que fez.
+Painel anterior à 0.5.0 não tem o JSON: rode o `painel.py --aplicar`, que grava só o JSON
+quando a nota já está igual.
 
 O painel é derivado dos planos, dos check-ins e dos simulados: tempo declarado, planejado
 e feito por período; sessões, unidades e revisões por matéria; a nota de cada simulado

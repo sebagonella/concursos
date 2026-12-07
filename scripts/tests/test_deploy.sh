@@ -619,6 +619,42 @@ else
   fail "site_publicado_nao_depende_de_arquivo_oculto" "$(cat "$TMP/ocultos.log")"
 fi
 
+# ===========================================================================
+# A página de estudo de uma pessoa vai junto quando OUTRO concurso é publicado
+# ===========================================================================
+# O deploy reconstrói o build inteiro a partir dos manifestos. A página de estudo é
+# lida do vault a cada build (o plano do período, o painel), e um concurso construído
+# noutro dia não pode ir com a página daquele dia, nem perdê-la. O concurso com estudo
+# sai dos geradores reais da planeja e da simula (o mesmo fixture da suíte da publica).
+GAMA="$VAULT/BB_2027_PREVISTO"
+if python3 - "$FIXTURE" "$GAMA" <<'PY' > "$TMP/estudo.log" 2>&1
+import shutil, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from fixture_concurso import concurso_com_estudo, falta_para_o_estudo
+if falta_para_o_estudo():
+    print(falta_para_o_estudo()); sys.exit(3)
+with concurso_com_estudo() as e:
+    shutil.copytree(e.c, sys.argv[2])
+PY
+then
+  rodar_deploy --concurso-dir "$GAMA" --so-build
+  rm -rf "$BUILD/bb_2027_previsto/agente-comercial/estudo"   # como se fosse build velho
+  rodar_deploy --concurso-dir "$ALFA"
+  pagina="$BUILD/bb_2027_previsto/agente-comercial/estudo/pessoa-a/index.html"
+  if [[ -f "$pagina" ]] && grep -q 'id="plano"' "$pagina" \
+     && [[ -f "$BUILD/bb_2027_previsto/agente-comercial/estudo/pessoa-a/sim-01/caderno/index.html" ]]; then
+    ok "deploy_de_outro_concurso_reconstroi_a_pagina_de_estudo"
+  else
+    fail "deploy_de_outro_concurso_reconstroi_a_pagina_de_estudo" "$(tail -20 "$TMP/saida.log")"
+  fi
+  rm -rf "$GAMA" "$BUILD/bb_2027_previsto"
+elif [[ $? -eq 3 ]]; then
+  echo "  PULADO deploy_de_outro_concurso_reconstroi_a_pagina_de_estudo: $(cat "$TMP/estudo.log")"
+else
+  fail "deploy_de_outro_concurso_reconstroi_a_pagina_de_estudo" "$(cat "$TMP/estudo.log")"
+fi
+
 echo ""
 TOTAL=$((PASSES + FALHAS))
 if [[ "$FALHAS" -eq 0 ]]; then

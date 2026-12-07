@@ -50,6 +50,7 @@ import json
 import re
 import sys
 import unicodedata
+from datetime import date
 from pathlib import Path
 from typing import NamedTuple
 
@@ -63,6 +64,7 @@ from aprofundamento_id import (  # noqa: E402
     # tipo de ambiguidade que se paga meses depois.
     nome_legivel as nome_da_fonte,
 )
+from site_estudo import coletar_estudo  # noqa: E402
 from recursos_notebooklm import (  # noqa: E402
     RECURSOS, CHAVES, chave_link, ler_estado, link_invalido, recurso_da_secao,
 )
@@ -1162,10 +1164,13 @@ ARVORE = (
     Entrada("escopo", "09-RADAR/", "concurso-radar", True, "seção Radar",
             ("09", "Radar", "radar", "consulta", "radar")),
     # o estudo é por pessoa: as caixas dos planos são o progresso de UMA pessoa, e
-    # somá-las à barra do cargo misturaria duas pessoas que estudam o mesmo cargo
+    # somá-las à barra do cargo misturaria duas pessoas que estudam o mesmo cargo. Não
+    # é seção (não varre a pasta): a página de cada pessoa é montada à parte, por
+    # `site_estudo`, e só de quem escreveu `publicar_no_site:: sim` no perfil
     Entrada("escopo", "10-ESTUDO/", "concurso-planeja", False,
             "estudo por pessoa (perfil, planos, simulados): dado pessoal, fora da barra "
-            "do cargo; a página de estudo por pessoa ainda não existe"),
+            "do cargo; vira a página de estudo só de quem escolheu publicar no perfil "
+            "(plano do período, painel e simulados — nunca o perfil nem os check-ins)"),
     # o banco é dado de trabalho (um JSON por prova) e um resumo que se lê no vault; a
     # página de simulado é que vai mostrá-lo, e ela ainda não existe
     Entrada("escopo", "11-BANCO-QUESTOES/", "concurso-simula", False,
@@ -1778,7 +1783,10 @@ def progresso_do_status(escopo_dir: Path) -> dict:
     return {"total": 0, "feitos": 0}
 
 
-def coletar_escopo(escopo_dir: Path) -> dict:
+_AVISOS_ESTUDO: list[str] = []
+
+
+def coletar_escopo(escopo_dir: Path, hoje: date | None = None) -> dict:
     """Um escopo: `_COMUM` ou um cargo, com suas seções e suas matérias."""
     nome = escopo_dir.name
     secoes = []
@@ -1852,6 +1860,9 @@ def coletar_escopo(escopo_dir: Path) -> dict:
     materias.sort(key=lambda m: m["slug"])
 
     secoes.sort(key=lambda s: (s["ordinal"], s["slug"]))
+    # fora da barra do escopo, de propósito: o progresso é de cada pessoa
+    estudo, avisos_estudo = coletar_estudo(escopo_dir, hoje or date.today())
+    _AVISOS_ESTUDO.extend(avisos_estudo)
     escopo = {
         "tipo": "comum" if nome.upper() in ("_COMUM", "COMUM") else "cargo",
         "nome": nome,
@@ -1863,6 +1874,7 @@ def coletar_escopo(escopo_dir: Path) -> dict:
         "progresso_documentos": somar_progressos(
             *[d["progresso"] for s in secoes for d in s["documentos"]]),
         "progresso_status": progresso_do_status(escopo_dir),
+        "estudo": estudo,
     }
     atualizar_progresso(escopo)
     return escopo
@@ -2121,8 +2133,11 @@ def substituido_por(base: Path) -> str | None:
 
 
 
-def coletar_concurso(base: Path) -> dict:
+def coletar_concurso(base: Path, hoje: date | None = None) -> dict:
+    """`hoje` escolhe o plano do período na página de estudo de cada pessoa (padrão: a
+    data do build — o site é uma foto do vault)."""
     _DESCARTADOS_PLACEHOLDER.clear()    # a coleta é chamável mais de uma vez no processo
+    _AVISOS_ESTUDO.clear()
     _BARALHOS_SEM_CARTAO.clear()
     _LINKS_RECUSADOS.clear()
     _MIDIA_LOCAL.clear()
@@ -2137,7 +2152,7 @@ def coletar_concurso(base: Path) -> dict:
 
     escopos = []
     for escopo_dir in achar_escopos(base):
-        e = coletar_escopo(escopo_dir)
+        e = coletar_escopo(escopo_dir, hoje)
         if e["secoes"] or e["materias"]:
             escopos.append(e)
             continue
@@ -2172,6 +2187,7 @@ def coletar_concurso(base: Path) -> dict:
             "n_assuntos": sum(m["n_assuntos"] for m in soltas),
             "progresso_documentos": {"total": 0, "feitos": 0},
             "progresso_status": {"total": 0, "feitos": 0},
+            "estudo": [],
         }
         atualizar_progresso(geral)
         escopos.append(geral)
@@ -2188,7 +2204,8 @@ def coletar_concurso(base: Path) -> dict:
     avisar_rotulos_extras(escopos)
     descartados = avisar_placeholders()
     baralhos_sem_cartao = avisar_baralhos_sem_cartao()
-    avisos = avisar_links_recusados(base) + avisar_fora_da_arvore(base)
+    avisos = (avisar_links_recusados(base) + avisar_fora_da_arvore(base)
+              + list(_AVISOS_ESTUDO))
     midia_ignorada = avisar_midia_local(base)
 
     return {
@@ -2239,13 +2256,16 @@ def main():
     ap.add_argument("--concurso-dir", type=Path, required=True)
     ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--hoje", type=date.fromisoformat, default=None,
+                    help="data que escolhe o plano do período de cada pessoa "
+                         "(padrão: hoje)")
     args = ap.parse_args()
 
     if not args.concurso_dir.is_dir():
         sys.stderr.write(f"ERRO: não é diretório: {args.concurso_dir}\n")
         sys.exit(1)
 
-    modelo = coletar_concurso(args.concurso_dir)
+    modelo = coletar_concurso(args.concurso_dir, args.hoje)
 
     if modelo["resumo"]["n_assuntos"] == 0:
         sys.stderr.write("AVISO: nenhum assunto aprofundado encontrado. "
