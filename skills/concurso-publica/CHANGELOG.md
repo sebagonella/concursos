@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.30.1] - 2026-12-07
+
+### Corrigido
+- **O card da pessoa repetia o período do plano.** A linha de texto dizia "plano de
+  14/12 a 26/12" e, logo abaixo, o rótulo da barra trazia o mesmo período em caixa alta.
+  O defeito apareceu na primeira página real, vista no celular. Agora a linha diz a
+  situação na data do build: "plano em curso", "plano começa em 14/12" ou "último plano
+  terminou em …", junto com os simulados. O coletor grava `comecou` no plano, ao lado de
+  `em_curso`.
+
 ## [0.30.0] - 2026-12-07
 
 ### Adicionado

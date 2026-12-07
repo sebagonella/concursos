@@ -2214,14 +2214,25 @@ def _situacao_do_simulado(sim: dict) -> str:
     return " · ".join(partes)
 
 
+def _situacao_do_plano(pl: dict | None) -> str:
+    """A situação do plano na data do build (o coletor a calculou com `--hoje`)."""
+    if not pl:
+        return "ainda sem plano"
+    if pl["em_curso"]:
+        return "plano em curso"
+    if not pl.get("comecou", True):
+        return f"plano começa em {_dm(pl['inicio'])}"
+    return f"último plano terminou em {_dm(pl['fim'])}"
+
+
 def pagina_estudo_indice(escopo: dict, concurso: str, rota: str, rota_escopo: str,
                          rota_capa: str) -> str:
     cards = []
     for p in escopo["estudo"]:
         href = relativo(rota_irma(rota, p["slug"]), rota)
         pl = p.get("plano")
-        meta = (f'plano de {_dm(pl["inicio"])} a {_dm(pl["fim"])}'
-                + (" (em curso)" if pl["em_curso"] else "")) if pl else "ainda sem plano"
+        # o período já é o rótulo da barra logo abaixo: aqui vai só a situação do plano
+        meta = _situacao_do_plano(pl)
         n_sim = len(p["simulados"])
         if n_sim:
             meta += f" · {n_sim} simulado(s)"
