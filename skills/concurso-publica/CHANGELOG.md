@@ -2,6 +2,23 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.31.0] - 2026-12-07
+
+### Adicionado
+- **O estudo de cada pessoa a um clique de quem chega ao site.** Antes, o caminho passava
+  por início → concurso → cargo → estudo → pessoa.
+  - **Página inicial e capa:** a página inicial ganha o bloco **Estudo de cada pessoa**
+    (`#estudo`), com um card por pessoa: nome, concurso e cargo, situação do plano e barra
+    do período. A capa do concurso mostra o mesmo bloco, só com as pessoas daquele concurso.
+    A página inicial é montada pelos manifestos, por isso o `.concurso.json` passa a levar
+    `estudo[]`; o nginx já nega arquivo oculto. A versão substituída não entra no bloco.
+  - **Cabeçalho:** todo o site tem o link **"Estudo"**, só quando o bloco existe.
+  - **"Abrir sempre aqui neste aparelho":** um botão na página da pessoa guarda o endereço
+    dela no navegador (`localStorage`, chave `concursos:meu-estudo`, validada por padrão de
+    rota), e o link do cabeçalho vira **"Meu estudo"**. Nada sai do aparelho, não há campo
+    de entrada, e não é isolamento.
+- O teste do site só leitura aceita a segunda chave do navegador, e só ela além do tema.
+
 ## [0.30.1] - 2026-12-07
 
 ### Corrigido

@@ -303,8 +303,47 @@
     });
   }
 
+  /* ---------------- Meu estudo neste aparelho ----------------
+     A página de uma pessoa pode ser guardada NESTE navegador: o link
+     "Estudo" do cabeçalho vira "Meu estudo" e leva direto a ela. Nada sai do aparelho
+     e nada vai ao vault; não é senha nem isolamento — é atalho. */
+  var CHAVE_ESTUDO = "concursos:meu-estudo";
+  var ROTA_VALIDA = /^[a-z0-9_-]+(\/[a-z0-9_-]+)*\/index\.html$/;
+
+  function lerMeuEstudo() {
+    var v = null;
+    try { v = localStorage.getItem(CHAVE_ESTUDO); } catch (e) { /* modo restrito */ }
+    return v && ROTA_VALIDA.test(v) ? v : null;
+  }
+
+  function iniciarMeuEstudo() {
+    var meu = lerMeuEstudo();
+    var link = document.querySelector(".topo-estudo");
+    if (link && meu) {
+      link.setAttribute("href", (link.getAttribute("data-prefixo") || "") + meu);
+      link.textContent = "Meu estudo";
+    }
+    var btn = document.querySelector(".lembrar-estudo");
+    if (!btn) return;
+    var rota = btn.getAttribute("data-rota");
+    function rotular() {
+      btn.textContent = lerMeuEstudo() === rota
+        ? "Esquecer neste aparelho" : "Abrir sempre aqui neste aparelho";
+    }
+    rotular();
+    btn.hidden = false;
+    btn.addEventListener("click", function () {
+      try {
+        if (lerMeuEstudo() === rota) localStorage.removeItem(CHAVE_ESTUDO);
+        else localStorage.setItem(CHAVE_ESTUDO, rota);
+      } catch (e) { /* ignora */ }
+      rotular();
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     iniciarTema();
+    iniciarMeuEstudo();
     iniciarSeletorAprof();
     iniciarAncoraEmAba();
     iniciarCopiar();

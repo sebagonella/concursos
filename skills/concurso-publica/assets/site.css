@@ -303,6 +303,20 @@ mark, .marcado { background: var(--marcatexto); padding: 0 .15em; }
   padding: .3rem .6rem; font-size: .78rem; cursor: pointer; font-family: var(--fonte-texto);
 }
 .tema-troca:hover { background: rgba(255,255,255,.2); }
+/* o atalho para o estudo de cada pessoa, ao lado do tema */
+.topo .topo-estudo {
+  margin-left: auto; font-size: .82rem; padding: .3rem .6rem;
+  border: 1px solid rgba(255,255,255,.25); border-radius: var(--raio);
+}
+.topo .topo-estudo:hover { background: rgba(255,255,255,.12); }
+.topo .topo-estudo + .tema-troca { margin-left: 0; }
+.lembrar-estudo {
+  background: transparent; color: var(--tinta); border: 1px solid var(--pauta);
+  border-radius: var(--raio); padding: .3rem .7rem; font-size: .8rem; cursor: pointer;
+  font-family: var(--fonte-texto);
+}
+.lembrar-estudo:hover { border-color: var(--tinta); }
+@media print { .lembrar-estudo { display: none; } }
 
 /* ---------- grupos de prioridade ---------- */
 .grupo-prioridade { margin-top: 1.75rem; }

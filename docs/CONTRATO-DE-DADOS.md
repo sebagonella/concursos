@@ -766,6 +766,14 @@ curso, o último que já começou). A caixa de um item aparece marcada se está 
 recalcula o progresso. As páginas não têm campo de entrada e pedem `noindex`; perfil,
 check-ins, os `.json` e o banco de questões nunca chegam ao site.
 
+**O atalho** (desde a publica 0.31.0): o manifesto de cada concurso (`.concurso.json`, que o
+nginx não serve) leva `estudo[]` com `{nome, concurso, cargo, rota, situacao, barra}` de cada
+pessoa que publica. A página inicial junta os de todos os concursos (menos a versão
+substituída) no bloco `#estudo`; a capa mostra os do concurso; e todo o site ganha o link
+"Estudo" no cabeçalho, só quando o bloco existe. O botão "abrir sempre aqui neste aparelho"
+guarda a rota da página no navegador (`localStorage`, chave `concursos:meu-estudo`): o link
+do cabeçalho vira "Meu estudo". Nada sai do aparelho; não é isolamento.
+
 **O que foi feito** é a união de duas fontes, sempre pelo id: a caixa marcada no plano
 (`[x]`; o `[-]` do plugin Tasks é cancelado e não conta), com a data do `✅ AAAA-MM-DD` que o
 plugin escreve, ou a data planejada; e o número em `feitos::` do check-in. O simulado e a
