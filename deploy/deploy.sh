@@ -22,11 +22,20 @@
 #   ./deploy.sh --concurso-dir <...> --so-build     # gera local, não envia
 #   ./deploy.sh --concurso-dir <...> --so-este      # constrói SÓ este (avisa)
 #   ./deploy.sh --concurso-dir <...> --permitir-remocao  # aceita despublicar concurso
+#   ./deploy.sh --todos                             # todos os concursos do vault
+#                                                   # (CONCURSOS_VAULT ou $VAULT_ROOT)
+#   ./deploy.sh --todos --se-mudou                  # só se o vault, o código ou o dia
+#                                                   # mudou desde o último envio (timer)
 #   ./deploy.sh --setup                             # 1ª vez: sobe o container. Pode ser
 #                                                   # repetido para reenviar compose e
 #                                                   # nginx.conf: não toca no site publicado
 #
 # Configuração: precedência ambiente > deploy.env > padrões deste arquivo.
+# CONCURSOS_LOCAL=1: roda NO servidor (o Beelink), sem ssh: copia para CONCURSOS_DIR.
+#
+# Dois deploys ao mesmo tempo (o timer no servidor e um manual noutra máquina) se
+# esperam: o envio roda sob `flock` em CONCURSOS_DIR/.deploy.lock, no servidor, e o
+# build sob `flock` ao lado do BUILD_DIR.
 
 # shellcheck disable=SC2029
 # As variáveis de config (CONCURSOS_DIR, CONCURSOS_PORTA) EXPANDEM no cliente de
@@ -74,6 +83,10 @@ CONCURSOS_USER="${CONCURSOS_USER:-${BEELINK_USER:-${USER:-${LOGNAME:-$(id -un 2>
 CONCURSOS_DIR="${CONCURSOS_DIR:-${BEELINK_DIR:-/opt/concursos}}"   # onde vive o compose no servidor
 CONCURSOS_PORTA="${CONCURSOS_PORTA:-8099}"                          # porta publicada no host
 BUILD_DIR="${BUILD_DIR:-$REPO_ROOT/out/site}"        # saída local do gerador
+# onde moram os concursos no vault, para o --todos
+CONCURSOS_VAULT="${CONCURSOS_VAULT:-${VAULT_ROOT:+$VAULT_ROOT/30_AREAS/CARREIRA/CONCURSOS}}"
+CONCURSOS_LOCAL="${CONCURSOS_LOCAL:-0}"               # 1 = este é o servidor
+ESPERA_TRAVA="${ESPERA_TRAVA:-1800}"                  # segundos esperando o outro deploy
 
 CONCURSO_DIR=""
 DRY_RUN=0
@@ -81,6 +94,8 @@ SO_BUILD=0
 SO_ESTE=0
 PERMITIR_REMOCAO=0
 SETUP=0
+TODOS=0
+SE_MUDOU=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -90,6 +105,8 @@ while [[ $# -gt 0 ]]; do
     --so-este) SO_ESTE=1; shift ;;
     --permitir-remocao) PERMITIR_REMOCAO=1; shift ;;
     --setup) SETUP=1; shift ;;
+    --todos) TODOS=1; shift ;;
+    --se-mudou) SE_MUDOU=1; shift ;;
     # o bloco de ajuda é o cabeçalho até a primeira linha que não é comentário,
     # para não quebrar toda vez que o cabeçalho crescer
     --help|-h) awk 'NR>1 && /^#/{sub(/^# ?/,""); print; next} NR>1{exit}' "${BASH_SOURCE[0]}"; exit 0 ;;
@@ -98,6 +115,11 @@ while [[ $# -gt 0 ]]; do
 done
 
 alvo="$CONCURSOS_USER@$CONCURSOS_HOST"
+
+# Um comando no servidor: por ssh, ou aqui mesmo quando este é o servidor.
+no_servidor() {
+  if [[ "$CONCURSOS_LOCAL" == "1" ]]; then bash -c "$1"; else ssh "$alvo" "$1"; fi
+}
 
 # ---------------------------------------------------------------------------
 # --setup: instalação no servidor (copia compose+nginx.conf e sobe)
@@ -236,6 +258,34 @@ fi
 # ---------------------------------------------------------------------------
 # Build
 # ---------------------------------------------------------------------------
+# --todos: o alvo é cada concurso do vault (pasta com .meta.json), não só o do build.
+# É o que deixa o deploy rodar de duas máquinas: o build de cada uma só conhece o que
+# ela já construiu, e o `rsync --delete` despublicaria o resto (a guarda abaixo barra).
+TODOS_DO_VAULT=()
+if [[ $TODOS -eq 1 ]]; then
+  if [[ -n "$CONCURSO_DIR" || $SO_ESTE -eq 1 ]]; then
+    echo "❌ --todos não combina com --concurso-dir nem com --so-este." >&2
+    exit 1
+  fi
+  CONCURSOS_VAULT="${CONCURSOS_VAULT/#\~/$HOME}"
+  if [[ -z "$CONCURSOS_VAULT" || ! -d "$CONCURSOS_VAULT" ]]; then
+    echo "❌ --todos: pasta dos concursos não encontrada (${CONCURSOS_VAULT:-vazia})." >&2
+    echo "   Defina CONCURSOS_VAULT (ou VAULT_ROOT) no ambiente ou no deploy.env." >&2
+    exit 1
+  fi
+  for d in "$CONCURSOS_VAULT"/*/; do
+    d="${d%/}"
+    [[ -f "$d/.meta.json" ]] || continue
+    case "$(basename "$d")" in _*|.*) continue ;; esac
+    TODOS_DO_VAULT+=("$(cd "$d" && pwd)")
+  done
+  if ! ((${#TODOS_DO_VAULT[@]})); then
+    echo "❌ --todos: nenhum concurso (pasta com .meta.json) em $CONCURSOS_VAULT." >&2
+    exit 1
+  fi
+  CONCURSO_DIR="${TODOS_DO_VAULT[0]}"
+fi
+
 if [[ -z "$CONCURSO_DIR" ]]; then
   echo "❌ Faltou --concurso-dir (a pasta do concurso no vault)."
   echo "   Ex: ./deploy.sh --concurso-dir ~/vault/30_AREAS/CARREIRA/CONCURSOS/SEDES_2026"
@@ -261,6 +311,14 @@ fi
 
 mkdir -p "$BUILD_DIR"
 
+# Um build por vez neste BUILD_DIR (o timer e um manual na mesma máquina). A trava fica
+# ao lado, não dentro: o conteúdo do BUILD_DIR vai inteiro para o servidor.
+exec 9>"${BUILD_DIR%/}.lock"
+if ! flock -w "$ESPERA_TRAVA" 9; then
+  echo "❌ Outro deploy está usando $BUILD_DIR há mais de ${ESPERA_TRAVA}s. Nada foi feito." >&2
+  exit 1
+fi
+
 if [[ ! -f "$SKILL_DIR/scripts/site_builder.py" ]]; then
   echo "❌ site_builder.py não encontrado em $SKILL_DIR/scripts/."
   echo "   O repositório parece incompleto — confira a instalação das skills."
@@ -279,11 +337,15 @@ NOMES=("$CONCURSO_NOME")          # o alvo primeiro: falha rápido no que se vei
 ORIGENS=("$CONCURSO_DIR")
 DEDUZIDAS=("")
 DATAS=("")                         # data do build anterior, para o aviso do --so-este
+for d in "${TODOS_DO_VAULT[@]:1}"; do
+  [[ -n "$d" ]] || continue
+  NOMES+=("$(basename "$d")"); ORIGENS+=("$d"); DEDUZIDAS+=(""); DATAS+=("")
+done
 ORFAOS=()                          # "nome<TAB>data do build" — republicados como estão
 
 while IFS=$'\t' read -r m_nome m_origem m_data; do
   [[ -n "$m_nome" ]] || continue
-  [[ "$m_nome" == "$CONCURSO_NOME" ]] && continue
+  [[ " ${NOMES[*]} " == *" $m_nome "* ]] && continue
 
   origem="$m_origem"
   deduzida=""
@@ -345,6 +407,43 @@ if [[ $SO_ESTE -eq 1 && ${#NOMES[@]} -gt 1 ]]; then
     echo "     • ${NOMES[$i]} — build de ${DATAS[$i]}"
   done
   NOMES=("${NOMES[0]}"); ORIGENS=("${ORIGENS[0]}"); DEDUZIDAS=("${DEDUZIDAS[0]}")
+fi
+
+# ---------------------------------------------------------------------------
+# --se-mudou: a impressão do que o site depende. Os arquivos dos concursos (caminho,
+# tamanho, data), o código (commit e o que não foi commitado) e o DIA, porque o "plano
+# em curso" e o "faltam N dias" mudam com a data sem o vault mudar. Igual à do último
+# envio: nada a fazer. Fica ao lado do BUILD_DIR, que vai inteiro para o servidor.
+# ---------------------------------------------------------------------------
+IMPRESSAO_ARQ="${BUILD_DIR%/}.impressao"
+IMPRESSAO=""
+if [[ $SE_MUDOU -eq 1 ]]; then
+  IMPRESSAO="$(python3 - "$REPO_ROOT" "$CONCURSOS_HOST" "$CONCURSOS_DIR" "${ORIGENS[@]}" <<'PY'
+import hashlib, os, subprocess, sys
+from datetime import date
+repo, host, dest, origens = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+h = hashlib.sha256()
+h.update(f"{date.today().isoformat()}|{host}|{dest}\n".encode())
+for cmd in (["git", "rev-parse", "HEAD"], ["git", "status", "--porcelain"]):
+    r = subprocess.run(cmd, cwd=repo, capture_output=True, text=True)
+    h.update((r.stdout if r.returncode == 0 else "sem-git").encode())
+for o in sorted(origens):
+    for raiz, dirs, arqs in os.walk(o):
+        dirs.sort()
+        for a in sorted(arqs):
+            p = os.path.join(raiz, a)
+            try:
+                st = os.stat(p)
+            except OSError:
+                continue
+            h.update(f"{os.path.relpath(p, os.path.dirname(o))}|{st.st_size}|{st.st_mtime_ns}\n".encode())
+print(h.hexdigest())
+PY
+)"
+  if [[ -f "$IMPRESSAO_ARQ" && "$(cat "$IMPRESSAO_ARQ")" == "$IMPRESSAO" ]]; then
+    echo "✅ Nada mudou desde o último envio (vault, código e dia iguais). Nada foi feito."
+    exit 0
+  fi
 fi
 
 # ---------------------------------------------------------------------------
@@ -426,7 +525,7 @@ mapfile -t NO_BUILD < <(find "$BUILD_DIR" -mindepth 1 -maxdepth 1 -type d \
 # justamente no caso em que ela não tinha como saber. Sem resposta, não há envio:
 # nem com --permitir-remocao, que autoriza remover o que a lista MOSTROU.
 # O `2>/dev/null` remoto também saiu: o motivo da falha tem de chegar à tela.
-if ! listagem="$(ssh "$alvo" \
+if ! listagem="$(no_servidor \
      "find '$CONCURSOS_DIR/site' -mindepth 1 -maxdepth 1 -type d -not -name assets -printf '%f\n'")"; then
   echo "" >&2
   echo "❌ ABORTADO: não consegui listar os concursos publicados em" >&2
@@ -472,9 +571,18 @@ if ((${#SUMIRIAM[@]})); then
   for c in "${SUMIRIAM[@]}"; do echo "     · $c"; done
 fi
 
-echo "🚀 Enviando para $alvo:$CONCURSOS_DIR/site/ ..."
+# O envio roda sob a trava do servidor: o rsync do outro lado é chamado por `flock`
+# (`--rsync-path`), e aqui, quando este é o servidor, o próprio rsync.
+TRAVA="$CONCURSOS_DIR/.deploy.lock"
 # a barra final em "$BUILD_DIR/" é essencial: envia o CONTEÚDO, não a pasta
-rsync "${RSYNC_OPTS[@]}" "$BUILD_DIR/" "$alvo:$CONCURSOS_DIR/site/"
+if [[ "$CONCURSOS_LOCAL" == "1" ]]; then
+  echo "🚀 Copiando para $CONCURSOS_DIR/site/ (este é o servidor) ..."
+  flock -w "$ESPERA_TRAVA" "$TRAVA" rsync "${RSYNC_OPTS[@]}" "$BUILD_DIR/" "$CONCURSOS_DIR/site/"
+else
+  echo "🚀 Enviando para $alvo:$CONCURSOS_DIR/site/ ..."
+  rsync "${RSYNC_OPTS[@]}" --rsync-path="flock -w $ESPERA_TRAVA '$TRAVA' rsync" \
+    "$BUILD_DIR/" "$alvo:$CONCURSOS_DIR/site/"
+fi
 
 if [[ $DRY_RUN -eq 1 ]]; then
   echo ""
@@ -484,12 +592,14 @@ if [[ $DRY_RUN -eq 1 ]]; then
 fi
 
 # Container roda? (bind mount: não precisa restart, mas avisa se estiver parado)
-if ssh "$alvo" "cd '$CONCURSOS_DIR' && docker compose ps --status running -q" | grep -q .; then
+if no_servidor "cd '$CONCURSOS_DIR' && docker compose ps --status running -q" | grep -q .; then
   echo "   ✓ container rodando — conteúdo novo já está sendo servido"
 else
   echo "   ⚠️  container parado. Subindo..."
-  ssh "$alvo" "cd '$CONCURSOS_DIR' && docker compose up -d"
+  no_servidor "cd '$CONCURSOS_DIR' && docker compose up -d"
 fi
+# só depois do envio: um envio que falhou não pode valer como "nada mudou"
+[[ -n "$IMPRESSAO" ]] && printf '%s\n' "$IMPRESSAO" > "$IMPRESSAO_ARQ"
 
 echo ""
 echo "✅ Deploy concluído — ${#NOMES[@]} concurso(s) reconstruído(s) e publicado(s):"

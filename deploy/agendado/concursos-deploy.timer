@@ -1,0 +1,12 @@
+[Unit]
+Description=Site dos concursos, de hora em hora (so reconstroi se algo mudou)
+
+[Timer]
+OnCalendar=hourly
+# Servidor desligado na hora marcada: roda assim que voltar.
+Persistent=true
+# Nao cai no mesmo segundo do radar nem de outro job do vault.
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

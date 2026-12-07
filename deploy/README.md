@@ -84,6 +84,8 @@ Toda vez que você atualizar o concurso no vault:
 | `--dry-run` | mostra exatamente o que mudaria no servidor, sem enviar (o build local é refeito) |
 | `--so-build` | gera o site local e para (bom para conferir antes) |
 | `--so-este` | constrói só o concurso pedido; avisa quais vão como estão |
+| `--todos` | constrói **todos os concursos do vault** (`CONCURSOS_VAULT`, ou `$VAULT_ROOT/30_AREAS/CARREIRA/CONCURSOS`), não só os do build desta máquina |
+| `--se-mudou` | não faz nada se o vault, o código e o dia são os do último envio (é o que o timer usa) |
 | `--setup` | primeira instalação; repetível para reenviar compose e `nginx.conf`, sem tocar no site publicado ([detalhe](#repetir-o---setup-compose-ou-nginxconf-novos)) |
 
 Um comando basta, mesmo com vários concursos publicados: o deploy **reconstrói todos os
@@ -92,6 +94,10 @@ concursos presentes no build** antes de enviar — [por quê](#por-que-o-deploy-
 O rsync usa `--delete`: o que sai do vault sai do site, mantendo os dois em sincronia. Publicar um concurso **não remove os demais** — o índice raiz é reconstruído a partir dos manifestos de todos os concursos já publicados.
 
 Configuração vem, nesta ordem: **variável de ambiente** > `deploy/deploy.env` > padrões do script.
+
+**De hora em hora, no próprio servidor:** o timer em [`agendado/`](agendado/README.md) roda
+`deploy.sh --todos --se-mudou` com `CONCURSOS_LOCAL=1`, sem ssh. O deploy manual daqui
+continua valendo, e os dois se esperam pela trava no servidor.
 
 ## Dimensionamento (3 usuários simultâneos)
 

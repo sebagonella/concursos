@@ -655,6 +655,101 @@ else
   fail "deploy_de_outro_concurso_reconstroi_a_pagina_de_estudo" "$(cat "$TMP/estudo.log")"
 fi
 
+# ===========================================================================
+# Deploy agendado: --todos, --se-mudou, servidor local e as travas
+# ===========================================================================
+PUBLICADOS=$'alfa_2026\nbeta_2027_previsto\n'
+
+# --todos: o build vazio de uma máquina nova reconstrói o vault inteiro, e a guarda do
+# --delete não vê nada a remover
+rm -rf "$BUILD" "$BUILD.impressao"
+STUB_SSH_SAIDA="$PUBLICADOS" CONCURSOS_VAULT="$VAULT" rodar_deploy --todos
+if [[ -f "$BUILD/alfa_2026/index.html" && -f "$BUILD/beta_2027_previsto/index.html" ]] \
+   && chamou rsync; then
+  ok "todos_constroi_cada_concurso_do_vault_num_build_vazio"
+else
+  fail "todos_constroi_cada_concurso_do_vault_num_build_vazio" "$(tail -15 "$TMP/saida.log")"
+fi
+rsync_do_todos="$(log_de rsync)"
+
+if CONCURSOS_VAULT="$VAULT" rodar_deploy --todos --concurso-dir "$ALFA"; then
+  fail "todos_nao_combina_com_concurso_dir" "aceitou"
+elif grep -q "não combina" "$TMP/saida.log" && ! chamou rsync; then
+  ok "todos_nao_combina_com_concurso_dir"
+else
+  fail "todos_nao_combina_com_concurso_dir" "$(tail -5 "$TMP/saida.log")"
+fi
+
+if CONCURSOS_VAULT="$TMP/nao-existe" VAULT_ROOT="" rodar_deploy --todos; then
+  fail "todos_sem_pasta_do_vault_falha" "aceitou"
+elif grep -q "CONCURSOS_VAULT" "$TMP/saida.log" && ! chamou rsync; then
+  ok "todos_sem_pasta_do_vault_falha"
+else
+  fail "todos_sem_pasta_do_vault_falha" "$(tail -5 "$TMP/saida.log")"
+fi
+
+# o envio remoto roda sob a trava do servidor
+if grep -q -- "--rsync-path=flock -w [0-9]* '/destino/.deploy.lock' rsync" <<< "$rsync_do_todos"; then
+  ok "envio_remoto_roda_sob_a_trava_do_servidor"
+else
+  fail "envio_remoto_roda_sob_a_trava_do_servidor" "$rsync_do_todos"
+fi
+
+# --se-mudou: o segundo envio sem mudança não faz nada; mudou o vault, envia de novo; e
+# um envio que falhou não vale como "nada mudou"
+rm -f "$BUILD.impressao"
+STUB_SSH_SAIDA="$PUBLICADOS" CONCURSOS_VAULT="$VAULT" rodar_deploy --todos --se-mudou
+primeiro=$(chamou rsync && echo sim || echo nao)
+STUB_SSH_SAIDA="$PUBLICADOS" CONCURSOS_VAULT="$VAULT" rodar_deploy --todos --se-mudou
+segundo=$(chamou rsync && echo sim || echo nao)
+grep -q "Nada mudou" "$TMP/saida.log" && pulou=sim || pulou=nao
+sleep 0.01; printf '\nnota nova\n' >> "$(find "$ALFA" -name '*.md' | head -1)"
+STUB_SSH_SAIDA="$PUBLICADOS" CONCURSOS_VAULT="$VAULT" rodar_deploy --todos --se-mudou
+terceiro=$(chamou rsync && echo sim || echo nao)
+if [[ "$primeiro/$segundo/$pulou/$terceiro" == "sim/nao/sim/sim" ]]; then
+  ok "se_mudou_so_envia_quando_o_vault_muda"
+else
+  fail "se_mudou_so_envia_quando_o_vault_muda" "1º=$primeiro 2º=$segundo pulou=$pulou 3º=$terceiro"
+fi
+rm -f "$BUILD.impressao"
+STUB_RC=1 STUB_SSH_RC=0 STUB_SSH_SAIDA="$PUBLICADOS" CONCURSOS_VAULT="$VAULT" \
+  rodar_deploy --todos --se-mudou
+STUB_SSH_SAIDA="$PUBLICADOS" CONCURSOS_VAULT="$VAULT" rodar_deploy --todos --se-mudou
+if chamou rsync && ! grep -q "Nada mudou" "$TMP/saida.log"; then
+  ok "se_mudou_nao_grava_a_impressao_de_envio_que_falhou"
+else
+  fail "se_mudou_nao_grava_a_impressao_de_envio_que_falhou" "$(tail -5 "$TMP/saida.log")"
+fi
+
+# CONCURSOS_LOCAL=1: este é o servidor. Nenhum ssh; o rsync vai para a pasta local, sob
+# a trava; o docker é chamado aqui
+SRV="$TMP/srv"; rm -rf "$SRV"; mkdir -p "$SRV/site/alfa_2026" "$SRV/site/beta_2027_previsto"
+rm -f "$STUB_LOG"/*.log
+env DEPLOY_ENV=/dev/null CONCURSOS_HOST="host-de-teste" CONCURSOS_USER="u" \
+    CONCURSOS_DIR="$SRV" CONCURSOS_PORTA="9999" BUILD_DIR="$BUILD" \
+    CONCURSOS_LOCAL=1 CONCURSOS_VAULT="$VAULT" \
+    bash "$DEPLOY" --todos > "$TMP/saida.log" 2>&1
+rc_local=$?
+if [[ $rc_local -eq 0 ]] && ! chamou ssh && log_de rsync | grep -q -- " $SRV/site/\$" \
+   && ! log_de rsync | grep -q -- "--rsync-path" && [[ -e "$SRV/.deploy.lock" ]] && chamou docker; then
+  ok "servidor_local_copia_sem_ssh_e_sob_a_trava"
+else
+  fail "servidor_local_copia_sem_ssh_e_sob_a_trava" "rc=$rc_local ssh=$(log_de ssh) rsync=$(log_de rsync) $(tail -5 "$TMP/saida.log")"
+fi
+
+# a trava do build: com outro deploy segurando, este desiste no prazo sem enviar nada
+flock "$BUILD.lock" sleep 5 &
+segurando=$!
+sleep 0.3
+if ESPERA_TRAVA=1 STUB_SSH_SAIDA="$PUBLICADOS" CONCURSOS_VAULT="$VAULT" rodar_deploy --todos; then
+  fail "dois_deploys_no_mesmo_build_se_esperam" "não esperou"
+elif grep -q "Outro deploy" "$TMP/saida.log" && ! chamou rsync; then
+  ok "dois_deploys_no_mesmo_build_se_esperam"
+else
+  fail "dois_deploys_no_mesmo_build_se_esperam" "$(tail -5 "$TMP/saida.log")"
+fi
+kill "$segurando" 2>/dev/null; wait "$segurando" 2>/dev/null
+
 echo ""
 TOTAL=$((PASSES + FALHAS))
 if [[ "$FALHAS" -eq 0 ]]; then

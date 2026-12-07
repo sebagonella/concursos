@@ -1,0 +1,14 @@
+[Unit]
+Description=Site dos concursos: reconstroi e publica, so se o vault, o codigo ou o dia mudou
+
+[Service]
+Type=oneshot
+# CONCURSOS_REPO (o clone deste repositorio) e, se preciso, CONCURSOS_VAULT. O destino
+# (CONCURSOS_LOCAL=1, CONCURSOS_DIR) fica no deploy/deploy.env do clone.
+EnvironmentFile=%h/.config/concursos-deploy.env
+ExecStart=/usr/bin/env bash -c 'exec "$CONCURSOS_REPO/deploy/deploy.sh" --todos --se-mudou'
+StandardOutput=journal
+StandardError=journal
+# o build dos concursos leva poucos minutos; a espera pela trava de outro deploy, ate 30
+TimeoutStartSec=3600
+Nice=10
