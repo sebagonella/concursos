@@ -255,7 +255,7 @@ Até a `concurso-planeja` o vault tinha um cronograma por cargo e caixas de marc
 
 **O questionário é contrato.** As perguntas moram num lugar só (`CAMPOS`, no `perfil.py`), e dele saem a nota do vault (uma resposta por linha `campo:: valor`), o texto para mandar por mensagem e o roteiro que o agente usa para transcrever a resposta que voltou. A nota guarda o que a pessoa escreveu; normalizar é da leitura, e o que não casa com as opções é pendência — nunca chute.
 
-**O plano é do script, o texto é do agente.** O cronograma da `concurso-prep` é prosa escrita pelo modelo, com uma rotina suposta. O planejador (`planejar.py`) faz a aritmética — peso de cada matéria (a matriz da prova do cargo, que a `concurso-prep` grava no `.meta.json`), domínio da pessoa, tempo declarado no check-in para cada dia, revisões, simulados — e a mesma entrada dá o mesmo plano. É um **ciclo**, não uma grade: a próxima sessão vai para a matéria mais atrasada em relação à sua fatia, contando o que foi feito, e o que não foi feito volta de onde parou. Ao agente fica o texto: transcrever as respostas e, mais adiante, as orientações e os temas de discursiva.
+**O plano é do script, o texto é do agente.** O cronograma da `concurso-prep` é prosa escrita pelo modelo, com uma rotina suposta. O planejador (`planejar.py`) faz a aritmética — peso de cada matéria (a matriz da prova do cargo, que a `concurso-prep` grava no `.meta.json`), domínio da pessoa, tempo declarado no check-in para cada dia, revisões, simulados — e a mesma entrada dá o mesmo plano. É um **ciclo**, não uma grade: a próxima sessão vai para a matéria mais atrasada em relação à sua fatia, contando o que foi feito, e o que não foi feito volta de onde parou. Ao agente fica o texto: transcrever as respostas, o recado do período (`--orientacoes`, curto e sem caixa de marcar) e os temas prováveis de discursiva — escolhidos por ele, validados pelo `temas.py`, que recusa tema sem base com fonte no concurso.
 
 ## Fluxo de dados entre as skills
 
@@ -270,7 +270,7 @@ O `reuse_finder.py` varre o vault inteiro procurando `(livro, assunto)` já apro
 
 A `concurso-radar` fica fora dessa cadeia: escreve só em `_COMUM/09-RADAR/`, que a `concurso-publica` exibe como a seção Radar (linha do tempo e itens, só leitura — a configuração e o estado não saem do vault) e nenhuma outra skill lê, e do restante da pasta lê, no máximo, o `.meta.json` ao montar a configuração.
 
-A `concurso-planeja` também fica fora dela: lê o `.meta.json` (as matérias de cada cargo, a banca, a duração da prova e se há discursiva) e as tags das notas do cargo, e escreve só em `{CARGO}/10-ESTUDO/`. Quem lê o que ela escreve é ela mesma — e a `concurso-prep`, que no relatório da reconciliação lista as pessoas com perfil na versão anterior.
+A `concurso-planeja` também fica fora dela: lê o `.meta.json` (as matérias de cada cargo, a banca, a duração e a data da prova e se há discursiva), as faixas de fase do `config.yml` da concurso-prep e as tags das notas do cargo, e escreve em `{CARGO}/10-ESTUDO/` e, no cargo, na nota de temas da discursiva (`07-DISCURSIVA/temas-provaveis.md`, que o site publica). Quem lê o que ela escreve é ela mesma — e a `concurso-prep`, que no relatório da reconciliação lista as pessoas com perfil na versão anterior.
 
 O que há em cada pasta de um concurso, quem escreve e o que vai para o site está numa tabela só: [Árvore de um concurso](CONTRATO-DE-DADOS.md#árvore-de-um-concurso).
 

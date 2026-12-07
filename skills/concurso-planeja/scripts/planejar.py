@@ -24,9 +24,15 @@ O que entra em cada dia, nesta ordem:
     estudo: uma sessão do tamanho do foco declarado, por unidade (um assunto aprofundado
             do tópico, ou o tópico do mapa quando ainda não há assunto), seguida de
             questões da banca
-    discursiva (uma a cada 7 dias, se o cargo tem e a pessoa topou)
+    discursiva (uma a cada 7 dias, se o cargo tem e a pessoa topou), com o próximo tema de
+            `07-DISCURSIVA/temas-provaveis.md` que a pessoa ainda não treinou (temas.py)
 O simulado completo ocupa o dia inteiro, no dia com mais tempo a partir do vencimento
 (`simulado_a_cada_semanas` desde o último feito).
+
+A fase do estudo (fase.py: data da prova × faixas do `config.yml` da concurso-prep, a
+partir do primeiro plano da pessoa) vai no cabeçalho e no JSON; nesta versão ela informa e
+não muda o ciclo. `--orientacoes` põe no plano o texto curto que o agente escreveu para o
+período — e só ele: o resto do plano é do script.
 
 Simula por padrão (JSON com a agenda); `--aplicar` grava `planos/<início>--<fim>.md` e o
 `.json` ao lado, que diz o que é cada item. Plano do período que já existe é `PULADO`;
@@ -35,6 +41,7 @@ marcada, porque regerar apagaria o progresso.
 
 Uso:
     python planejar.py <checkins/AAAA-MM-DD--AAAA-MM-DD.md> [--aplicar] [--forcar] [--hoje D]
+                       [--orientacoes arquivo.md]
 
 Código 0 = feito (ou nada a fazer); 1 = o resultado não é o que a simulação previu;
 2 = recusado, nada gravado.
@@ -42,6 +49,7 @@ Código 0 = feito (ou nada a fazer); 1 = o resultado não é o que a simulação
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from datetime import date, timedelta
@@ -52,8 +60,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import checkin as ck                                        # noqa: E402
 import conteudo                                             # noqa: E402
+import fase as fs                                           # noqa: E402
 import perfil as pf                                         # noqa: E402
 import progresso                                            # noqa: E402
+import temas as tm                                          # noqa: E402
 from planeja_comum import (                                 # noqa: E402
     ARQ_PERFIL, ErroPlaneja, backup_dir_padrao, caminho_legivel, discursiva_presente,
     duracao_da_prova, gravar_atomico, guardar_backup, ler_meta, nome_do_cargo, partes,
@@ -62,7 +72,7 @@ from planeja_comum import (                                 # noqa: E402
 )
 
 SAIDA_OK, SAIDA_DIVERGIU, SAIDA_RECUSADO = 0, 1, 2
-PLANEJADOR_VERSAO = 1
+PLANEJADOR_VERSAO = 2
 DOMINIO_POR_NIVEL = {0: 0.0, 1: 0.25, 2: 0.5, 3: 0.8}
 REVISOES = (1, 7, 30)
 HORIZONTE_DE_REVISAO = 60
@@ -71,6 +81,8 @@ MIN_DISCURSIVA = 60
 MIN_SESSAO = 30
 FRACAO_DO_DIA_PARA_REVISAO = 3
 TAMANHO_LOCALIZACAO = 100
+ORIENTACOES_MAX_LINHAS = 12
+ORIENTACOES_MAX_CARACTERES = 1500
 CMD_MATRIZ = "python3 <concurso-prep>/scripts/matriz_prova.py {concurso} --cargo {cargo}"
 
 
@@ -123,12 +135,34 @@ def carregar(checkin_md: Path, hoje: date) -> dict:
                           "o perfil não tem o nível destas matérias da matriz: "
                           + ", ".join(sem_nivel) + " — pergunte à pessoa e grave com perfil.py")
     hist, avisos_hist = progresso.historico_da_cadeia(pessoa_dir, antes_de=inicio)
+    comeco = min([date.fromisoformat(it["data"]) for it in hist] + [inicio])
+    fase, avisos_fase = fs.fase_do_periodo(meta, comeco, inicio, fim)
     frente_pf, _ = partes(texto_pf)
-    return {"checkin_md": checkin_md, "checkin": lido, "pessoa_dir": pessoa_dir,
+    return {"fase": fase, "checkin_md": checkin_md, "checkin": lido, "pessoa_dir": pessoa_dir,
             "concurso_dir": concurso_dir, "cargo": cargo, "pessoa": pessoa, "inicio": inicio,
             "fim": fim, "perfil": perfil, "meta": meta, "matriz": matriz, "historico": hist,
-            "avisos": list(avisos_hist), "tags": tags_do_frontmatter(frente_pf), "hoje": hoje,
+            "avisos": list(avisos_hist) + avisos_fase, "tags": tags_do_frontmatter(frente_pf), "hoje": hoje,
             "sha_perfil": sha(pessoa_dir / ARQ_PERFIL), "sha_checkin": sha(checkin_md)}
+
+
+def validar_orientacoes(texto: str) -> str:
+    """O texto do agente para o período, limpo — ou recusa. Curto, sem título e sem caixa:
+    o que há para marcar no plano é só o que o script pôs, com id."""
+    linhas = [l.rstrip() for l in texto.strip().splitlines()]
+    cheias = [l for l in linhas if l.strip()]
+    if not cheias:
+        raise ErroPlaneja("orientacoes_invalidas", "o arquivo de orientações está vazio")
+    if len(cheias) > ORIENTACOES_MAX_LINHAS or len(texto.strip()) > ORIENTACOES_MAX_CARACTERES:
+        raise ErroPlaneja("orientacoes_invalidas",
+                          f"orientações longas demais (máx. {ORIENTACOES_MAX_LINHAS} linhas e "
+                          f"{ORIENTACOES_MAX_CARACTERES} caracteres): é um recado, não um plano")
+    for l in cheias:
+        s = l.lstrip()
+        if s.startswith("#") or "<!--" in s or s.startswith(("- [", "* [")) or s == "---":
+            raise ErroPlaneja("orientacoes_invalidas",
+                              f"linha não permitida nas orientações: \"{s[:60]}\" — sem título, "
+                              "sem caixa de marcar, sem comentário e sem ---")
+    return "\n".join(linhas)
 
 
 # --------------------------------------------------------------------------- #
@@ -218,14 +252,18 @@ class Redator:
     def pedida(self, minutos: int, texto: str) -> tuple[str, str]:
         return (f"**Revisão pedida** · {fmt_min(minutos)} — {texto}", f"Revisão pedida · {texto}")
 
-    def discursiva(self, minutos: int, nota: Path | None, de_temas: bool) -> tuple[str, str]:
-        if nota is None:
-            onde = "um tema provável do cargo"
-        else:
-            rot = "temas prováveis" if de_temas else "a nota da discursiva"
-            onde = f"tema de {conteudo.wikilink(nota, self.c, rot)}"
-        return (f"**Discursiva** · {fmt_min(minutos)} — escreva um texto com {onde}, no limite de "
-                "linhas da prova, e corrija pelos critérios da banca", "Discursiva")
+    def discursiva(self, minutos: int, tema: dict | None, nota_temas: Path | None,
+                   nota_criterios: Path | None) -> tuple[str, str]:
+        criterios = (conteudo.wikilink(nota_criterios, self.c, "critérios da banca")
+                     if nota_criterios else "critérios da banca")
+        if tema is None:
+            return (f"**Discursiva** · {fmt_min(minutos)} — escreva um texto com um tema provável "
+                    f"do cargo, no formato e no limite de linhas da prova, e corrija pelos "
+                    f"{criterios}", "Discursiva")
+        return (f"**Discursiva** · {fmt_min(minutos)} — tema: «{tema['titulo']}» "
+                f"({conteudo.wikilink(nota_temas, self.c, 'recorte e base')}). Escreva no formato "
+                f"e no limite de linhas da prova e corrija pelos {criterios}",
+                f"Discursiva · {tema['titulo']}")
 
 
 # --------------------------------------------------------------------------- #
@@ -341,8 +379,33 @@ def planejar(ent: dict) -> dict:
                         reservas[seguinte].append(("correcao", m_cor, {}))
                         livre[seguinte] -= m_cor
 
-    # --- discursiva: uma a cada bloco de 7 dias (o último, se tiver 4 dias ou mais)
-    nota_disc, de_temas = conteudo.nota_de_discursiva(ent["concurso_dir"], cargo)
+    # --- discursiva: uma a cada bloco de 7 dias (o último, se tiver 4 dias ou mais), com o
+    # próximo tema que a pessoa ainda não treinou, na ordem da nota de temas
+    nota_temas, nota_criterios = conteudo.notas_de_discursiva(ent["concurso_dir"], cargo)
+    lista_temas: list[dict] = []
+    if nota_temas is not None:
+        lidos = tm.ler_nota(nota_temas)
+        lista_temas = lidos["temas"]
+        avisos += [f"{tm.ARQ_TEMAS}: {p}" for p in lidos["problemas"]]
+    treinado_em: dict[str, date] = {}
+    for it in hist:
+        if it.get("tipo") == "discursiva" and it["feito"] and it.get("tema_id"):
+            treinado_em[it["tema_id"]] = max(treinado_em.get(it["tema_id"], it["feito_em"]),
+                                             it["feito_em"])
+    temas_aqui: set[str] = set()
+
+    def proximo_tema() -> dict | None:
+        livres = [t for t in lista_temas if t["id"] not in temas_aqui]
+        novos = [t for t in livres if t["id"] not in treinado_em]
+        if novos:
+            return novos[0]
+        if not livres:
+            return None
+        if not any("já foram treinados" in a for a in avisos):
+            avisos.append(f"todos os {len(lista_temas)} temas de {tm.ARQ_TEMAS} já foram "
+                          "treinados: recomeçando pelo treinado há mais tempo")
+        return min(livres, key=lambda t: treinado_em.get(t["id"], date.min))
+
     if discursiva_presente(ent["meta"], cargo) and perfil.get("discursiva_por_semana") == "sim":
         for i in range(0, len(dias), 7):
             bloco = [d for d in dias[i:i + 7] if d != dia_simulado]
@@ -354,8 +417,14 @@ def planejar(ent: dict) -> dict:
                                   f"{fmt_min(MIN_DISCURSIVA)} livre")
                 continue
             d = max(cands, key=lambda x: (livre[x], -x.toordinal()))
-            reservas[d].append(("discursiva", MIN_DISCURSIVA, {}))
+            tema = proximo_tema()
+            if tema is not None:
+                temas_aqui.add(tema["id"])
+            reservas[d].append(("discursiva", MIN_DISCURSIVA, {"tema": tema}))
             livre[d] -= MIN_DISCURSIVA
+        if any(x[0] == "discursiva" for r in reservas.values() for x in r) and not lista_temas:
+            avisos.append(f"o cargo não tem temas em 07-DISCURSIVA/{tm.ARQ_TEMAS}: a discursiva "
+                          "fica sem tema definido — peça os temas ao agente (temas.py gravar)")
 
     # --- o ciclo
     pontos = {m["materia_id"]: float(m["questoes"]) * float(m["valor_questao"]) for m in materias}
@@ -437,9 +506,12 @@ def planejar(ent: dict) -> dict:
             livre[d] -= m_est
             if d + timedelta(days=1) <= fim:
                 fila_rev.append((d + timedelta(days=1), ordem_unidade[u["chave"]], u["chave"], 1))
-        for tipo, minutos, _ in reservas[d]:
+        for tipo, minutos, extra in reservas[d]:
             if tipo == "discursiva":
-                por("discursiva", minutos, red.discursiva(minutos, nota_disc, de_temas))
+                tema = extra["tema"]
+                por("discursiva", minutos,
+                    red.discursiva(minutos, tema, nota_temas, nota_criterios),
+                    **({"tema_id": tema["id"], "tema": tema["titulo"]} if tema else {}))
         if cap[d] and not do_dia:
             avisos.append(f"{d:%d/%m}: {fmt_min(cap[d])} é pouco para uma sessão "
                           f"(mínimo {fmt_min(MIN_SESSAO)})")
@@ -482,13 +554,19 @@ def _cabecalho_dia(d: date, minutos: int, horario: str) -> str:
     return f"## {rot} · {fmt_min(minutos)}" + (f" ({horario})" if horario else "")
 
 
-def _prova(meta: dict, hoje: date) -> str:
-    data = str((meta.get("datas_chave") or {}).get("prova_data") or "")
-    try:
-        d = date.fromisoformat(data[:10])
-    except ValueError:
-        return "sem data de prova" + (" (concurso previsto)" if meta.get("modo") == "previsto" else "")
-    return f"prova em {d:%d/%m/%Y} (faltam {(d - hoje).days} dias)"
+def _prova(meta: dict, hoje: date, fase: dict | None = None) -> str:
+    d = fs.data_da_prova(meta)
+    if d is None:
+        return ("sem data de prova" + (" (concurso previsto)" if meta.get("modo") == "previsto"
+                                       else "") + ": sem fase")
+    txt = f"prova em {d:%d/%m/%Y} (faltam {(d - hoje).days} dias)"
+    if fase:
+        txt += (f" · fase {fase['numero']} de {fase['de']}: {fase['nome']}, até "
+                f"{date.fromisoformat(fase['fim']):%d/%m}")
+        if fase.get("muda_em"):
+            txt += (f" — a partir de {date.fromisoformat(fase['muda_em']['dia']):%d/%m}, "
+                    f"{fase['muda_em']['nome']}")
+    return txt
 
 
 def render_md(ent: dict, res: dict) -> str:
@@ -505,10 +583,12 @@ def render_md(ent: dict, res: dict) -> str:
     orgao = ent["meta"].get("orgao_sigla") or ent["concurso_dir"].name
     out = [f"# Plano de estudo — {inicio:%d/%m} a {fim:%d/%m}", "",
            f"> {orgao} · {nome_do_cargo(ent['meta'], ent['cargo'])} · {fmt_min(total)} planejadas em {n_dias} dia(s) · "
-           f"{_prova(ent['meta'], ent['hoje'])}", "",
+           f"{_prova(ent['meta'], ent['hoje'], ent['fase'])}", "",
            "Marque a caixa quando terminar. O que ficar sem marcar volta no próximo plano, de "
            "onde parou — nada fica \"atrasado\". Não apague os comentários no fim das linhas: "
            "é por eles que o próximo plano sabe o que foi feito.", ""]
+    if ent.get("orientacoes"):
+        out += ["## Orientações do período", "", ent["orientacoes"], ""]
     for d_iso, do_dia in res["agenda"].items():
         d = date.fromisoformat(d_iso)
         out.append(_cabecalho_dia(d, res["capacidade"][d_iso],
@@ -539,8 +619,10 @@ def render_json(ent: dict, res: dict) -> str:
              "inicio": ent["inicio"].isoformat(), "fim": ent["fim"].isoformat(),
              "data": ent["hoje"].isoformat(),
              "entradas": {"perfil_sha256": ent["sha_perfil"], "checkin_sha256": ent["sha_checkin"],
-                          "matriz_gravada_em": ent["matriz"].get("gravado_em")},
-             "itens": itens, "ciclo": res["ciclo"], "pendencias": res["pendencias"]}
+                          "matriz_gravada_em": ent["matriz"].get("gravado_em"),
+                          "orientacoes_sha256": (hashlib.sha256(ent["orientacoes"].encode())
+                                                 .hexdigest() if ent.get("orientacoes") else None)},
+             "fase": ent["fase"], "itens": itens, "ciclo": res["ciclo"], "pendencias": res["pendencias"]}
     return json.dumps(dados, ensure_ascii=False, indent=2) + "\n"
 
 
@@ -552,6 +634,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="regera o plano do período (recusado se ele já tem caixa marcada)")
     ap.add_argument("--backup-dir", help="padrão: ~/.local/share/concursos/backup/<data>-plano-de-estudo")
     ap.add_argument("--hoje", help="data do plano (padrão: hoje)")
+    ap.add_argument("--orientacoes",
+                    help="arquivo com o recado do agente para o período (curto, sem título)")
     a = ap.parse_args(argv)
     checkin_md = Path(a.checkin).expanduser().resolve()
     saida: dict = {"checkin": caminho_legivel(checkin_md), "aplicado": False}
@@ -561,6 +645,12 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as e:
             raise ErroPlaneja("data_invalida", str(e)) from e
         ent = carregar(checkin_md, hoje)
+        if a.orientacoes:
+            try:
+                bruto = Path(a.orientacoes).expanduser().read_text(encoding="utf-8")
+            except OSError as e:
+                raise ErroPlaneja("orientacoes_invalidas", str(e)) from e
+            ent["orientacoes"] = validar_orientacoes(bruto)
         res = planejar(ent)
         md, js = render_md(ent, res), render_json(ent, res)
         destino = ent["pessoa_dir"] / ck.PASTA_PLANOS / f"{checkin_md.stem}.md"
@@ -608,7 +698,11 @@ def main(argv: list[str] | None = None) -> int:
                    "itens_por_tipo": por_tipo},
         "agenda": {d: [f"{it['id']} {it['resumo']} ({fmt_min(it['minutos'])})" for it in do_dia]
                    for d, do_dia in res["agenda"].items()},
-        "ciclo": res["ciclo"], "pendencias": res["pendencias"], "avisos": res["avisos"]})
+        "fase": ent["fase"], "ciclo": res["ciclo"], "pendencias": res["pendencias"],
+        "avisos": res["avisos"]})
+    if saida.get("aplicado"):
+        saida["proximo_passo"] = ("atualizar o painel: python3 <concurso-planeja>/scripts/painel.py "
+                                  f"{caminho_legivel(ent['pessoa_dir'])} --aplicar")
     print(json.dumps(saida, ensure_ascii=False, indent=2))
     return SAIDA_DIVERGIU if saida.get("divergiu") else SAIDA_OK
 

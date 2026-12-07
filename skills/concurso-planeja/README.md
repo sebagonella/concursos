@@ -3,7 +3,7 @@
 Plano de estudo **por pessoa** para um concurso que já está no vault — a partir de um
 questionário de perfil que a própria pessoa responde.
 
-Versão atual: **0.2.0** — monta o plano do período (`planejar.py`) a partir de um check-in curto: ciclo pesado pela matriz da prova e pelo nível da pessoa, revisões a +1/+7/+30, simulado e discursiva; o progresso vem das caixas do plano e do check-in. Na 0.1.0: cadastro da pessoa e questionário de perfil.
+Versão atual: **0.3.0** — temas prováveis da discursiva com base declarada (`temas.py`), um por semana no plano; painel da pessoa (`painel.py`); fase do estudo pela data da prova; orientações do período. Na 0.2.0: o plano do período a partir do check-in. Na 0.1.0: cadastro e questionário de perfil.
 
 ## Por que existe
 
@@ -24,7 +24,13 @@ resposta colada ──> agente transcreve (JSON) ──> perfil.py preencher ─
 a cada período:
 checkin.py novo ──> checkins/<período>.md ──> (resposta: nota ou mensagem) ──> checkin.py preencher
 perfil + check-in + matriz da prova (.meta.json) + mapas + assuntos + planos anteriores
+  + temas da discursiva + data da prova (fase) [+ orientações do agente]
     ──> planejar.py ──> planos/<período>.md (a pessoa marca) + planos/<período>.json (o que é cada item)
+planos + check-ins ──> painel.py ──> 00-PAINEL.md (derivado)
+
+uma vez por cargo:
+edital + provas anteriores + mapas + radar ──> agente propõe (JSON, cada tema com base)
+    ──> temas.py gravar ──> {CARGO}/07-DISCURSIVA/temas-provaveis.md
 ```
 
 | Peça | O que é |
@@ -32,7 +38,10 @@ perfil + check-in + matriz da prova (.meta.json) + mapas + assuntos + planos ant
 | `scripts/perfil.py` | As perguntas (`CAMPOS`, fonte única), o texto para mensagem, o roteiro em JSON (`--json`), a leitura e o preenchimento |
 | `scripts/iniciar_pessoa.py` | Cria a pasta da pessoa e o perfil em branco; com `--copiar-respostas-de`, traz as respostas de outra versão do concurso |
 | `scripts/checkin.py` | O check-in do período: a nota (tempo de cada dia, o que foi feito do plano anterior, o que rever, o que mudou), o texto para mensagem, a leitura e o preenchimento |
-| `scripts/planejar.py` | O planejador: ciclo por matéria, revisões, simulado, discursiva; simula por padrão |
+| `scripts/planejar.py` | O planejador: ciclo por matéria, revisões, simulado, discursiva com tema, fase, orientações; simula por padrão |
+| `scripts/temas.py` | Os temas prováveis da discursiva: valida o JSON do agente (toda base com fonte que existe), escreve a nota e a lê pelo id |
+| `scripts/painel.py` | O painel da pessoa, derivado dos planos e dos check-ins; editado à mão é `CONFLITO` |
+| `scripts/fase.py` | A fase do estudo: data da prova × faixas do `config.yml` da concurso-prep, a partir do primeiro plano |
 | `scripts/conteudo.py` | O que o plano lê do concurso: matriz da prova, tópicos dos mapas (com o id da concurso-aprofunda), assuntos pelo `topico_id`, provas anteriores |
 | `scripts/progresso.py` | O que a pessoa fez: caixas dos planos dela e `feitos::` dos check-ins, seguindo a cadeia de versões do concurso |
 | `scripts/planeja_comum.py` | Leitura do `.meta.json`, matérias do cargo, versão viva, apelido → pasta, escrita atômica e backup fora do vault |
@@ -46,10 +55,13 @@ O que vai para o vault:
                      e a tabela de matérias com o nível (0 a 3) e se gosta
     checkins/AAAA-MM-DD--AAAA-MM-DD.md   o check-in de cada período
     planos/AAAA-MM-DD--AAAA-MM-DD.md     o plano: um item por linha, com caixa e id
-    planos/AAAA-MM-DD--AAAA-MM-DD.json   o que é cada item (tipo, matéria, unidade, etapa…)
+    planos/AAAA-MM-DD--AAAA-MM-DD.json   o que é cada item (tipo, matéria, unidade, etapa, tema…)
+    00-PAINEL.md     o painel: tempo, matérias, simulados, discursivas e lacunas (derivado)
+{CONCURSO}/{CARGO}/07-DISCURSIVA/
+    temas-provaveis.md   os temas do cargo, cada um com o id e a base (publicado no site)
 ```
 
-O painel e os simulados da pessoa entram na mesma pasta nas próximas versões.
+Os simulados da pessoa entram na mesma pasta com a `concurso-simula`.
 
 ## Uso
 
@@ -61,7 +73,10 @@ python3 scripts/perfil.py ler <perfil.md>
 python3 scripts/checkin.py novo --pessoa-dir <…/10-ESTUDO/APELIDO> --inicio AAAA-MM-DD --fim AAAA-MM-DD [--aplicar]
 python3 scripts/checkin.py mensagem <checkin.md>
 python3 scripts/checkin.py preencher <checkin.md> --respostas checkin.json [--aplicar] [--forcar]
-python3 scripts/planejar.py <checkin.md> [--aplicar] [--forcar]
+python3 scripts/planejar.py <checkin.md> [--aplicar] [--forcar] [--orientacoes recado.md]
+python3 scripts/painel.py <…/10-ESTUDO/APELIDO> [--aplicar] [--forcar]
+python3 scripts/temas.py gravar --concurso-dir <CONCURSO> --cargo AGENTE-COMERCIAL --de temas.json [--aplicar] [--forcar]
+python3 scripts/temas.py ler <temas-provaveis.md>
 ```
 
 O formato do JSON de respostas está em [`examples/respostas-exemplo.json`](examples/respostas-exemplo.json).
@@ -73,6 +88,7 @@ as regras, no [`CONVENCOES.md`](CONVENCOES.md).
 ```bash
 python3 scripts/tests/test_smoke.py      # cadastro e questionário
 python3 scripts/tests/test_planejar.py   # check-in, plano e progresso
+python3 scripts/tests/test_painel_temas.py   # temas da discursiva, fase, orientações e painel
 ```
 
 Sem rede e sem pytest. As fixtures espelham o `.meta.json` real do BB_2027_PREVISTO e o da
