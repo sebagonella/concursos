@@ -1,6 +1,6 @@
 ---
 name: concurso-prep
-version: 1.21.0
+version: 1.22.0
 description: Use quando o usuário fornecer um edital de concurso público (PDF/DOCX/MD) e pedir para montar a estrutura de estudos completa, OU quando pedir para começar a estudar para um concurso ainda SEM edital/data (concurso previsto/esperado — usa o edital anterior como proxy), OU quando o edital oficial sair/for retificado e for preciso reconciliar/atualizar o que já foi gerado. Triggers comuns - "preparar concurso", "analisar edital", "montar cronograma de concurso", "estudar para concurso da {órgão}", "concurso previsto sem edital", "começar antes do edital", "edital saiu, atualizar", "edital foi retificado", "reconciliar edital". Gera no vault Obsidian estrutura completa - cronograma adaptativo (ou relativo sem datas no modo previsto), mapas por matéria, materiais de referência (leis baixadas em Markdown E PDF), histórico do órgão, provas anteriores e concursos com sinergia. Suporta multi-cargo (pasta única com subpastas por cargo), modo previsto (--modo previsto) e reconciliação/retificação (--reconciliar).
 ---
 
@@ -481,6 +481,16 @@ Se verdadeiro, para cada cargo elegível:
      não é gravado: resolva no .meta.json, nunca invente o número. Com o ok do usuário,
      `--aplicar` grava em `estrutura_prova_por_cargo[CARGO].objetiva` (backup fora do
      vault). Na versão leve, sem números por matéria, é normal ficar INCOMPLETO.
+10.4c Regra de correção por cargo — a penalidade por erro e os mínimos que eliminam, em
+     forma de conta, para o corretor de simulado (concurso-simula). A prosa do edital
+     (`estrutura_prova.objetiva.criterios_eliminacao`) é lida por VOCÊ, não por regex:
+     `python3 scripts/correcao_prova.py <pasta>` mostra a matriz de cada cargo, os
+     critérios e a regra gravada; escreva a regra num JSON (tipo, alternativas,
+     penalidade_por_erro, minimos com escopo total/bloco/materia/cada_bloco/cada_materia e
+     percentual ou maior_que_pontos, fonte) e confira com `--de regra.json`. Regra que cita
+     bloco ou matéria fora da matriz de um cargo não é gravada em nenhum. Com o ok do
+     usuário, `--aplicar` grava em `estrutura_prova_por_cargo[CARGO].correcao` (ao lado da
+     matriz, que o matriz_prova.py reescreve inteira; backup fora do vault).
 10.5 Finalizar log com sumário (tempo total, arquivos gerados, downloads ok/falhos)
 10.6 Apresentar ao usuário sumário com:
      - Estrutura criada
@@ -775,6 +785,7 @@ Em `scripts/`:
 - `migrar_meta.py` — **(migração)** completa o `.meta.json` de um concurso gerado por
   versão anterior: `cargos_validados`, `estrutura_prova_por_cargo`, `cargos_ids` e as
   matérias que ficaram de fora. Dry-run por padrão; pendência impede a escrita
+- `correcao_prova.py` — a regra de correção da objetiva POR CARGO (tipo, penalidade por erro, mínimos que eliminam), escrita pelo agente a partir dos critérios do edital e conferida contra a matriz do cargo; grava ao lado dela, em `estrutura_prova_por_cargo[CARGO].correcao`. Simulação por padrão; backup fora do vault
 - `matriz_prova.py` — a matriz da prova POR CARGO (questões, valor por questão e bloco de cada matéria), proposta das três formas em que o `.meta.json` a guarda, com a fonte de cada número; cargo incompleto não é gravado. Simulação por padrão; backup fora do vault
 - `versoes.py` — a cadeia de versões de um concurso: rótulo, antecessora, sucessora e a versão VIVA, lidos do `.meta.json` (a pasta nunca é renomeada)
 - `reconciliar.py` — amarra a versão oficial à prevista: diagnóstico com o edital parseado (antes de gerar), e depois cópia do que é do concurso, campos de versão no `.meta.json` e o `00-DIFF` rendido. Simulação por padrão; nunca escreve na pasta anterior; backup fora do vault

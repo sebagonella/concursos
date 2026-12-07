@@ -5,6 +5,23 @@ Todas as mudanças notáveis da skill `concurso-prep` são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.22.0] - 2026-12-07
+
+### Adicionado
+- **`correcao_prova.py`: a regra de correção da objetiva, por cargo, como contrato.** O
+  corretor de simulado da `concurso-simula` precisa da nota com a penalidade da banca e de
+  saber se a pessoa passaria; o `.meta.json` só tinha a regra em prosa
+  (`criterios_eliminacao`: "Aproveitamento inferior a 50% …", "Nota 0 (zero) em qualquer
+  uma das disciplinas"). O agente lê a prosa e escreve a regra num JSON; o script a confere
+  contra a matriz do cargo (bloco e matéria têm de existir nela; percentual de 0 a 100;
+  penalidade de 0 a 1; um, e só um, de `percentual` ou `maior_que_pontos` por mínimo) e
+  grava em `estrutura_prova_por_cargo[CARGO].correcao`. Sem `--de`, mostra a matriz, os
+  critérios do edital e a regra gravada. Regra que não fecha com a matriz de um cargo não é
+  gravada em nenhum; regra diferente da gravada é `CONFLITO` (`--forcar` troca, com backup).
+- A regra mora **ao lado** de `objetiva`, não dentro: o `matriz_prova.py` reescreve o bloco
+  `objetiva` inteiro, e a regra sumiria na primeira regravação da matriz (há teste). O diff
+  de editais não a vê.
+
 ## [1.21.0] - 2026-12-07
 
 ### Adicionado

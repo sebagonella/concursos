@@ -60,9 +60,10 @@ skills/
 │   │                      # iniciar_pessoa, planeja_comum
 │   └── examples/          # respostas-exemplo.json
 ├── concurso-simula/       # provas anteriores → banco de questões em _COMUM/11-BANCO-QUESTOES/
-│   ├── SKILL.md
+│   ├── SKILL.md           #   e simulado de cada pessoa em 10-ESTUDO/{PESSOA}/simulados/
 │   └── scripts/           # leitor_cesgranrio (o caderno pela geometria), extrair_banco,
-│                          # vincular (preparar/aplicar), resumo_banco, simula_comum;
+│                          # vincular (preparar/aplicar), resumo_banco, montar_simulado,
+│                          # recorte (a página da prova pelo poppler), simula_comum;
 │                          # tests/caderno.py (o XML sintético do pdftohtml)
 └── concurso-radar/        # fora das etapas — notícias e atos oficiais → 09-RADAR
     ├── SKILL.md
