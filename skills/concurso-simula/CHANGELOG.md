@@ -2,6 +2,46 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.3.0] - 2026-12-07
+
+### Adicionado
+- **`corrigir_simulado.py corrigir`: o resultado do simulado, pela regra da banca.** A
+  resposta de cada questão vem da folha; a certa, do banco, pelo id do `simulado.json`; a
+  regra (penalidade por erro e mínimos), do `.meta.json` do cargo, gravada pelo
+  `correcao_prova.py` da concurso-prep. Sem a regra, recusa (`sem_regra`). Linha da folha
+  que não é letra nem branco, ou que sumiu, é pendência e nada é gravado. Grava
+  `resultado.md` (nota por bloco e matéria, cada mínimo com o exigido e o obtido, se
+  passaria — indicativo no simulado parcial ou incompleto —, os tópicos a rever com o link
+  para o mapa, e uma linha `causa-NN::` por erro ou branco) e `resultado.json`. Resultado
+  existente é `JA-CORRIGIDO`; `--forcar` refaz com backup fora do vault e leva as causas
+  como a pessoa as escreveu. Questão anulada depois da montagem sai da conta, com aviso.
+- **`corrigir_simulado.py transcrever`: as letras que vieram por mensagem vão para a
+  folha.** Pares ("1A 2b, 3) c", uma por linha) ou a sequência na ordem ("ABDC-E…"). O que
+  não é letra do simulado nem branco declarado recusa a transcrição inteira, com o trecho;
+  resposta já escrita e diferente é `CONFLITO` (`--forcar` troca, com backup). Diz que
+  números a mensagem não citou.
+
+### Corrigido
+- O montador deixa de fora a questão sem resposta no banco (não anulada, mas sem letra na
+  tabela do gabarito): o corretor não teria como corrigi-la. Nenhuma no banco do BB hoje;
+  há teste.
+
+### Medido
+- No ensaio do Agente Comercial do BB (70 questões, 58 acertos e 9 erros): 83 pontos pela
+  regra da Cesgranrio, que não desconta; 70 se o erro anulasse um acerto e 79,75 se
+  descontasse um quarto — por isso a penalidade vem do edital, nunca presumida.
+- A primeira versão do `--forcar` levava só as causas que eram uma das quatro, e já
+  reescritas: das três escritas no ensaio, uma ("preguiça") sumiu sem aviso e as outras
+  perderam o acento. Agora vai o texto como foi escrito, e o que não é uma das quatro é
+  pendência na leitura.
+
+### Testes
+- `test_correcao.py` (11): nota e tópico do erro; penalidade e mínimo por matéria que
+  reprova; folha com pendência não grava; sem regra e folha vazia recusam; anulada sai da
+  conta; refazer leva as causas e diz as descartadas; backup dentro do vault recusado;
+  formatos da mensagem e recusas; transcrição não atropela a folha; recusas; montador sem a
+  questão sem resposta. Cada regra desligada (nove) derruba o teste dela.
+
 ## [0.2.0] - 2026-12-07
 
 ### Adicionado

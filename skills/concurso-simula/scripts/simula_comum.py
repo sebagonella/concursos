@@ -51,7 +51,15 @@ SAIDA_OK, SAIDA_DIVERGIU, SAIDA_RECUSADO = 0, 1, 2
 
 
 class ErroSimula(ErroPlaneja):
-    """Recusa com código estável, que vai para o JSON de saída."""
+    """Recusa com código estável, que vai para o JSON de saída — com os detalhes que a
+    recusa tiver (as pendências da folha, por exemplo), para o agente mostrar."""
+
+    def __init__(self, codigo: str, mensagem: str, **detalhes):
+        super().__init__(codigo, mensagem)
+        self.detalhes = detalhes
+
+    def como_json(self) -> dict:
+        return dict(super().como_json(), **self.detalhes)
 
 
 # --------------------------------------------------------------------------- #

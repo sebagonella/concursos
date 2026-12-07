@@ -9,7 +9,8 @@ Grava em `{CARGO}/10-ESTUDO/{PESSOA}/simulados/SIM-NN/`:
     recortes/               a imagem da prova original das questões que o leitor não garante
 
 De onde vêm as questões:
-- só das provas com `uso: treino` no banco, nunca da anulada nem da que ficou sem matéria;
+- só das provas com `uso: treino` no banco, nunca da anulada, da que ficou sem matéria nem
+  da que ficou sem resposta (o corretor não teria como corrigi-la);
 - quantas de cada matéria, da matriz da prova do cargo (`estrutura_prova_por_cargo`), na
   ordem dela; `--materia` monta só algumas, `--questoes` troca a quantidade de cada uma;
 - nenhuma que a pessoa já viu: as dos simulados dela (nesta versão do concurso e nas
@@ -141,8 +142,8 @@ def candidatas(concurso_dir: Path) -> tuple[list[dict], dict, list[str]]:
         for t in b.get("textos") or []:
             textos[(arq.stem, t.get("id"))] = t
         for q in b.get("questoes") or []:
-            if q.get("anulada") or not q.get("materia_id"):
-                continue
+            if q.get("anulada") or not q.get("materia_id") or not q.get("gabarito"):
+                continue        # sem resposta no banco, o corretor não teria como corrigir
             qs.append(dict(q, _banco=arq.stem, _prova=b.get("prova") or {}))
     return qs, textos, avisos
 

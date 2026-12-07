@@ -61,11 +61,12 @@ concurso-simula ──> _COMUM/11-BANCO-QUESTOES/      ──> concurso-simula (
                                                        publica)
 concurso-simula ──> {CARGO}/10-ESTUDO/{PESSOA}/simulados/SIM-NN/ ──> concurso-simula (o
                     caderno.md, folha-de-respostas.md,    montador evita o que a pessoa
-                    simulado.json, recortes/*.png         já viu)
+                    simulado.json, recortes/*.png,        já viu; o corretor lê a folha e
+                    resultado.md + resultado.json         grava o resultado)
 lê: o caderno e o gabarito em 05-HISTORICO-CONCURSO/provas-anteriores/ (pela afere: a capa,
     o par prova × gabarito, a tabela do caderno e as anuladas), .meta.json
     (estrutura_prova_por_cargo[*].objetiva.materias[].nome → materia_id; a matriz do cargo
-    para montar), os mapas (`## N. Título` → topico_id, pelo `conteudo.py` da
+    para montar; a `correcao` do cargo para corrigir), os mapas (`## N. Título` → topico_id, pelo `conteudo.py` da
     concurso-planeja) e os planos da pessoa (a prova anterior que ela fez inteira)
 ```
 
@@ -176,7 +177,7 @@ diferentes ganham slugs distintos — nome de arquivo repete entre subpastas.
 | `09-RADAR/.radar-estado.json` · `.radar-classificado.json` · `.radar-ultimo-resultado.json` | `concurso-radar` | Estado do coletor, o último lote do agente e o último resultado do gravador | não — estado |
 | `10-ESTUDO/{PESSOA}/perfil.md` | `concurso-planeja` (`iniciar_pessoa.py` cria; `perfil.py preencher` grava as respostas) | O questionário de perfil de uma pessoa: respostas em linhas `campo:: valor` e a tabela de matérias | não — dado pessoal |
 | `10-ESTUDO/{PESSOA}/00-PAINEL.md` | `concurso-planeja` (`painel.py`, refeito a cada plano) | O painel da pessoa, derivado dos planos e dos check-ins dela | não — dado pessoal |
-| `10-ESTUDO/{PESSOA}/simulados/SIM-NN/` | `concurso-simula` (`montar_simulado.py`, só criando) | Um simulado da pessoa: caderno, folha de respostas, `simulado.json` e os recortes da prova original ([Simulado](#simulado-10-estudopessoasimulados)) | não — dado pessoal |
+| `10-ESTUDO/{PESSOA}/simulados/SIM-NN/` | `concurso-simula` (`montar_simulado.py` cria; `corrigir_simulado.py` transcreve na folha e grava o resultado) | Um simulado da pessoa: caderno, folha de respostas, `simulado.json`, os recortes da prova original e, depois de corrigido, o resultado ([Simulado](#simulado-10-estudopessoasimulados)) | não — dado pessoal |
 
 Dentro de `03-APROFUNDAMENTO/` a regra é outra — não é seção, é a matéria:
 
@@ -797,9 +798,11 @@ e um rename): nada é sobrescrito, e uma falha no meio não deixa simulado pela 
 | Arquivo | O que contém |
 |---|---|
 | `caderno.md` | As questões numeradas de 1 a N, por bloco e matéria, com o texto-base antes da primeira questão dele. A questão que o leitor marcou para conferência entra como o recorte da prova original (`![[…/recortes/qNN-1.png]]`), com o número que ela tem lá. **Sem gabarito.** Frontmatter: `tipo: simulado-caderno`, `status`, `simulado`, `pessoa`, `concurso`, `cargo`, `escopo`, `questoes`, `tempo_minutos`, `data`, `data_atualizacao`, `tags` (as do perfil da pessoa) |
-| `folha-de-respostas.md` | `data::`, `tempo_gasto_minutos::` e uma linha `NN::` por questão, em branco, para a pessoa preencher (ou para transcrever a resposta que veio por mensagem). Frontmatter: `tipo: simulado-folha` e os mesmos campos |
+| `folha-de-respostas.md` | `data::`, `tempo_gasto_minutos::` e uma linha `NN::` por questão, em branco, para a pessoa preencher (ou para transcrever a resposta que veio por mensagem). O valor é uma das letras do simulado, ou vazio ou `-` para branco; qualquer outra coisa é pendência na correção. Frontmatter: `tipo: simulado-folha` e os mesmos campos |
 | `simulado.json` | `{tipo: simulado, versao, id, concurso, cargo, pessoa, criado_em, semente, escopo: completo\|parcial, incompleto, tempo_minutos, materias: [{materia_id, nome, bloco, pedidas, montadas, disponiveis}], questoes: [{n, id, materia_id, banco, numero, texto, sha256, recorte: [caminhos]}], avisos}`. `id` é o do banco (`<prova>#<n>`): é por ele que o corretor acha a resposta. **Sem gabarito** |
 | `recortes/qNN-K.png` · `texto-qNN-K.png` | A região da página da prova original (poppler, 150 dpi), uma por região da questão ou do texto-base com figura |
+| `resultado.md` | A correção, para ler: nota, por bloco e por matéria, os mínimos do edital, os tópicos a rever (link para o mapa) e, por erro ou branco, a resposta certa e uma linha `causa-NN::` que a pessoa preenche (`conteudo`, `interpretacao`, `distracao`, `tempo`; acento é aceito). Frontmatter: `tipo: simulado-resultado`, `status: concluido`, `simulado`, `pessoa`, `concurso`, `cargo`, `escopo`, `feito_em`, `corrigido_em`, `pontos`, `maximo`, `percentual`, `passaria`, `indicativo`, `data`, `data_atualizacao`, `tags` |
+| `resultado.json` | `{tipo: simulado-resultado, versao, simulado, concurso, cargo, pessoa, escopo, indicativo, feito_em, corrigido_em, tempo_gasto_minutos, tempo_minutos, regra, total, blocos: {nome: soma}, materias: [soma + materia_id, nome], minimos: [{escopo, alvo, regra, exigido, obtido, passou}], passaria, topicos: [{materia_id, materia, topico_id, titulo, numero, mapa, questoes, acertos, erros, brancos}], questoes: [{n, id, materia_id, resposta, gabarito, situacao, pontos, topico_id}], avisos}`. `soma` é `{questoes, acertos, erros, brancos, fora_da_conta, pontos, maximo, percentual}`; `situacao` ∈ `acerto`, `erro`, `branco`, `anulada`, `sem_gabarito` (as duas últimas fora da conta). `passaria` é `null` quando nenhum mínimo se aplica; `indicativo` é `true` no simulado parcial ou incompleto |
 
 O montador só usa questões `uso: treino`, nunca a anulada; a quantidade de cada matéria é a
 da matriz do cargo (`--materia` e `--questoes` montam um parcial). Nenhuma questão que a
@@ -807,4 +810,11 @@ pessoa já viu volta: os ids e a impressão digital (`sha256`) dos simulados del
 versão do concurso e nas anteriores (`reconciliado_de`), e as provas que ela fez inteiras
 pelo plano de estudo (o `prova` do item de simulado). Falta de questão não se completa:
 `incompleto: true`, com o aviso no JSON e no caderno.
+
+O corretor (`corrigir_simulado.py corrigir`) lê a folha, a resposta certa no banco (pelo
+`id`) e a regra do cargo (`estrutura_prova_por_cargo[CARGO].correcao`): acerto vale o
+`valor_questao` da matéria, erro desconta `penalidade_por_erro` × esse valor, branco vale
+zero. Cada mínimo percentual se mede sobre o máximo do escopo **no simulado**; o de pontos
+(`maior_que_pontos`) é estrito. A causa escrita pela pessoa (`causa-NN::`) é dela: a
+recorreção (`--forcar`) a leva como foi escrita.
 
