@@ -13,7 +13,7 @@ Coleção de 7 skills que automatizam a preparação para concursos públicos br
 4. **`concurso-notebooklm`** (opcional sobre Etapa 2): executa pacotes via `notebooklm-py` (não-oficial; modo manual sempre completo).
 5. **`concurso-afere`** (Etapa 5): prova real + gabarito → mede cobertura por nível `padrao`/`detalhado` (script prepara, agente julga).
 6. **`concurso-radar`** (fora do fluxo de etapas, 1x ao dia sem interação): fontes de notícia e atos oficiais → linha do tempo e notas em `_COMUM/09-RADAR/` (coletor sem IA, agente classifica, gravador escreve; só informa, nunca reconcilia).
-7. **`concurso-planeja`** (por pessoa, sob demanda): questionário de perfil e check-in de cada período → `{CARGO}/10-ESTUDO/{PESSOA}/` (respostas na nota do vault ou por mensagem, transcritas com simulação) → plano do período calculado por script (ciclo pesado pela matriz da prova, revisões, simulado, discursiva). O progresso é de cada pessoa, nunca das caixas das notas de conteúdo.
+7. **`concurso-planeja`** (por pessoa, sob demanda): questionário de perfil e check-in de cada período → `{CARGO}/10-ESTUDO/{PESSOA}/` (respostas na nota do vault ou por mensagem, transcritas com simulação) → plano do período calculado por script (ciclo pesado pela matriz da prova, revisões, simulado, discursiva com os temas prováveis do cargo) e painel da pessoa. Os temas (`07-DISCURSIVA/temas-provaveis.md`) trazem cada um a sua base. O progresso é de cada pessoa, nunca das caixas das notas de conteúdo.
 
 ## Tabela de despacho (leia sob demanda antes de agir)
 
@@ -110,6 +110,8 @@ mesmo nos dois lugares, então dá para saltar direto.
 - O progresso é lido pelo id, nunca pela prosa
 - Plano com caixa marcada não se regera
 - Revisão atrasada é absorvida, nunca acumula
+- Tema de discursiva sem base não entra
+- A fase conta do primeiro plano e só existe com data de prova
 
 **`concurso-afere`** — [skills/concurso-afere/CONVENCOES.md](skills/concurso-afere/CONVENCOES.md)
 

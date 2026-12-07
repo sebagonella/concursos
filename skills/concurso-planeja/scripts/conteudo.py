@@ -14,7 +14,7 @@ Só leitura. Cada coisa vem de onde outra skill a grava, pelo contrato dela:
     assuntos          os `.md` de `03-APROFUNDAMENTO/<matéria>/assuntos/<assunto>/<id>/`,
                       ligados ao tópico pelo `topico_id` que DECLARAM — nunca pelo nome.
     provas anteriores `05-HISTORICO-CONCURSO/provas-anteriores/*.pdf` (sem os gabaritos)
-    discursiva        `{CARGO}/07-DISCURSIVA/` — `temas-provaveis.md` se existir
+    discursiva        `{CARGO}/07-DISCURSIVA/` — `temas-provaveis.md` (temas.py) e a nota de critérios
 
 Copiado, e não importado, da concurso-aprofunda: cada skill é instalada sozinha.
 """
@@ -245,17 +245,19 @@ def gabarito_de(prova: Path) -> Path | None:
     return g if g.exists() else None
 
 
-def nota_de_discursiva(concurso_dir: Path, cargo: str) -> tuple[Path | None, bool]:
-    """(nota, é a de temas prováveis)."""
+def notas_de_discursiva(concurso_dir: Path, cargo: str) -> tuple[Path | None, Path | None]:
+    """(nota de temas prováveis, nota com os critérios da banca) — cada uma, se existir.
+    A de critérios é a da concurso-prep: a primeira nota de `07-DISCURSIVA/` do cargo, ou a
+    do comum, que não seja a de temas."""
     pasta = concurso_dir / cargo / "07-DISCURSIVA"
     temas = pasta / "temas-provaveis.md"
-    if temas.exists():
-        return temas, True
+    criterios = None
     for escopo in (pasta, concurso_dir / "_COMUM" / "07-DISCURSIVA"):
-        mds = sorted(escopo.glob("*.md"))
+        mds = [md for md in sorted(escopo.glob("*.md")) if md.name != temas.name]
         if mds:
-            return mds[0], False
-    return None, False
+            criterios = mds[0]
+            break
+    return (temas if temas.exists() else None), criterios
 
 
 def duracao_em_minutos(texto: str) -> int | None:

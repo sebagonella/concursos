@@ -2,6 +2,51 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.3.0] - 2026-12-07
+
+### Adicionado
+- **`temas.py`: os temas prováveis da discursiva do cargo**, em
+  `{CARGO}/07-DISCURSIVA/temas-provaveis.md`. Quem escolhe é o agente; quem valida e
+  escreve é o script. Todo tema traz pelo menos uma base — conteúdo do edital, atribuição
+  do cargo, tema que a banca já cobrou, notícia do radar ou atualidade — com a fonte num
+  arquivo da pasta do concurso que existe (endereço externo só para atualidade). Tema sem
+  base, fonte inexistente ou tipo desconhecido recusa o JSON inteiro. Nota existente é
+  preservada: os temas novos são acrescentados ao fim; `--forcar` reescreve com backup fora
+  do vault. Cada tema é um H2 com `<!-- tema:id -->` logo abaixo.
+- **A discursiva do plano roda os temas**: o próximo da nota que a pessoa ainda não treinou
+  (pelo `tema_id` do item feito); o não feito volta; esgotada a lista, recomeça pelo
+  treinado há mais tempo. O item liga a nota de temas e a de critérios da concurso-prep.
+- **`painel.py`: o painel da pessoa** (`00-PAINEL.md`), derivado dos planos e dos
+  check-ins — tempo declarado, planejado e feito por período; sessões, unidades e revisões
+  por matéria; simulados e discursivas; lacunas. O hash do corpo vai no frontmatter:
+  painel editado à mão é `CONFLITO` e não é tocado sem `--forcar`.
+- **`fase.py`: a fase do estudo**, pela data da prova e pelas faixas de `cronograma.fases`
+  do `config.yml` da concurso-prep (lidas de lá, com PyYAML opcional), contando do primeiro
+  plano da pessoa. Vai no cabeçalho do plano, no JSON e no painel; sem data de prova, não há
+  fase. Nesta versão informa e não muda o ciclo.
+- **`--orientacoes`** no `planejar.py`: o recado curto do agente para o período (até 12
+  linhas e 1.500 caracteres; sem título, caixa ou comentário), numa seção antes dos dias,
+  com o hash nas `entradas` do JSON.
+- `planejador_versao` 2; itens de discursiva com `tema_id` e `tema`; `fase` no JSON;
+  `proximo_passo` (o comando do painel) depois de gravar.
+- `conteudo.notas_de_discursiva` separa a nota de temas da de critérios.
+- Duas regras novas no `CONVENCOES.md`, indexadas no `CLAUDE.md` da raiz.
+
+### Medido
+- As cinco provas anteriores do BB no vault (Agente Comercial 2023 A, B e C; Agente de
+  Tecnologia 2021 e 2023) trazem a proposta de redação: pessoas com deficiência, internet e
+  desinformação, desbancarizados e cidadania, educação na pandemia, bom atendimento nas
+  instituições financeiras. A nota de discursiva do cargo listava 10 temas prováveis sem
+  nenhuma base — e dizia "20 a 30 linhas", quando as cinco provas pedem 25 a 30.
+- Ensaio na cópia do BB fora do vault: 11 temas gravados e relidos; o plano de duas
+  semanas pôs um tema por semana, na ordem; o site publicou a nota na seção Discursiva sem
+  os comentários de id, e `10-ESTUDO/` continuou fora.
+
+### Ainda não
+- A fase mudando o ciclo (a reta final trocando estudo novo por questões) depende do banco
+  de questões da `concurso-simula`.
+- Correção da redação.
+
 ## [0.2.0] - 2026-12-06
 
 ### Adicionado

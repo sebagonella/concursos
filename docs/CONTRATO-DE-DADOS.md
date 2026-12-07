@@ -43,10 +43,13 @@ concurso-planeja ──> {CARGO}/10-ESTUDO/{PESSOA}/ ──> concurso-planeja (o
                      perfil.md (respostas)           perfil, os check-ins e os planos da
                      checkins/<período>.md           própria pessoa, nesta versão e nas
                      planos/<período>.md + .json     anteriores); publica (conhece a pasta
-                                                     e não publica)
+                     00-PAINEL.md (derivado)         e não publica)
+concurso-planeja ──> {CARGO}/07-DISCURSIVA/temas-provaveis.md ──> concurso-planeja (um tema
+                                                     por semana); publica (seção Discursiva)
 lê: .meta.json (materias[].cargos_ids, banca, estrutura_prova, estrutura_prova_por_cargo
-    [CARGO].objetiva), os mapas (`## N. Título`), os assuntos (`topico_id`), as provas
-    anteriores e as tags das notas do cargo
+    [CARGO].objetiva, datas_chave.prova_data), os mapas (`## N. Título`), os assuntos
+    (`topico_id`), as provas anteriores, as tags das notas do cargo e as faixas de fase do
+    `config.yml` da concurso-prep
 ```
 
 Uma leitura que **não** existe, e é o engano comum: a `concurso-aprofunda` não abre
@@ -148,11 +151,13 @@ diferentes ganham slugs distintos — nome de arquivo repete entre subpastas.
 | `05-HISTORICO-CONCURSO/00-AFERICOES.md` | *não confirmado:* o `SKILL.md` da `concurso-afere` o cita como hub, mas nenhum script o escreve | Que provas já foram aferidas | sim, se existir — documento |
 | `06-SINERGIA/concursos-similares.md` · `provas-baixadas/*.pdf` | `concurso-prep` (agente `sinergia-finder`) | Concursos com matérias em comum e as provas deles | sim — documento e anexos |
 | `07-DISCURSIVA/guia-discursiva.md` | `concurso-prep` | Template `discursiva` | sim — documento |
+| `07-DISCURSIVA/temas-provaveis.md` | `concurso-planeja` (`temas.py gravar`; quem escolhe os temas é o agente, quem valida e escreve é o script) | Os temas prováveis da discursiva do cargo, cada um com o id e a base declarada ([Temas da discursiva](#temas-da-discursiva)) | sim — documento da seção Discursiva |
 | `09-RADAR/00-LINHA-DO-TEMPO.md` | `concurso-radar` (`radar_gravar.py`, só acrescentando) | Uma linha por item de relevância alta ou média | sim — documento, a um clique da seção Radar |
 | `09-RADAR/itens/AAAA-MM-DD-<slug>.md` | `concurso-radar` (`radar_gravar.py`, só criando) | Uma nota por item, com frontmatter (`classe`, `relevancia`, `confirmado_em_fonte_oficial`, `fonte`, `url`, `publicado_em`) | sim — a lista da seção Radar sai do frontmatter; cada nota tem página |
 | `09-RADAR/radar.json` | à mão (ou `--configurar`) | Configuração: termos e fontes | não — configuração |
 | `09-RADAR/.radar-estado.json` · `.radar-classificado.json` · `.radar-ultimo-resultado.json` | `concurso-radar` | Estado do coletor, o último lote do agente e o último resultado do gravador | não — estado |
 | `10-ESTUDO/{PESSOA}/perfil.md` | `concurso-planeja` (`iniciar_pessoa.py` cria; `perfil.py preencher` grava as respostas) | O questionário de perfil de uma pessoa: respostas em linhas `campo:: valor` e a tabela de matérias | não — dado pessoal |
+| `10-ESTUDO/{PESSOA}/00-PAINEL.md` | `concurso-planeja` (`painel.py`, refeito a cada plano) | O painel da pessoa, derivado dos planos e dos check-ins dela | não — dado pessoal |
 
 Dentro de `03-APROFUNDAMENTO/` a regra é outra — não é seção, é a matéria:
 
@@ -666,13 +671,54 @@ o que é cada item, e é o que o próximo plano lê:
 | `topico_id`, `assunto` | (estudo) o tópico do mapa e o assunto aprofundado, ou `null` |
 | `etapa` | (revisão) 1, 7 ou 30 |
 | `prova` | (simulado) o nome do PDF da prova anterior usada, ou `null` |
+| `tema_id`, `tema` | (discursiva) o id e o título do tema de `temas-provaveis.md`; ausentes quando o cargo não tem a nota |
 
-Além dos itens: `planejador_versao`, `pessoa`, `concurso`, `cargo`, `inicio`, `fim`,
-`data`, `entradas` (o SHA-256 do perfil e do check-in e a data da matriz) e o `ciclo` e as
-`pendencias` do período.
+Além dos itens: `planejador_versao` (2 desde a 0.3.0), `pessoa`, `concurso`, `cargo`,
+`inicio`, `fim`, `data`, `entradas` (o SHA-256 do perfil, do check-in e das orientações, e a
+data da matriz), `fase` e o `ciclo` e as `pendencias` do período.
+
+`fase` é `null` sem `datas_chave.prova_data`, ou `{nome, numero, de, inicio, fim, faixa,
+prova, faltam_dias, muda_em?}`: a fase do primeiro dia do período, com as faixas de
+`cronograma.fases` do `config.yml` da concurso-prep (lidas de lá) aplicadas ao horizonte que
+vai do **primeiro plano da pessoa** até a prova. Nesta versão ela informa e não muda o ciclo.
+
+O `.md` pode ter, antes dos dias, a seção `## Orientações do período`: o recado curto que o
+agente escreveu (`--orientacoes`; até 12 linhas e 1.500 caracteres, sem título, caixa ou
+comentário — o que há para marcar é só o que o script pôs, com id).
+
+**O painel** (`00-PAINEL.md`) é derivado: tempo declarado, planejado e feito por período;
+sessões, unidades e revisões por matéria; simulados e discursivas com a situação; lacunas.
+Frontmatter: `tipo: painel-de-estudo`, `pessoa`, `concurso`, `cargo`, `data`,
+`gerado_por: painel.py`, `conteudo_sha256` (o hash do corpo) e `tags`. Corpo cujo hash não
+confere foi editado à mão: é `CONFLITO` e não é tocado sem `--forcar`, que faz backup fora do
+vault.
 
 **O que foi feito** é a união de duas fontes, sempre pelo id: a caixa marcada no plano
 (`[x]`; o `[-]` do plugin Tasks é cancelado e não conta), com a data do `✅ AAAA-MM-DD` que o
 plugin escreve, ou a data planejada; e o número em `feitos::` do check-in. A leitura segue a
 cadeia `reconciliado_de`: a pasta da pessoa numa versão anterior do concurso é lida, nunca
 escrita.
+
+### Temas da discursiva
+
+`{CARGO}/07-DISCURSIVA/temas-provaveis.md`, escrito pelo `temas.py` a partir do JSON do
+agente. Frontmatter: `tipo: temas-de-discursiva`, `concurso`, `cargo`, `data`,
+`data_atualizacao`, `tags`. Cada tema, no corpo:
+
+```
+## <título>
+<!-- tema:<id> -->
+
+<recorte, opcional>
+
+- **Base — <rótulo>:** <texto> ([[<caminho no vault>|<rótulo>]])
+```
+
+O contrato é o H2 com a linha do id logo abaixo; título e recorte são livres para a pessoa
+reescrever. Tema sem a linha do id não entra no plano e vira problema na leitura. Os rótulos
+de base e o que cada uma exige como fonte (um arquivo **da pasta do concurso**, que existe):
+`conteúdo do edital` (`edital`), `atribuição do cargo` (`cargo`), `já cobrado pela banca`
+(`banca`), `notícia do radar` (`radar`, só de `_COMUM/09-RADAR/`) e `atualidade`
+(`atualidade`, a única que pode citar endereço http(s)). Tema sem base é recusado. A ordem
+da nota é a ordem em que o plano usa os temas; o treinado (pelo `tema_id` do item feito)
+não se repete enquanto houver tema não treinado.
