@@ -2,6 +2,42 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.7.0] - 2026-12-07
+
+### Corrigido
+- **O caderno 4 lia o gabarito do caderno 5.** O gabarito da CESGRANRIO do BB 2023 tem
+  **cinco** tabelas (GABARITO 1 a 5), e o corte de cada uma parava no próximo
+  `GABARITO [1-4]`: a tabela 4 ia até o fim do arquivo, a 5 vinha depois e sobrescrevia as
+  respostas. As três provas do Agente Comercial são do caderno 4. Medido na prova A: das 6
+  respostas que se conferem pelo próprio texto (as questões 1, 2, 8 e 9 de Português e as
+  16 e 20 de Matemática, de cálculo), **0** batiam com a leitura antiga e **6** batem com a
+  tabela 4 de verdade. Só a leitura **sem** `--secao` errava: com a seção, o recorte para no
+  cabeçalho da matéria seguinte, ainda dentro da tabela 4 — por isso as aferições de
+  Português e de Vendas do BB (que usaram seção) estão certas, conferidas uma a uma.
+  Achado pela concurso-simula, que lê o caderno inteiro.
+- **Caderno 5 não era reconhecido.** `prova_id.py` só aceitava `GABARITO [1-4]`: o exemplar
+  do caderno 5 saía sem caderno, e o gabarito listava só 1 a 4.
+
+### Adicionado
+- **`anuladas()`** em `gabarito.py`: as questões marcadas "Anulada" na tabela do caderno.
+  O gabarito do Agente de Tecnologia 2021 anula a 37 (ou a 36, conforme o caderno);
+  `respostas()` não a confunde com a letra A, mas também não a lia — a questão sumia.
+
+- **Questão repetida na tabela de um caderno falha alto.** Era o sintoma do defeito acima
+  (duas tabelas coladas) e passava em silêncio, porque a segunda resposta sobrescrevia a
+  primeira. Se o cabeçalho de uma tabela futura mudar de forma, a leitura para em vez de
+  devolver o gabarito de outro caderno. Conferido nos cinco gabaritos do BB: nenhuma das 25
+  tabelas repete questão.
+
+### Testes
+- Quatro novos (57 no total), com o gabarito de cinco tabelas, as tabelas coladas e a
+  anulada. Contra a 0.6.1, o do caderno 4 falha devolvendo exatamente as respostas da
+  tabela 5.
+
+### Ainda não
+- O `build_afericao.py` da CESGRANRIO ainda não usa `anuladas()`: com uma anulada na faixa,
+  continua falhando alto ("faltaram as questões"), como antes.
+
 ## [0.6.1] - 2026-10-04
 
 ### Corrigido

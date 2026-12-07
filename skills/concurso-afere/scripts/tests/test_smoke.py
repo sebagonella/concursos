@@ -225,6 +225,76 @@ def test_gabarito_expoe_todos_os_cadernos():
            "gabarito lista seus cadernos e não finge ser de um só", g.cadernos)
 
 
+# O gabarito real do BB 2023 tem CINCO tabelas, e o caderno das três provas do Agente
+# Comercial é o 4: a tabela 4 é a penúltima, não a última.
+GABARITO_5_TABELAS = """
+   BANCO DO BRASIL - Prova A - Escriturário – Agente Comercial
+                            GABARITO 4
+                        LÍNGUA PORTUGUESA
+      1- D      2- D      3- A      4- C      5- E
+                          LÍNGUA INGLESA
+     11 - A    12 - D    13 - B    14 - C    15 - E
+   BANCO DO BRASIL - Prova A - Escriturário – Agente Comercial
+                            GABARITO 5
+                        LÍNGUA PORTUGUESA
+      1- E      2- E      3- D      4- B      5- A
+                          LÍNGUA INGLESA
+     11 - C    12 - B    13 - E    14 - E    15 - A
+"""
+
+GABARITO_COM_ANULADA = """
+   BANCO DO BRASIL - Agente de Tecnologia
+                            GABARITO 1
+                     CONHECIMENTOS BANCÁRIOS
+     36 - C    37 - Anulada    38 - C    39 - B    40 - A
+                            GABARITO 2
+                     CONHECIMENTOS BANCÁRIOS
+     36 - Anulada    37 - E    38 - D    39 - E    40 - C
+"""
+
+
+def test_caderno_4_nao_le_a_tabela_do_caderno_5():
+    """Com o corte em `GABARITO [1-4]`, a tabela 4 ia até o fim do arquivo e a 5, que vem
+    depois, sobrescrevia as respostas — a leitura sem seção devolvia o caderno 5."""
+    com_texto({"g.pdf": GABARITO_5_TABELAS})
+    r = gabmod.respostas(Path("g.pdf"), "4")
+    checar(r == {1: "D", 2: "D", 3: "A", 4: "C", 5: "E",
+                 11: "A", 12: "D", 13: "B", 14: "C", 15: "E"},
+           "caderno 4 lê só a tabela 4, mesmo com a 5 depois dela", r)
+    checar(gabmod.respostas(Path("g.pdf"), "5")[1] == "E", "o caderno 5 também é lido")
+
+
+def test_caderno_5_e_identificado():
+    caderno = "BANCO DO BRASIL - PROVA A\nGABARITO 5\nESCRITURÁRIO - AGENTE COMERCIAL\n"
+    com_texto({"c5.pdf": caderno, "g.pdf": GABARITO_5_TABELAS})
+    p = prova_id.identificar(Path("c5.pdf"))
+    g = prova_id.identificar(Path("g.pdf"))
+    checar(p.caderno == "5", "o exemplar do caderno 5 é reconhecido", p.caderno)
+    checar(g.cadernos == ["4", "5"], "o gabarito lista o caderno 5", g.cadernos)
+    checar(prova_id.conferir_par(p, g) == [], "par caderno 5 × gabarito com 5 tabelas é aceito",
+           prova_id.conferir_par(p, g))
+
+
+def test_tabelas_coladas_falham_alto():
+    """Se o cabeçalho da tabela seguinte mudar de forma e o corte não o reconhecer, a
+    questão repetida para a leitura em vez de devolver a resposta do outro caderno."""
+    colado = GABARITO_5_TABELAS.replace("GABARITO 5", "GABARITO DO CADERNO CINCO")
+    com_texto({"g.pdf": colado})
+    try:
+        gabmod.respostas(Path("g.pdf"), "4")
+        checar(False, "tabelas coladas falham alto")
+    except gabmod.GabaritoErro as e:
+        checar("repete" in str(e) and "1" in str(e), "tabelas coladas falham alto", str(e))
+
+
+def test_anulada_do_gabarito_e_lida_e_nao_vira_resposta():
+    com_texto({"g.pdf": GABARITO_COM_ANULADA})
+    r1 = gabmod.respostas(Path("g.pdf"), "1")
+    checar(37 not in r1 and r1[36] == "C", "'37 - Anulada' não vira a letra A", r1)
+    checar(gabmod.anuladas(Path("g.pdf"), "1") == {37}, "a anulada do caderno 1 é lida")
+    checar(gabmod.anuladas(Path("g.pdf"), "2") == {36}, "cada caderno tem a sua anulada")
+
+
 # --------------------------------------------------------------------------- #
 def _vault(base: Path, materias: dict[str, dict]) -> Path:
     """Fixture do vault espelhando a saída REAL da concurso-aprofunda."""

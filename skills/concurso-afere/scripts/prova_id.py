@@ -64,8 +64,8 @@ CARGOS = [
 @dataclass
 class ProvaID:
     versao: str | None       # A, B, C
-    caderno: str | None      # 1..4 — do CADERNO; None em gabarito
-    cadernos: list[str]      # 1..4 — os que o GABARITO contém
+    caderno: str | None      # 1, 2, … — do CADERNO; None em gabarito
+    cadernos: list[str]      # 1, 2, … — os que o GABARITO contém (no BB 2023, 1 a 5)
     cargo: str | None        # slug
     e_gabarito: bool
     arquivo: Path
@@ -102,11 +102,11 @@ def identificar(pdf: Path) -> ProvaID:
     # arquivo serve a um caderno só. São coisas diferentes e ficam em campos diferentes.
     if e_gab:
         todos = texto(pdf)
-        cadernos = sorted(set(re.findall(r"GABARITO\s+([1-4])\b", todos, re.I)))
+        cadernos = sorted(set(re.findall(r"GABARITO\s+(\d{1,2})\b", todos, re.I)), key=int)
         caderno_do_exemplar = None
     else:
         cadernos = []
-        m = re.search(r"GABARITO\s+([1-4])\b", t, re.I)
+        m = re.search(r"GABARITO\s+(\d{1,2})\b", t, re.I)
         caderno_do_exemplar = m.group(1) if m else None
 
     return ProvaID(versao=versao.group(1).upper() if versao else None,
