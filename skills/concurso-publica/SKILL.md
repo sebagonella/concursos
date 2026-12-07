@@ -1,6 +1,6 @@
 ---
 name: concurso-publica
-version: 0.30.1
+version: 0.31.0
 description: Use quando o usuário quiser transformar a estrutura de um concurso já gerada no vault (pelas skills concurso-prep e concurso-aprofunda) em um site estático navegável para uso local/rede doméstica. Publica TODO o conteúdo abaixo da pasta do concurso, espelhando a organização do vault (COMUM e um galho por cargo) - edital e análise da banca, cronograma, mapas de matéria, materiais e leis baixadas, histórico, sinergia, discursiva, títulos, o radar de notícias e o aprofundamento. Cada matéria tem duas visões (Plano, do mapa do edital, e Estudo, dos assuntos aprofundados); no Plano, cada tópico leva o literal do edital, os subtópicos derivados, o material recomendado, as pegadinhas da banca, a meta de questões e as seções que o mapa tiver além dessas. Cada assunto tem os seis recursos do NotebookLM (resumo em áudio, resumo em vídeo, mapa mental, cartões de estudo, teste e relatório) a um clique, por link para o notebook — nenhuma mídia é copiada para o site —, flashcards como quiz e uma página com os prompts do pacote NotebookLM prontos para copiar. De quem escolheu no perfil, publica também a página de estudo (plano do período, painel e simulados, sem gabarito). O site é só leitura. Triggers - "publicar o concurso como site", "gerar páginas web do concurso", "site do vault", "ver o material no navegador", "montar o site de estudo", "levar os mapas de matéria para a web", "ver as pegadinhas da banca no site", "publicar o pacote do NotebookLM", "ver o plano da X no site", "página de estudo no site".
 ---
 
@@ -59,7 +59,10 @@ nenhum está em curso, é o último que já começou. Um item aparece feito se a
 marcada **ou** se o `00-PAINEL.json` da planeja o dá como feito, por check-in ou por
 simulado corrigido: o site não recalcula o progresso. Os links do plano e dos tópicos a
 rever vão para o tópico na aba Plano da matéria (`#tN`). O caderno embute os recortes da
-prova e imprime limpo. **Nunca** vão para o site o perfil, os check-ins, nenhum `.json`
+prova e imprime limpo. A página inicial e a capa do concurso têm o bloco **Estudo de cada
+pessoa**, com um card por pessoa, e todo o site tem o link "Estudo" no cabeçalho. Na página
+da pessoa, o botão "abrir sempre aqui neste aparelho" troca esse link por "Meu estudo", que
+leva direto a ela; o endereço fica só no navegador. **Nunca** vão para o site o perfil, os check-ins, nenhum `.json`
 nem o banco de questões, onde está o gabarito. A barra da pessoa não entra na do cargo.
 
 O caminho espelha a organização do vault (`_COMUM` e um galho por cargo). Seção com

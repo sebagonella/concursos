@@ -26,7 +26,7 @@ edital) e **Estudo** (os assuntos aprofundados). No Plano, cada tópico traz o l
 do edital e o checklist derivado à vista, e a um clique o material recomendado, as
 pegadinhas da banca, a meta de questões e o que mais o mapa tiver escrito.
 
-Versão atual: **0.30.1** — o card de cada pessoa na página de estudo diz a situação do plano (em curso, começa em, terminou em) em vez de repetir o período, que já é o rótulo da barra. Na 0.30.0, a página de estudo de quem escolheu publicar.
+Versão atual: **0.31.0** — o estudo de cada pessoa a um clique: bloco na página inicial e na capa, link "Estudo" no cabeçalho e o atalho "Meu estudo" guardado no aparelho. Na 0.30.1, o card da pessoa diz a situação do plano.
 que é o que permite ao `deploy.sh` reconstruir todo o build antes de enviar — sem isso,
 concurso construído numa sessão anterior era republicado com o conteúdo daquela data).
 Na 0.13.0: a ficha do aprofundamento mostra onde **cada** fonte foi

@@ -337,6 +337,12 @@ def versao_asset(nome: str) -> str:
     return _VERSAO_ASSET[chave]
 
 
+# Há estudo de alguém publicado no site (neste concurso ou em outro do mesmo build)? Definido
+# pelo `construir` antes de gerar as páginas: o link "Estudo" do cabeçalho só aparece quando
+# o bloco `#estudo` da página inicial existe — senão seria âncora sem alvo.
+_ESTUDO_NO_SITE = False
+
+
 def pagina(titulo: str, trilha_html: str, corpo: str, rota: str,
            descricao: str = "", privado: bool = False) -> str:
     """Esqueleto comum. `rota` é o caminho da própria página relativo à raiz do
@@ -347,6 +353,10 @@ def pagina(titulo: str, trilha_html: str, corpo: str, rota: str,
     prefixo = prefixo_de(rota)
     ano = datetime.now().strftime("%d/%m/%Y às %H:%M")
     robots = '\n<meta name="robots" content="noindex, nofollow">' if privado else ""
+    # "Estudo" leva ao bloco das pessoas na página inicial; o site.js troca por "Meu
+    # estudo" quando este aparelho guardou a página de alguém (só no navegador)
+    link_estudo = (f'\n    <a class="topo-estudo" href="{prefixo}index.html#estudo" '
+                   f'data-prefixo="{prefixo}">Estudo</a>') if _ESTUDO_NO_SITE else ""
     return f"""<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -366,7 +376,7 @@ document.documentElement.setAttribute("data-tema",t);}}catch(e){{}}}})();
 <header class="topo">
   <div class="topo-interno">
     <a class="marca" href="{prefixo}index.html">Estudo para concursos</a>
-    <nav class="trilha">{trilha_html}</nav>
+    <nav class="trilha">{trilha_html}</nav>{link_estudo}
     <button class="tema-troca" type="button">☾ Escuro</button>
   </div>
 </header>
@@ -2225,6 +2235,42 @@ def _situacao_do_plano(pl: dict | None) -> str:
     return f"último plano terminou em {_dm(pl['fim'])}"
 
 
+def resumo_do_estudo(modelo: dict, slug_conc: str) -> list[dict]:
+    """O que a página inicial e a capa mostram de cada pessoa que publica: o nome, onde
+    ela estuda, a situação do plano e a barra do período. Vai no manifesto do concurso,
+    porque a página inicial é montada a partir dos manifestos de todos os concursos."""
+    saida = []
+    for escopo in modelo.get("escopos") or []:
+        for p in escopo.get("estudo") or []:
+            linhas = linhas_da_pessoa(p)
+            saida.append({
+                "nome": p["nome"], "concurso": modelo["concurso"],
+                "cargo": nome_escopo(escopo["nome"]),
+                "rota": f"{slug_conc}/{escopo['slug']}/estudo/{p['slug']}/index.html",
+                "situacao": _situacao_do_plano(p.get("plano")),
+                "barra": linhas[0] if linhas else None,
+            })
+    return saida
+
+
+def bloco_do_estudo(pessoas: list[dict], rota: str, com_concurso: bool = True) -> str:
+    """O atalho para a página de cada pessoa: a um clique de quem chega ao site."""
+    if not pessoas:
+        return ""
+    cards = []
+    for p in pessoas:
+        onde = ([nome_legivel(p["concurso"])] if com_concurso else []) + [p["cargo"], p["situacao"]]
+        cards.append(f"""<a class="item" href="{esc(relativo(p["rota"], rota))}">
+  <h3>{esc(p["nome"])}</h3>
+  <div class="meta">{esc(" · ".join(x for x in onde if x))}</div>
+  {medidor([p["barra"]], compacto=True) if p.get("barra") else ""}
+</a>""")
+    return f"""<section class="grupo-orgao bloco-estudo" id="estudo">
+  <header><h2>Estudo de cada pessoa</h2><span class="quantos">plano, painel e simulados de quem escolheu publicar</span></header>
+  <div class="grade">{"".join(cards)}</div>
+</section>"""
+
+
 def pagina_estudo_indice(escopo: dict, concurso: str, rota: str, rota_escopo: str,
                          rota_capa: str) -> str:
     cards = []
@@ -2310,6 +2356,7 @@ def pagina_estudo_pessoa(p: dict, escopo: dict, concurso: str, rotas: "Rotas", r
   <div class="sobrancelha">{esc(nome_legivel(concurso))} · {esc(nome_escopo(escopo["nome"]))}</div>
   <h1>{esc(p["nome"])}</h1>
   {medidor(linhas_da_pessoa(p))}
+  <p><button class="lembrar-estudo" type="button" data-rota="{esc(rota)}" hidden>Abrir sempre aqui neste aparelho</button></p>
   <p class="meta">Só leitura: o que se marca é no vault ou no check-in por mensagem. Esta
   página mostra o vault como estava em {datetime.now():%d/%m/%Y}.</p>
 </div>
@@ -2365,8 +2412,9 @@ def fmt_valor(campo: str, v) -> str:
     return str(v)
 
 
-def pagina_capa(modelo: dict, rotas: "Rotas", rota: str) -> str:
+def pagina_capa(modelo: dict, rotas: "Rotas", rota: str, slug_conc: str = "") -> str:
     meta = modelo.get("meta", {})
+    pessoas = resumo_do_estudo(modelo, slug_conc or PurePosixPath(rota).parts[0])
     campos = []
     if meta.get("banca"):
         campos.append(("Banca", meta["banca"]))
@@ -2457,9 +2505,11 @@ def pagina_capa(modelo: dict, rotas: "Rotas", rota: str) -> str:
   {ficha}
   <p>{esc(resumo_txt)}</p>
 </div>
+<div style="margin-top:1.25rem">{bloco_do_estudo(pessoas, rota, com_concurso=False)}</div>
 <div class="grade" style="margin-top:1.25rem">{"".join(cards)}</div>"""
     trilha = f'<a href="{relativo("index.html", rota)}">Concursos</a>'
-    return pagina(nome_legivel(modelo["concurso"]), trilha, corpo, rota)
+    return pagina(nome_legivel(modelo["concurso"]), trilha, corpo, rota,
+                  privado=bool(pessoas))
 
 
 # --------------------------------------------------------------------------- #
@@ -2518,13 +2568,16 @@ def pagina_raiz(concursos: list[dict]) -> str:
 </section>""")
     itens = blocos
 
+    # o estudo da versão substituída não entra no atalho: a pessoa estuda na versão viva
+    pessoas = [p for c in concursos if not c.get("substituido_por") for p in c.get("estudo") or []]
     corpo = f"""<div class="papel">
   <div class="sobrancelha">Vault de estudos</div>
   <h1>Concursos</h1>
   <p>{len(concursos)} concurso(s) em {len(por_orgao)} órgão(s), publicados a partir do vault.</p>
 </div>
+<div style="margin-top:1.25rem">{bloco_do_estudo(pessoas, "index.html")}</div>
 <div style="margin-top:1.25rem">{"".join(itens)}</div>"""
-    return pagina("Estudo para concursos", "", corpo, "index.html")
+    return pagina("Estudo para concursos", "", corpo, "index.html", privado=bool(pessoas))
 
 
 def ler_manifestos(raiz: Path) -> list[dict]:
@@ -2739,6 +2792,15 @@ def construir(modelo: dict, destino: Path, com_raiz: bool = True) -> dict:
     slug_conc = re.sub(r"[^A-Za-z0-9_-]+", "-", concurso).strip("-").lower()
     base = destino / slug_conc
 
+    # O link "Estudo" do cabeçalho vai para o bloco `#estudo` da página inicial, que
+    # junta este concurso e os outros já publicados no mesmo destino (pelos manifestos,
+    # lidos ANTES de apagar o deste). Versão substituída não entra no bloco.
+    global _ESTUDO_NO_SITE
+    outros = [m for m in ler_manifestos(destino)
+              if m.get("slug") != slug_conc and not m.get("substituido_por")]
+    _ESTUDO_NO_SITE = (bool(resumo_do_estudo(modelo, slug_conc)) and not modelo.get("substituido_por")) \
+        or any(m.get("estudo") for m in outros)
+
     # Limpar SÓ a pasta deste concurso antes de gerar. Sem isso, quando a
     # estrutura de pastas muda, o layout antigo sobrevive em out/ — e o
     # `rsync --delete` do deploy NÃO o remove, porque ele existe na origem.
@@ -2772,7 +2834,7 @@ def construir(modelo: dict, destino: Path, com_raiz: bool = True) -> dict:
         alvo.parent.mkdir(parents=True, exist_ok=True)
         tipo = item["tipo"]
         if tipo == "capa":
-            html_pag = pagina_capa(modelo, rotas, rota)
+            html_pag = pagina_capa(modelo, rotas, rota, slug_conc)
         elif tipo == "escopo":
             html_pag = pagina_escopo(item["escopo"], concurso, rotas, rota, rota_capa)
         elif tipo == "secao":
@@ -2843,6 +2905,9 @@ def construir(modelo: dict, destino: Path, com_raiz: bool = True) -> dict:
         "substituido_por": modelo.get("substituido_por"),
         "n_materias": modelo["resumo"]["n_materias"],
         "n_assuntos": modelo["resumo"]["n_assuntos"],
+        # quem publica o estudo: a página inicial lê daqui (o manifesto não é servido —
+        # o nginx nega arquivo oculto)
+        "estudo": resumo_do_estudo(modelo, slug_conc),
         "gerado_em": datetime.now().isoformat(timespec="seconds"),
     }, indent=2, ensure_ascii=False), encoding="utf-8")
 

@@ -3940,7 +3940,8 @@ def test_copia_dos_recursos_notebooklm_nao_divergiu():
 def test_site_e_so_leitura():
     """O site mostra; quem marca é o vault. Não há no HTML nem no JS gerados nada
     com que se possa digitar, marcar ou enviar: sem formulário, sem campo, sem
-    requisição. E a única coisa guardada no navegador é a escolha do tema.
+    requisição. E só duas coisas ficam guardadas no navegador: a escolha do tema e o
+    atalho "meu estudo" (o endereço da página de uma pessoa, neste aparelho).
 
     Varre o site INTEIRO de um concurso com tudo ligado — recursos com link,
     endereço do notebook, dois aprofundamentos, pacote, plano, quiz — e o JS
@@ -3977,13 +3978,15 @@ def test_site_e_so_leitura():
             for p in proibido:
                 assert p.lower() not in baixo, f"`{p}` em {onde}"
 
-        # localStorage: só a chave do tema, em todo lugar onde aparece
+        # localStorage: só a chave do tema e a do atalho do estudo, em todo lugar
         assert js.count('CHAVE_TEMA = "concursos:tema"') == 1
+        assert js.count('CHAVE_ESTUDO = "concursos:meu-estudo"') == 1
         usos = 0
         for onde, txt in textos.items():
             for m in re.finditer(r"localStorage(.{0,40})", txt):
                 usos += 1
-                assert re.match(r'\.(getItem|setItem)\((CHAVE_TEMA|"concursos:tema")[,)]',
+                assert re.match(r'\.(getItem|setItem|removeItem)\((CHAVE_TEMA|CHAVE_ESTUDO|'
+                                r'"concursos:tema")[,)]',
                                 m.group(1)), f"localStorage fora do tema em {onde}: {m.group(0)}"
         assert usos >= 3, "o tema deixou de ser guardado? (leitura e escrita no JS, leitura na página)"
 
@@ -4269,6 +4272,49 @@ def _trocar_escolha(perfil: Path, valor: str) -> None:
     texto = perfil.read_text(encoding="utf-8")
     texto = re.sub(r"^publicar_no_site::.*$", f"publicar_no_site:: {valor}", texto, flags=re.M)
     perfil.write_text(texto, encoding="utf-8")
+
+
+def test_estudo_a_um_clique_da_pagina_inicial_e_da_capa():
+    """O caminho até a página da pessoa passava por início → concurso → cargo → estudo
+    → pessoa. Agora o início e a capa têm o bloco `#estudo` com um card por pessoa, e
+    todo o site tem o link "Estudo" no cabeçalho. Quem não publica não aparece em nada
+    disso, e o botão "abrir sempre aqui" não é campo de entrada."""
+    falta = falta_para_o_estudo()
+    if falta:
+        _pulado("test_estudo_a_um_clique_da_pagina_inicial_e_da_capa", falta)
+        return
+    alvo = "bb_2027_previsto/agente-comercial/estudo/pessoa-a/index.html"
+    with concurso_com_estudo() as e:
+        out = e.raiz / "site"
+        _construir_em(e.c, out)
+        inicio = (out / "index.html").read_text(encoding="utf-8")
+        assert 'id="estudo"' in inicio and f'href="{alvo}"' in inicio, "o card no início"
+        assert "plano em curso" in inicio
+        assert '<meta name="robots" content="noindex, nofollow">' in inicio
+        capa = (out / "bb_2027_previsto" / "index.html").read_text(encoding="utf-8")
+        assert 'id="estudo"' in capa and 'href="agente-comercial/estudo/pessoa-a/index.html"' in capa
+        materia = next((out / "bb_2027_previsto").rglob("materias/*/index.html"))
+        h = materia.read_text(encoding="utf-8")
+        assert re.search(r'class="topo-estudo" href="(\.\./)+index\.html#estudo"', h), \
+            "o cabeçalho de qualquer página leva ao bloco"
+        pessoa = (out / alvo).read_text(encoding="utf-8")
+        assert f'class="lembrar-estudo" type="button" data-rota="{alvo}"' in pessoa
+        for pg in (inicio, capa, pessoa):
+            for proibido in ("<form", "<input", "<textarea"):
+                assert proibido not in pg, proibido
+        man = json.loads((out / "bb_2027_previsto" / ".concurso.json").read_text(encoding="utf-8"))
+        assert [x["rota"] for x in man["estudo"]] == [alvo], man["estudo"]
+        quebrados, orfas = _auditar_links(out)
+        assert not quebrados, quebrados
+
+    with concurso_com_estudo(publicar="não") as e:
+        out = e.raiz / "site"
+        _construir_em(e.c, out)
+        todo = _html_do_site(out)
+        assert 'id="estudo"' not in todo and "topo-estudo" not in todo, \
+            "sem ninguém publicando, nem o bloco nem o link"
+        man = json.loads((out / "bb_2027_previsto" / ".concurso.json").read_text(encoding="utf-8"))
+        assert man["estudo"] == []
 
 
 def test_md2html_comentario_embed_de_imagem_e_ancora_do_resolvedor():
