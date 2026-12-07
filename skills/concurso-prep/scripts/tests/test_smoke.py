@@ -2458,6 +2458,40 @@ def test_reconciliar_aponta_o_perfil_de_cada_pessoa_e_para_quando_levado():
         assert len(pl) == 1 and "PESSOA-A" not in pl[0]["o_que"] and "PESSOA-B" in pl[0]["o_que"], pl
 
 
+def test_reconciliar_aponta_o_banco_de_questoes_e_para_quando_levado():
+    """O banco de questões (`_COMUM/11-BANCO-QUESTOES/`, da concurso-simula) fica na
+    anterior. As provas são copiadas; o banco tem de ser reextraído na nova, com o uso que
+    tinha, e os vínculos refeitos sobre os mapas oficiais. Um comando por prova, e a
+    pendência sai quando o banco daquela prova já existe na nova."""
+    with tempfile.TemporaryDirectory() as d:
+        ant, nova = _par_para_reconciliar(Path(d) / "c")
+        banco = ant / "_COMUM" / "11-BANCO-QUESTOES"
+        banco.mkdir(parents=True)
+        for nome, uso in (("prova-x-2023-a", "treino"), ("prova-x-2021", "medicao")):
+            (banco / f"{nome}.json").write_text(json.dumps({
+                "tipo": "banco-de-questoes", "uso": uso, "prova": {
+                    "arquivo": f"_COMUM/05-HISTORICO-CONCURSO/provas-anteriores/{nome}.pdf"}}),
+                encoding="utf-8")
+        (banco / "00-BANCO.md").write_text("# Banco\n", encoding="utf-8")
+        r, j = _reconciliar("--anterior", ant, "--nova", nova)
+        assert r.returncode == 0, r.stdout + r.stderr
+        sim = [p for p in j["pendencias_de_outras_skills"] if p["skill"] == "concurso-simula"]
+        assert len(sim) == 1 and "2 prova(s)" in sim[0]["o_que"], sim
+        cmds = sim[0]["comando"].split("\n")
+        assert len(cmds) == 2 and all("extrair_banco.py" in c and
+                                      f"--concurso-dir {nova.resolve()}" in c for c in cmds), cmds
+        assert cmds[0].endswith("provas-anteriores/prova-x-2021.pdf --uso medicao"), cmds[0]
+        assert cmds[1].endswith("provas-anteriores/prova-x-2023-a.pdf --uso treino"), cmds[1]
+
+        levado = nova / "_COMUM" / "11-BANCO-QUESTOES" / "prova-x-2021.json"
+        levado.parent.mkdir(parents=True)
+        levado.write_text("{}", encoding="utf-8")
+        r, j = _reconciliar("--anterior", ant, "--nova", nova)
+        sim = [p for p in j["pendencias_de_outras_skills"] if p["skill"] == "concurso-simula"]
+        assert len(sim) == 1 and "1 prova(s)" in sim[0]["o_que"] \
+            and "prova-x-2023-a" in sim[0]["o_que"], sim
+
+
 def test_reconciliar_conflito_fica_o_da_nova_e_forcar_guarda_no_backup():
     with tempfile.TemporaryDirectory() as d:
         ant, nova = _par_para_reconciliar(Path(d) / "c")

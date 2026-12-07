@@ -21,6 +21,7 @@ referência única e é conferida por teste contra o código:
 │   │   ├── 05-HISTORICO-CONCURSO/
 │   │   ├── 06-SINERGIA/
 │   │   ├── 09-RADAR/           # notícias e atos oficiais (concurso-radar)
+│   │   ├── 11-BANCO-QUESTOES/  # banco de questões das provas anteriores (concurso-simula)
 │   │   ├── 03-MAPAS-COMUNS/    # mapas de matéria comuns a vários cargos
 │   │   │   └── 01-lingua-portuguesa.md      # .md PLANO, um por matéria
 │   │   └── 03-APROFUNDAMENTO/  # saída da Etapa 2 (pode ficar no cargo também)

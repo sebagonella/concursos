@@ -5,6 +5,21 @@ Todas as mudanças notáveis da skill `concurso-prep` são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.21.0] - 2026-12-07
+
+### Adicionado
+- **O relatório da reconciliação lista o banco de questões.** O banco
+  (`_COMUM/11-BANCO-QUESTOES/`, da `concurso-simula`) fica na pasta anterior; as provas
+  anteriores já são copiadas para a nova, mas o banco não, e o vínculo de cada questão a um
+  tópico é do mapa da prevista — o id muda quando o título do tópico muda no edital
+  oficial. `pendencias_de_outras_skills` ganha a da `concurso-simula`: um comando de
+  `extrair_banco.py` por prova, com o uso que ela tinha no banco anterior, e a pendência sai
+  prova a prova quando o banco dela já existe na nova.
+
+### Testes
+- Um novo (134 na suíte principal): duas provas, dois comandos com o uso de cada uma, e a
+  pendência diminui quando uma delas é levada.
+
 ## [1.20.0] - 2026-12-06
 
 ### Adicionado

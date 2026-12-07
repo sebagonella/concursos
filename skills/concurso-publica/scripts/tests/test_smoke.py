@@ -4219,6 +4219,29 @@ def test_estudo_por_pessoa_e_conhecido_e_fica_fora_do_site_e_da_barra():
         assert depois == antes, f"as caixas do plano da pessoa entraram na barra: {antes} → {depois}"
 
 
+def test_banco_de_questoes_e_conhecido_e_fica_fora_do_site():
+    """`_COMUM/11-BANCO-QUESTOES/` é da concurso-simula: um JSON por prova e o resumo
+    `00-BANCO.md`. Sem a entrada na árvore, a pasta virava aviso de "fora da árvore" a
+    cada build; e o resumo não vira página enquanto a de simulado não existe."""
+    with tempfile.TemporaryDirectory() as d:
+        base = _montar_concurso(Path(d) / "TESTE_2026")
+        antes = {e["nome"]: e.get("progresso_tarefas") for e in _escopos(_rodar(base))}
+        banco = base / "_COMUM" / "11-BANCO-QUESTOES"
+        banco.mkdir(parents=True)
+        (banco / "prova-x-2023-a.json").write_text('{"tipo": "banco-de-questoes"}',
+                                                   encoding="utf-8")
+        (banco / "00-BANCO.md").write_text(
+            "---\ntipo: banco-de-questoes\n---\n\n# Banco BANCO-NAO-PUBLICAR\n\n"
+            "- [ ] uma caixa que não é progresso\n", encoding="utf-8")
+        out = Path(d) / "site"
+        r = _construir(base, out)
+        assert _avisos_de_arvore(r["avisos"]) == [], r["avisos"]
+        todo = "\n".join(p.read_text(encoding="utf-8") for p in out.rglob("*.html"))
+        assert "BANCO-NAO-PUBLICAR" not in todo, "o resumo do banco virou página"
+        depois = {e["nome"]: e.get("progresso_tarefas") for e in _escopos(_rodar(base))}
+        assert depois == antes, f"o banco entrou na barra: {antes} → {depois}"
+
+
 def test_pasta_da_raiz_sem_nada_reconhecido_vira_um_aviso_so():
     """Na raiz toda pasta é candidata a escopo; a que não tem seção nem matéria
     era descartada calada. Um aviso pela pasta — não um por filho dela."""
