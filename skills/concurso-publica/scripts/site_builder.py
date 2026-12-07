@@ -2317,11 +2317,13 @@ def pagina_estudo_doc(item: dict, concurso: str, rotas: "Rotas", rota: str) -> s
     corpo_html = md2html.converter(md, wikilink_resolver=rotas.resolvedor(rota),
                                    embutir_imagens=True)
     base_sim = PurePosixPath(rota).parent.parent
-    irmaos = " · ".join(
-        (f'<a href="{esc(relativo(f"{base_sim}/{d["chave"]}/index.html", rota))}">'
-         f'{esc(d["rotulo"])}</a>'
-         if d["chave"] != doc["chave"] else f'<strong>{esc(d["rotulo"])}</strong>')
-        for d in sim["docs"])
+    # sem f-string dentro de f-string com as mesmas aspas: só o Python 3.12 aceita (o CI é 3.11)
+    def _irmao(d):
+        if d["chave"] == doc["chave"]:
+            return f'<strong>{esc(d["rotulo"])}</strong>'
+        href = relativo(str(base_sim / d["chave"] / "index.html"), rota)
+        return f'<a href="{esc(href)}">{esc(d["rotulo"])}</a>'
+    irmaos = " · ".join(_irmao(d) for d in sim["docs"])
     corpo = (f'<nav class="papel irmaos-simulado">{esc(sim["id"])}: {irmaos}</nav>'
              f'<article class="papel doc-simulado doc-{esc(doc["chave"])}">{corpo_html}</article>')
     trilha = _trilha_estudo(concurso, item["escopo"], rota, item["rota_capa"],
