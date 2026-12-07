@@ -1,6 +1,6 @@
 ---
 name: concurso-simula
-version: 0.3.0
+version: 0.3.1
 description: >
   Use quando o usuário quiser transformar as PROVAS ANTERIORES de um concurso que já tem
   pasta no vault (caderno em PDF + gabarito oficial, em `05-HISTORICO-CONCURSO/provas-anteriores/`)

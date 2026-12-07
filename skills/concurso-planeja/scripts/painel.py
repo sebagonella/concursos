@@ -9,10 +9,13 @@ declarado), do perfil (o nível) e da matriz da prova. Ninguém precisa escrever
     tempo        por período: declarado no check-in, planejado e feito
     por matéria  pontos na prova, nível declarado, sessões feitas, unidades estudadas,
                  revisões feitas e a data do último estudo
-    simulados    o que foi planejado e o que foi feito (a nota entra com a concurso-simula)
+    simulados    a nota de cada simulado corrigido (concurso-simula), o acerto por matéria
+                 somado, os tópicos que mais erraram, as causas que a pessoa anotou, e o
+                 que foi planejado e feito
     discursiva   tema e situação de cada uma
     lacunas      matéria sem nenhuma sessão feita, o que ficou sem marcar no plano mais
-                 recente, revisões não feitas
+                 recente, revisões não feitas, simulado montado e não corrigido, erro sem
+                 causa anotada
 
 Derivado não quer dizer descartável: o hash do corpo vai no frontmatter. Painel editado à
 mão (o hash não confere) é `CONFLITO` e não é tocado; `--forcar` refaz com backup fora do
@@ -41,6 +44,7 @@ import conteudo                                             # noqa: E402
 import fase as fs                                           # noqa: E402
 import perfil as pf                                         # noqa: E402
 import progresso                                            # noqa: E402
+import simulados as sm                                      # noqa: E402
 from planeja_comum import (                                 # noqa: E402
     ARQ_PERFIL, PASTA_ESTUDO, ErroPlaneja, backup_dir_padrao, caminho_legivel, gravar_atomico,
     guardar_backup, ler_meta, nome_do_cargo, partes, recusa_do_backup_dir, tags_do_frontmatter,
@@ -50,6 +54,7 @@ SAIDA_OK, SAIDA_RECUSADO = 0, 2
 ARQ_PAINEL = "00-PAINEL.md"
 TIPO_NOTA = "painel-de-estudo"
 RE_SHA = re.compile(r"^conteudo_sha256:\s*([0-9a-f]{64})\s*$", re.M)
+TOPICOS_NO_PAINEL = 10
 
 
 def fmt_min(m: int) -> str:
@@ -142,6 +147,8 @@ def montar(pessoa_dir: Path, hoje: date) -> dict:
 
     simulados = [it for it in hist if it.get("tipo") == "simulado"]
     discursivas = [it for it in hist if it.get("tipo") == "discursiva"]
+    sims = sm.da_cadeia(pessoa_dir)
+    desempenho = desempenho_nos_simulados(concurso_dir, sims)
 
     lacunas: list[str] = []
     if hist:
@@ -164,14 +171,73 @@ def montar(pessoa_dir: Path, hoje: date) -> dict:
         if rev_nao:
             lacunas.append(f"{len(rev_nao)} revisão(ões) planejada(s) e não feita(s): a atrasada "
                            "é absorvida pela etapa seguinte, nunca acumula")
+    for x in sims:
+        if x["resultado"] is None:
+            quando = f" em {x['criado_em']:%d/%m}" if x["criado_em"] else ""
+            lacunas.append(f"{x['id']} montado{quando} e ainda não corrigido (concurso-simula)")
+            continue
+        if x["sem_causa"]:
+            lacunas.append(f"{x['id']}: {len(x['sem_causa'])} erro(s) ou branco(s) sem a causa anotada "
+                           "no resultado — é ela que diz se o remédio é estudar, ler ou treinar prova")
+        for c in x["causas_invalidas"]:
+            lacunas.append(f"{x['id']}, questão {c['questao']}: \"{c['texto']}\" não é uma das causas "
+                           f"({', '.join(sm.CAUSAS)})")
 
     comeco = min([date.fromisoformat(it["data"]) for it in hist] + [hoje])
     fase, avisos_fase = fs.fase_do_periodo(meta, comeco, hoje, hoje)
     frente_pf, _ = partes(texto_pf)
     return {"concurso_dir": concurso_dir, "cargo": cargo, "pessoa": pessoa, "meta": meta,
             "hoje": hoje, "matriz": matriz, "periodos": periodos, "por_materia": por_materia,
-            "simulados": simulados, "discursivas": discursivas, "lacunas": lacunas,
+            "simulados": simulados, "sims": sims, "desempenho": desempenho,
+            "discursivas": discursivas, "lacunas": lacunas,
             "fase": fase, "avisos": avisos + avisos_fase, "tags": tags_do_frontmatter(frente_pf)}
+
+
+def desempenho_nos_simulados(concurso_dir: Path, sims: list[dict]) -> dict:
+    """O que os resultados dizem, somados: por matéria, por tópico e as causas."""
+    corrigidos = [x for x in sims if x["resultado"]]
+    materias: dict[str, dict] = {}
+    topicos: dict[tuple, dict] = {}
+    causas = {c: 0 for c in sm.CAUSAS}
+    sem_causa = 0
+    cabecalhos: dict[str, dict] = {}
+    for x in corrigidos:
+        r = x["resultado"]
+        for m in r.get("materias") or []:
+            mid = m.get("materia_id")
+            conta = int(m.get("acertos") or 0) + int(m.get("erros") or 0) + int(m.get("brancos") or 0)
+            agg = materias.setdefault(mid, {"materia_id": mid, "materia": m.get("nome") or mid,
+                                            "questoes": 0, "acertos": 0, "ultimo": None})
+            agg["questoes"] += conta
+            agg["acertos"] += int(m.get("acertos") or 0)
+            agg["ultimo"] = m.get("percentual")
+        for t in r.get("topicos") or []:
+            if not t.get("topico_id"):
+                continue
+            chave = (t.get("materia_id"), t["topico_id"])
+            agg = topicos.setdefault(chave, {k: t.get(k) for k in ("materia_id", "materia", "topico_id",
+                                                                    "titulo", "numero", "mapa")}
+                                     | {"questoes": 0, "erros": 0, "brancos": 0, "simulados": []})
+            agg["questoes"] += int(t.get("questoes") or 0)
+            agg["erros"] += int(t.get("erros") or 0)
+            agg["brancos"] += int(t.get("brancos") or 0)
+            if (t.get("erros") or t.get("brancos")) and x["id"] not in agg["simulados"]:
+                agg["simulados"].append(x["id"])
+        for c in x["causas"].values():
+            causas[c] += 1
+        sem_causa += len(x["sem_causa"])         # a inválida já está aqui: não tem causa válida
+    a_rever = sorted((t for t in topicos.values() if t["erros"] + t["brancos"]),
+                     key=lambda t: (-(t["erros"] + t["brancos"]), str(t["materia"]), t["numero"] or 999))
+    for t in a_rever[:TOPICOS_NO_PAINEL]:
+        mapa = t.get("mapa")
+        if mapa and mapa not in cabecalhos:
+            md = concurso_dir / mapa
+            cabecalhos[mapa] = ({x["id"]: x["cabecalho"] for x in conteudo.topicos_do_mapa(md)}
+                                if md.is_file() else {})
+        t["cabecalho"] = (cabecalhos.get(mapa) or {}).get(t["topico_id"]) if mapa else None
+    return {"corrigidos": len(corrigidos), "materias": list(materias.values()),
+            "topicos": a_rever[:TOPICOS_NO_PAINEL], "topicos_a_rever": len(a_rever),
+            "causas": causas, "sem_causa": sem_causa}
 
 
 # --------------------------------------------------------------------------- #
@@ -235,12 +301,14 @@ def corpo_md(p: dict) -> str:
                        f"{m['revisoes_feitas']} | {ult} |")
         out.append("")
     out += ["## Simulados", ""]
+    out += _simulados_md(p)
     if p["simulados"]:
-        out += ["| Planejado para | Prova | Situação |", "|---|---|---|"]
+        out += ["### Nos planos", "", "| Planejado para | Simulado | Situação |", "|---|---|---|"]
         for it in p["simulados"]:
-            out.append(f"| {_dm(it['data'])} | {it.get('prova') or '—'} | {_situacao(it, hoje)} |")
+            qual = it.get("simulado") or it.get("prova") or "a montar"
+            out.append(f"| {_dm(it['data'])} | {qual} | {_situacao(it, hoje)} |")
         out.append("")
-    else:
+    elif not p["sims"]:
         out += ["Nenhum simulado planejado ainda.", ""]
     out += ["## Discursiva", ""]
     if p["discursivas"]:
@@ -253,6 +321,69 @@ def corpo_md(p: dict) -> str:
     if p["lacunas"]:
         out += ["## Lacunas", ""] + [f"- {l}" for l in p["lacunas"]] + [""]
     return "\n".join(out).rstrip("\n") + "\n"
+
+
+def _sim_nao(r: dict) -> str:
+    v = r.get("passaria")
+    txt = "—" if v is None else ("sim" if v else "não")
+    return txt + (" (indicativo)" if v is not None and r.get("indicativo") else "")
+
+
+def _simulados_md(p: dict) -> list[str]:
+    sims, d = p["sims"], p["desempenho"]
+    if not sims:
+        return []
+    c = p["concurso_dir"]
+    out = ["| Simulado | Feito em | Questões | Nota | Passaria | Erros e brancos | Sem causa |",
+           "|---|---|---|---|---|---|---|"]
+    for x in sims:
+        rot = x["id"] + (" (parcial)" if x["escopo"] == "parcial" else "")
+        if x["versao"] != c.name:
+            rot += f" ({x['versao']})"
+        r = x["resultado"]
+        if r is None:
+            out.append(f"| {rot} | — | {x['questoes']} | ainda não corrigido | — | — | — |")
+            continue
+        t = r.get("total") or {}
+        pct = f" ({fmt_num(t['percentual'])}%)" if t.get("percentual") is not None else ""
+        feito = f"{x['feito_em']:%d/%m}" if x["feito_em"] else "—"
+        out.append(f"| {rot} | {feito} | {t.get('questoes', x['questoes'])} | "
+                   f"{fmt_num(t.get('pontos', 0))} de {fmt_num(t.get('maximo', 0))}{pct} | {_sim_nao(r)} | "
+                   f"{int(t.get('erros') or 0) + int(t.get('brancos') or 0)} | "
+                   f"{len(x['sem_causa'])} |")
+    out.append("")
+    if not d["corrigidos"]:
+        return out
+    out += ["### Por matéria, nos simulados", "", "| Matéria | Questões | Acertos | No último |",
+            "|---|---|---|---|"]
+    for m in d["materias"]:
+        ult = f"{fmt_num(m['ultimo'])}%" if m["ultimo"] is not None else "—"
+        out.append(f"| {m['materia']} | {m['questoes']} | {m['acertos']} ({_pct(m['acertos'], m['questoes'])}) "
+                   f"| {ult} |")
+    out.append("")
+    if d["topicos"]:
+        mais = d["topicos_a_rever"] - len(d["topicos"])
+        out += ["### Tópicos a rever", "",
+                "Os tópicos do mapa com mais erros e brancos nos simulados"
+                + (f" (os {len(d['topicos'])} primeiros de {d['topicos_a_rever']})" if mais > 0 else "")
+                + ".", "", "| Matéria | Tópico | Erros e brancos | Questões | Em |", "|---|---|---|---|---|"]
+        for t in d["topicos"]:
+            rot = f"{t['numero']}. {t['titulo']}"
+            if t.get("mapa") and (c / t["mapa"]).is_file():
+                # dentro de tabela, a barra do rótulo vai escapada: crua, o Obsidian a toma
+                # por divisória de coluna e a linha sai com uma coluna a mais
+                rot = conteudo.wikilink(c / t["mapa"], c, rot, t.get("cabecalho") or "").replace("|", "\\|")
+            out.append(f"| {t['materia']} | {rot} | {t['erros'] + t['brancos']} | {t['questoes']} | "
+                       f"{', '.join(t['simulados'])} |")
+        out.append("")
+    cs = d["causas"]
+    total = sum(cs.values()) + d["sem_causa"]
+    if total:
+        out += ["### Causas dos erros", "",
+                " · ".join(f"{k}: {v}" for k, v in cs.items()) + f" · sem causa: {d['sem_causa']}", "",
+                "Conteúdo pede estudo do tópico; interpretação, ler o enunciado com mais cuidado; "
+                "distração e tempo, treino de prova.", ""]
+    return out
 
 
 def nota(p: dict) -> str:

@@ -12,6 +12,7 @@ tem as 30 da matriz, e por isso ele é `incompleto`).
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -75,6 +76,15 @@ def resultado(sim: Path) -> dict:
 # --------------------------------------------------------------------------- #
 # correção
 # --------------------------------------------------------------------------- #
+# dentro de tabela, a barra do rótulo do wikilink vai escapada (`\\|`): crua, o Obsidian a
+# toma por divisória de coluna e a linha sai com uma coluna a mais
+RE_BARRA_CRUA = re.compile(r"\[\[[^\]]*?(?<!\\)\|[^\]]*\]\]")
+
+
+def tabela_com_barra_crua(md: str) -> list[str]:
+    return [l for l in md.splitlines() if l.lstrip().startswith("|") and RE_BARRA_CRUA.search(l)]
+
+
 def test_corrige_pela_regra_e_aponta_o_topico_do_erro():
     with cenario() as s:
         sim, qs = simulado(s)
@@ -103,6 +113,8 @@ def test_corrige_pela_regra_e_aponta_o_topico_do_erro():
         linhas_causa = [l for l in md.splitlines() if l.startswith("causa-")]
         assert linhas_causa == ["causa-01::", "causa-09::"], linhas_causa
         assert "01-lingua-portuguesa#1. Compreensão de textos 🔴|tópico 1. Compreensão de textos]]" in md, md
+        assert "Compreensão de textos 🔴\\|1. Compreensão de textos]] | 1 |" in md, "na tabela, escapada"
+        assert not tabela_com_barra_crua(md), tabela_com_barra_crua(md)
         assert "no que este simulado cobre" in md and "erro não desconta" in md
         assert f"a resposta é **{q1['gabarito']}**" in md
 

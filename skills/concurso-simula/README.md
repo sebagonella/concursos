@@ -3,7 +3,7 @@
 O **banco de questões** de um concurso, feito das provas anteriores que já estão no vault,
 e os **simulados** de cada pessoa, montados dele e corrigidos pela regra da banca.
 
-Versão atual: **0.3.0** — corrige o simulado pela regra da banca gravada no `.meta.json` (nota por bloco e matéria, mínimos do edital, tópicos a rever, causa de cada erro) e transcreve as respostas que vieram por mensagem; na 0.2.0, o montador de simulado; na 0.1.0, o banco, o vínculo e o resumo.
+Versão atual: **0.3.1** — o link com rótulo dentro das tabelas do resultado e do resumo do banco sai com a barra escapada; na 0.3.0, a correção do simulado pela regra da banca e a transcrição das respostas por mensagem; na 0.2.0, o montador de simulado; na 0.1.0, o banco, o vínculo e o resumo.
 
 ## Por que existe
 

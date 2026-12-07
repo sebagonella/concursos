@@ -8,6 +8,9 @@ mesmo cargo). Um item do plano conta como feito quando:
       Obsidian; o `[-]` (cancelado) do plugin Tasks NÃO conta; ou
     - o número dele está em `feitos::` no check-in seguinte — quem responde por mensagem.
 
+    - é o simulado (ou a correção dele) de um `SIM-NN` que já tem resultado da
+      concurso-simula — o resultado prova que foi feito, e a data é a de quando foi feito.
+
 É uma união: a resposta por mensagem não desmarca caixa, e vice-versa. O item é lido
 pelo id do comentário, nunca pela prosa da linha — a pessoa pode reescrever o texto.
 
@@ -29,6 +32,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import checkin as ck                                        # noqa: E402
+import simulados as sm                                      # noqa: E402
 from planeja_comum import PASTA_ESTUDO, ler_meta            # noqa: E402
 
 RE_ITEM_DO_PLANO = re.compile(
@@ -70,6 +74,7 @@ def historico(pessoa_dir: Path, antes_de: date | None = None) -> tuple[list[dict
     """Todos os itens dos planos que começam antes de `antes_de`, cada um com `feito`
     e `feito_em` (date). Devolve também os avisos (plano sem `.md`, item sumido)."""
     pelo_checkin = feitos_por_checkin(pessoa_dir)
+    corrigidos = {s["id"]: s for s in sm.da_pasta(pessoa_dir) if s["resultado"] is not None}
     itens, avisos = [], []
     for p in ck.planos_da_pessoa(pessoa_dir):
         if antes_de is not None and p["inicio"] >= antes_de:
@@ -82,8 +87,12 @@ def historico(pessoa_dir: Path, antes_de: date | None = None) -> tuple[list[dict
             if m is None and p["md"].exists() and it["id"] not in pelo_checkin:
                 avisos.append(f"planos/{p['nome']}: o item {it['id']} sumiu do .md "
                               "(conta como não feito)")
-            feito = bool(m and m["feito"]) or it["id"] in pelo_checkin
+            sim = corrigidos.get(it.get("simulado")) if it.get("tipo") in ("simulado", "correcao") else None
+            feito = bool(m and m["feito"]) or it["id"] in pelo_checkin or sim is not None
             quando = (m or {}).get("feito_em") if feito else None
+            if feito and not quando and sim is not None:
+                d_sim = sim["feito_em"] if it["tipo"] == "simulado" else sim["corrigido_em"]
+                quando = d_sim.isoformat() if d_sim else None
             try:
                 feito_em = date.fromisoformat(quando) if quando else date.fromisoformat(it["data"])
             except ValueError:

@@ -57,6 +57,7 @@ skills/
 │   │                      # checkin, planejar (ciclo, revisões, simulado),
 │   │                      # temas (discursiva), painel, fase,
 │   │                      # conteudo (matriz, mapas, assuntos), progresso,
+│   │                      # simulados (lê o que a concurso-simula grava),
 │   │                      # iniciar_pessoa, planeja_comum
 │   └── examples/          # respostas-exemplo.json
 ├── concurso-simula/       # provas anteriores → banco de questões em _COMUM/11-BANCO-QUESTOES/

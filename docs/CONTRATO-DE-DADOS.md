@@ -51,8 +51,10 @@ concurso-planeja ──> {CARGO}/07-DISCURSIVA/temas-provaveis.md ──> concur
                                                      por semana); publica (seção Discursiva)
 lê: .meta.json (materias[].cargos_ids, banca, estrutura_prova, estrutura_prova_por_cargo
     [CARGO].objetiva, datas_chave.prova_data), os mapas (`## N. Título`), os assuntos
-    (`topico_id`), as provas anteriores, as tags das notas do cargo e as faixas de fase do
-    `config.yml` da concurso-prep
+    (`topico_id`), as provas anteriores, as tags das notas do cargo, as faixas de fase do
+    `config.yml` da concurso-prep, os simulados da pessoa (`simulados/SIM-NN/`:
+    `simulado.json`, `resultado.json`, as linhas `causa-NN::` do `resultado.md`) e o `uso`
+    das provas do banco de questões — por arquivo, sem importar código da concurso-simula
 
 concurso-simula ──> _COMUM/11-BANCO-QUESTOES/      ──> concurso-simula (o vínculo e o
                     <prova>.json (uma por prova)       montador de simulado); prep (a
@@ -62,7 +64,9 @@ concurso-simula ──> _COMUM/11-BANCO-QUESTOES/      ──> concurso-simula (
 concurso-simula ──> {CARGO}/10-ESTUDO/{PESSOA}/simulados/SIM-NN/ ──> concurso-simula (o
                     caderno.md, folha-de-respostas.md,    montador evita o que a pessoa
                     simulado.json, recortes/*.png,        já viu; o corretor lê a folha e
-                    resultado.md + resultado.json         grava o resultado)
+                    resultado.md + resultado.json         grava o resultado); planeja (o
+                                                          plano aponta para o montado; o
+                                                          painel lê o resultado e as causas)
 lê: o caderno e o gabarito em 05-HISTORICO-CONCURSO/provas-anteriores/ (pela afere: a capa,
     o par prova × gabarito, a tabela do caderno e as anuladas), .meta.json
     (estrutura_prova_por_cargo[*].objetiva.materias[].nome → materia_id; a matriz do cargo
@@ -693,9 +697,10 @@ o que é cada item, e é o que o próximo plano lê:
 | `topico_id`, `assunto` | (estudo) o tópico do mapa e o assunto aprofundado, ou `null` |
 | `etapa` | (revisão) 1, 7 ou 30 |
 | `prova` | (simulado) o nome do PDF da prova anterior usada, ou `null` |
+| `simulado` | (simulado, correção) o `SIM-NN` montado pela concurso-simula para o qual o item aponta, ou `null` (a montar, ou prova anterior em PDF); o `SIM-NN` que tem `resultado.json` faz o item contar como feito |
 | `tema_id`, `tema` | (discursiva) o id e o título do tema de `temas-provaveis.md`; ausentes quando o cargo não tem a nota |
 
-Além dos itens: `planejador_versao` (2 desde a 0.3.0), `pessoa`, `concurso`, `cargo`,
+Além dos itens: `planejador_versao` (3 desde a 0.4.0), `pessoa`, `concurso`, `cargo`,
 `inicio`, `fim`, `data`, `entradas` (o SHA-256 do perfil, do check-in e das orientações, e a
 data da matriz), `fase` e o `ciclo` e as `pendencias` do período.
 
@@ -709,7 +714,10 @@ agente escreveu (`--orientacoes`; até 12 linhas e 1.500 caracteres, sem título
 comentário — o que há para marcar é só o que o script pôs, com id).
 
 **O painel** (`00-PAINEL.md`) é derivado: tempo declarado, planejado e feito por período;
-sessões, unidades e revisões por matéria; simulados e discursivas com a situação; lacunas.
+sessões, unidades e revisões por matéria; simulados (a nota de cada corrigido, o acerto por
+matéria somado, os tópicos com mais erros e brancos, as causas contadas) e discursivas com a
+situação; lacunas (inclusive simulado montado e não corrigido, erro sem causa e causa fora
+das quatro).
 Frontmatter: `tipo: painel-de-estudo`, `pessoa`, `concurso`, `cargo`, `data`,
 `gerado_por: painel.py`, `conteudo_sha256` (o hash do corpo) e `tags`. Corpo cujo hash não
 confere foi editado à mão: é `CONFLITO` e não é tocado sem `--forcar`, que faz backup fora do
@@ -717,7 +725,9 @@ vault.
 
 **O que foi feito** é a união de duas fontes, sempre pelo id: a caixa marcada no plano
 (`[x]`; o `[-]` do plugin Tasks é cancelado e não conta), com a data do `✅ AAAA-MM-DD` que o
-plugin escreve, ou a data planejada; e o número em `feitos::` do check-in. A leitura segue a
+plugin escreve, ou a data planejada; e o número em `feitos::` do check-in. O simulado e a
+correção de um `SIM-NN` que tem `resultado.json` também contam, com o `feito_em` (e o
+`corrigido_em`) do resultado. A leitura segue a
 cadeia `reconciliado_de`: a pasta da pessoa numa versão anterior do concurso é lida, nunca
 escrita.
 
