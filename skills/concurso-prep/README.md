@@ -399,7 +399,7 @@ concurso-prep/
 
 ## 📜 Changelog
 
-Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.21.0** — o relatório da reconciliação lista o banco de questões da `concurso-simula`, com um comando por prova; na 1.20.0, `matriz_prova.py` passou a gravar, por cargo, quantas questões e quanto vale cada matéria (`estrutura_prova_por_cargo[CARGO].objetiva`).
+Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.22.0** — `correcao_prova.py` grava, por cargo, a regra de correção da objetiva (penalidade por erro e mínimos que eliminam), conferida contra a matriz que o `matriz_prova.py` grava desde a 1.20.0; na 1.21.0, a reconciliação passou a listar o banco de questões da `concurso-simula`.
 
 ---
 

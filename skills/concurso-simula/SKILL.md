@@ -1,6 +1,6 @@
 ---
 name: concurso-simula
-version: 0.1.0
+version: 0.2.0
 description: >
   Use quando o usuário quiser transformar as PROVAS ANTERIORES de um concurso que já tem
   pasta no vault (caderno em PDF + gabarito oficial, em `05-HISTORICO-CONCURSO/provas-anteriores/`)
@@ -10,23 +10,30 @@ description: >
   matéria. O banco é do concurso (`_COMUM/11-BANCO-QUESTOES/`, um JSON por prova e um
   resumo no vault) e é a base dos simulados. O que o leitor não garante vai para
   conferência com o motivo e a página, e cada prova tem um uso declarado (treino, medição
-  ou excluída). Lê caderno da CESGRANRIO; Quadrix e Cebraspe são recusados com o motivo.
+  ou excluída). Monta o SIMULADO de uma pessoa a partir do banco: a matriz da prova do
+  cargo, só questões de treino que ela ainda não viu, texto-base junto, a questão com
+  figura ou tabela como recorte da prova original, caderno e folha de respostas na pasta
+  dela, sem gabarito. Lê caderno da CESGRANRIO; Quadrix e Cebraspe são recusados com o
+  motivo.
   Triggers - "montar o banco de questões", "extrair as questões das provas anteriores",
   "banco de questões do concurso", "passar a prova anterior para o banco", "vincular as
   questões aos tópicos", "quantas questões de X tem o banco", "quais questões precisam de
-  conferência".
+  conferência", "montar um simulado para a X", "simulado de português da X", "quantos
+  simulados a X ainda pode fazer".
 ---
 
 # concurso-simula
 
 O banco de questões de um concurso, a partir das provas anteriores que já estão no vault,
-e — na versão seguinte — os simulados montados dele.
+e os simulados de cada pessoa montados dele.
 
-> **Estado desta versão (0.1.0):** extrai o banco de uma prova da Cesgranrio, com a
+> **Estado desta versão (0.2.0):** extrai o banco de uma prova da Cesgranrio, com a
 > resposta do caderno certo e o que precisa de conferência; prepara e grava o vínculo de
-> cada questão a um tópico do mapa (quem julga é o agente); escreve o resumo do banco.
-> **Ainda não:** montar o caderno de simulado, a folha de respostas e a correção pela regra
-> da banca (0.2.0); a página do simulado no site; prova da Quadrix e do Cebraspe.
+> cada questão a um tópico do mapa (quem julga é o agente); escreve o resumo do banco;
+> monta o simulado de uma pessoa (caderno, folha de respostas, recortes).
+> **Ainda não:** a correção da folha pela regra da banca e o resultado por matéria e
+> tópico (0.3.0); o caderno em PDF; a página do simulado no site; prova da Quadrix e do
+> Cebraspe.
 
 ## Pré-condições
 
@@ -134,6 +141,34 @@ O resumo (`00-BANCO.md`) lista cada uma com a prova, o número, a página e o mo
 confere é uma pessoa, com o PDF aberto. Nesta versão não há comando para marcar uma
 questão como conferida; o que fazer com elas no simulado é decisão da 0.2.0.
 
+### 6. Montar um simulado
+
+```bash
+python3 scripts/montar_simulado.py --concurso-dir <CONCURSO> --cargo <CARGO> --pessoa <PESSOA> \
+  [--materia <id> ...] [--questoes N] [--semente N]
+```
+
+Pré-condições: a pessoa cadastrada (`10-ESTUDO/{PESSOA}/perfil.md`, da concurso-planeja),
+a matriz da prova do cargo no `.meta.json` e questões de treino no banco. Sem `--materia`,
+o simulado segue a matriz inteira (`escopo: completo`) com o tempo da prova; com ela, só
+as matérias pedidas, com o tempo proporcional.
+
+O JSON traz: `simulado` (o próximo `SIM-NN` da pessoa), `materias` (pedidas, montadas e
+disponíveis de cada uma), `incompleto` e os `avisos` (matéria com menos questões do que a
+matriz pede), `recortes` (quantos e, se algum for impedido, o motivo), `conferir` (as
+questões que vão como recorte, com a página), `ja_feitos` e `restam_completos` (quantos
+simulados completos o banco ainda dá para essa pessoa sem repetir questão).
+
+Mostre ao dono e, com o ok, rode de novo com `--aplicar`: a pasta
+`10-ESTUDO/{PESSOA}/simulados/SIM-NN/` nasce de uma vez, com `caderno.md`,
+`folha-de-respostas.md`, `simulado.json` e `recortes/`. A mesma entrada dá o mesmo
+simulado (a semente sai do concurso, do cargo, da pessoa e do número).
+
+Quem não usa o Obsidian recebe o caderno (o PDF vem na 0.3.0) e manda as letras por
+mensagem. Quando o banco não tem mais questão inédita para a pessoa (`sem_questoes`, ou
+`restam_completos: 0`), o caminho é trazer mais provas (concurso-prep, com o ok do dono) —
+nunca repetir sem avisar, nunca inventar questão.
+
 ### Reextrair
 
 Banco que já existe não é refeito (`PULADO`). Com `--forcar`, a prova é lida de novo, o
@@ -156,6 +191,11 @@ muda quando o título dele muda no edital.
 {CONCURSO}/_COMUM/11-BANCO-QUESTOES/
     <prova>.json     uma prova: questões, textos-base, matérias, uso, vínculos
     00-BANCO.md      o resumo (derivado; editado à mão é CONFLITO)
+{CONCURSO}/{CARGO}/10-ESTUDO/{PESSOA}/simulados/SIM-NN/
+    caderno.md               as questões, sem gabarito
+    folha-de-respostas.md    `NN::` por questão, para a pessoa preencher
+    simulado.json            que questão do banco é cada número (sem gabarito)
+    recortes/*.png           a prova original das questões que o leitor não garante
 ```
 
 O formato está em [`docs/CONTRATO-DE-DADOS.md`](../../docs/CONTRATO-DE-DADOS.md#banco-de-questões-11-banco-questoes).
@@ -163,12 +203,12 @@ O site conhece a pasta e não a publica.
 
 ## O que esta skill não faz
 
-- Não monta nem corrige simulado (0.2.0): o simulado do plano de estudo continua sendo uma
-  prova anterior do cargo.
+- Não corrige o simulado nem dá o resultado (0.3.0); o item de simulado do plano de estudo
+  ainda aponta para uma prova anterior em PDF até lá.
 - Não lê prova da Quadrix nem do Cebraspe: recusa com o motivo (o Cebraspe, para a ANPD,
   vem depois do edital).
 - Não baixa prova da internet: a prova tem de estar no vault. Trazer prova nova é da
   concurso-prep (histórico e sinergia), com o ok do dono.
 - Não escreve questão inédita.
-- Não guarda resultado de pessoa: o banco é do concurso, e o desempenho de cada pessoa vai
-  para a pasta dela (`10-ESTUDO/{PESSOA}/`) com a 0.2.0.
+- Não põe nada de pessoa no banco: o banco é do concurso; o simulado e, na 0.3.0, o
+  resultado de cada pessoa ficam na pasta dela (`10-ESTUDO/{PESSOA}/`).

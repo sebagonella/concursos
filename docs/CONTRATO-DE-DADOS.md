@@ -54,15 +54,19 @@ lê: .meta.json (materias[].cargos_ids, banca, estrutura_prova, estrutura_prova_
     (`topico_id`), as provas anteriores, as tags das notas do cargo e as faixas de fase do
     `config.yml` da concurso-prep
 
-concurso-simula ──> _COMUM/11-BANCO-QUESTOES/      ──> concurso-simula (o vínculo, e o
-                    <prova>.json (uma por prova)       montador de simulado que vem a
-                    00-BANCO.md (derivado)             seguir); prep (a reconciliação lista
-                                                       o banco); publica (conhece a pasta e
-                                                       não publica)
+concurso-simula ──> _COMUM/11-BANCO-QUESTOES/      ──> concurso-simula (o vínculo e o
+                    <prova>.json (uma por prova)       montador de simulado); prep (a
+                    00-BANCO.md (derivado)             reconciliação lista o banco);
+                                                       publica (conhece a pasta e não
+                                                       publica)
+concurso-simula ──> {CARGO}/10-ESTUDO/{PESSOA}/simulados/SIM-NN/ ──> concurso-simula (o
+                    caderno.md, folha-de-respostas.md,    montador evita o que a pessoa
+                    simulado.json, recortes/*.png         já viu)
 lê: o caderno e o gabarito em 05-HISTORICO-CONCURSO/provas-anteriores/ (pela afere: a capa,
     o par prova × gabarito, a tabela do caderno e as anuladas), .meta.json
-    (estrutura_prova_por_cargo[*].objetiva.materias[].nome → materia_id) e os mapas
-    (`## N. Título` → topico_id, pelo `conteudo.py` da concurso-planeja)
+    (estrutura_prova_por_cargo[*].objetiva.materias[].nome → materia_id; a matriz do cargo
+    para montar), os mapas (`## N. Título` → topico_id, pelo `conteudo.py` da
+    concurso-planeja) e os planos da pessoa (a prova anterior que ela fez inteira)
 ```
 
 Uma leitura que **não** existe, e é o engano comum: a `concurso-aprofunda` não abre
@@ -172,6 +176,7 @@ diferentes ganham slugs distintos — nome de arquivo repete entre subpastas.
 | `09-RADAR/.radar-estado.json` · `.radar-classificado.json` · `.radar-ultimo-resultado.json` | `concurso-radar` | Estado do coletor, o último lote do agente e o último resultado do gravador | não — estado |
 | `10-ESTUDO/{PESSOA}/perfil.md` | `concurso-planeja` (`iniciar_pessoa.py` cria; `perfil.py preencher` grava as respostas) | O questionário de perfil de uma pessoa: respostas em linhas `campo:: valor` e a tabela de matérias | não — dado pessoal |
 | `10-ESTUDO/{PESSOA}/00-PAINEL.md` | `concurso-planeja` (`painel.py`, refeito a cada plano) | O painel da pessoa, derivado dos planos e dos check-ins dela | não — dado pessoal |
+| `10-ESTUDO/{PESSOA}/simulados/SIM-NN/` | `concurso-simula` (`montar_simulado.py`, só criando) | Um simulado da pessoa: caderno, folha de respostas, `simulado.json` e os recortes da prova original ([Simulado](#simulado-10-estudopessoasimulados)) | não — dado pessoal |
 
 Dentro de `03-APROFUNDAMENTO/` a regra é outra — não é seção, é a matéria:
 
@@ -230,7 +235,8 @@ profundidade é frágil de editar à mão.
 | `estrutura_prova.discursiva` | `{"presente": bool, "tipo"?: str}` | prep | prep (diff) |
 | `estrutura_prova.titulos` | `{"presente": bool}` | prep | prep (diff) |
 | `estrutura_prova_por_cargo` | `{SIGLA: {discursiva, titulos, objetiva?}}` | prep | prep (diff **por cargo**: só `discursiva` e `titulos`) |
-| `estrutura_prova_por_cargo[SIGLA].objetiva` | `{materias: [{materia_id, nome, questoes, valor_questao, bloco, fonte}], total_questoes, total_pontos, origem, gravado_em}` — a matriz da prova do cargo; `fonte` ∈ `cargos_gerados`, `blocos`, `materias` | prep (`matriz_prova.py`; cargo incompleto não é gravado) | planeja (peso de cada matéria no plano da pessoa) |
+| `estrutura_prova_por_cargo[SIGLA].objetiva` | `{materias: [{materia_id, nome, questoes, valor_questao, bloco, fonte}], total_questoes, total_pontos, origem, gravado_em}` — a matriz da prova do cargo; `fonte` ∈ `cargos_gerados`, `blocos`, `materias` | prep (`matriz_prova.py`; cargo incompleto não é gravado) | planeja (peso de cada matéria no plano da pessoa); simula (quantas de cada matéria no simulado) |
+| `estrutura_prova_por_cargo[SIGLA].correcao` | `{tipo: multipla_escolha\|certo_errado, alternativas?, penalidade_por_erro (0 a 1, fração do valor da questão), minimos: [{escopo: total\|bloco\|materia\|cada_bloco\|cada_materia, alvo?, percentual \| maior_que_pontos}], fonte?, origem, gravado_em}` — a regra de correção da objetiva; `alvo` é o nome do bloco ou o `materia_id`, e tem de estar na matriz do cargo. Ao lado de `objetiva`, que o `matriz_prova.py` reescreve inteira | prep (`correcao_prova.py`, a partir da regra que o agente escreve lendo `criterios_eliminacao`) | simula (o corretor de simulado) |
 | `cargos_validados[]` | lista de objeto | prep | publica (vagas/salário multi-cargo) |
 | `datas_chave.prova_data` | `YYYY-MM-DD` | prep | prep (diff), publica |
 | `pasta` | string | prep (versão leve) | prep (validador: tem de ser o nome da pasta) |
@@ -779,3 +785,26 @@ O resumo (`00-BANCO.md`) é derivado e refeito a cada extração e a cada víncu
 questões por matéria e as que esperam conferência, com a página. Frontmatter: `tipo:
 banco-de-questoes`, `concurso`, `data_atualizacao`, `gerado_por: resumo_banco.py`,
 `conteudo_sha256` (o hash do corpo) e `tags`. Editado à mão é `CONFLITO`, como o painel.
+
+---
+
+## Simulado (`10-ESTUDO/{PESSOA}/simulados/`)
+
+Escrito pela `concurso-simula` (`montar_simulado.py`), uma pasta `SIM-NN` por simulado, na
+pasta da pessoa. Cada simulado é uma pasta nova, gravada de uma vez (numa pasta temporária
+e um rename): nada é sobrescrito, e uma falha no meio não deixa simulado pela metade.
+
+| Arquivo | O que contém |
+|---|---|
+| `caderno.md` | As questões numeradas de 1 a N, por bloco e matéria, com o texto-base antes da primeira questão dele. A questão que o leitor marcou para conferência entra como o recorte da prova original (`![[…/recortes/qNN-1.png]]`), com o número que ela tem lá. **Sem gabarito.** Frontmatter: `tipo: simulado-caderno`, `status`, `simulado`, `pessoa`, `concurso`, `cargo`, `escopo`, `questoes`, `tempo_minutos`, `data`, `data_atualizacao`, `tags` (as do perfil da pessoa) |
+| `folha-de-respostas.md` | `data::`, `tempo_gasto_minutos::` e uma linha `NN::` por questão, em branco, para a pessoa preencher (ou para transcrever a resposta que veio por mensagem). Frontmatter: `tipo: simulado-folha` e os mesmos campos |
+| `simulado.json` | `{tipo: simulado, versao, id, concurso, cargo, pessoa, criado_em, semente, escopo: completo\|parcial, incompleto, tempo_minutos, materias: [{materia_id, nome, bloco, pedidas, montadas, disponiveis}], questoes: [{n, id, materia_id, banco, numero, texto, sha256, recorte: [caminhos]}], avisos}`. `id` é o do banco (`<prova>#<n>`): é por ele que o corretor acha a resposta. **Sem gabarito** |
+| `recortes/qNN-K.png` · `texto-qNN-K.png` | A região da página da prova original (poppler, 150 dpi), uma por região da questão ou do texto-base com figura |
+
+O montador só usa questões `uso: treino`, nunca a anulada; a quantidade de cada matéria é a
+da matriz do cargo (`--materia` e `--questoes` montam um parcial). Nenhuma questão que a
+pessoa já viu volta: os ids e a impressão digital (`sha256`) dos simulados dela, nesta
+versão do concurso e nas anteriores (`reconciliado_de`), e as provas que ela fez inteiras
+pelo plano de estudo (o `prova` do item de simulado). Falta de questão não se completa:
+`incompleto: true`, com o aviso no JSON e no caderno.
+

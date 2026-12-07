@@ -2,6 +2,37 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.2.0] - 2026-12-07
+
+### Adicionado
+- **`montar_simulado.py`: o simulado de uma pessoa, montado do banco.** A quantidade de
+  cada matéria vem da matriz da prova do cargo, na ordem dela (`--materia` e `--questoes`
+  montam um parcial, com o tempo proporcional). Entram só questões `uso: treino`, nunca a
+  anulada nem a que ficou sem matéria, e nenhuma que a pessoa já viu: as dos simulados
+  dela (pelo id e pela impressão digital do texto, nesta versão do concurso e nas
+  anteriores) e as das provas anteriores que ela fez inteiras pelo plano de estudo. As
+  questões de um mesmo texto-base entram juntas até onde a conta deixa. Falta de questão
+  não se completa: a matéria sai com menos, e o JSON e o caderno avisam (`incompleto`).
+  A mesma entrada dá o mesmo simulado. Grava `10-ESTUDO/{PESSOA}/simulados/SIM-NN/` de
+  uma vez (pasta temporária e rename): `caderno.md`, `folha-de-respostas.md` (`NN::` em
+  branco), `simulado.json` e `recortes/` — nenhum deles com gabarito, que fica no banco.
+- **`recorte.py`: a questão que o leitor não garante entra como a prova original.** A
+  região da página (as `regioes` do banco) vira PNG pelo poppler (`pdfinfo` +
+  `pdftoppm`, 150 dpi, sem PIL). Sem o poppler, ou com o PDF da prova trocado desde a
+  extração (o hash não bate), a questão entra em texto com o aviso e a página da prova.
+
+### Medido
+- No treino do Agente Comercial do BB (A, B e C de 2023, 210 questões): 3 simulados
+  completos por pessoa, 210 questões distintas, e o quarto recusado (`sem_questoes`); 14
+  recortes (6, 3 e 5), as 14 questões de treino marcadas para conferência.
+
+### Testes
+- `test_simulado.py` (14): matriz, treino, anulada e medição de fora; não repete (simulado
+  anterior, versão anterior do concurso, prova feita pelo plano, a mesma questão em duas
+  provas); texto-base junto em 20 sementes; mesma entrada, mesmo simulado; sem gabarito na
+  pasta da pessoa; recorte num PDF real; sem poppler e PDF trocado; recusas; falha no meio
+  não deixa pasta. Cada regra do montador desligada derruba o teste dela.
+
 ## [0.1.0] - 2026-12-07
 
 ### Adicionado
