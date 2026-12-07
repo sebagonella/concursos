@@ -2,6 +2,15 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.6.0] - 2026-12-07
+
+### Adicionado
+- **"Mapa mental" entre as opções da pergunta 10** (como a pessoa aprende): `mapa_mental`.
+  A primeira pessoa a responder o questionário o citou, e a resposta não tinha onde entrar:
+  fora das opções, ela foi recusada e acabou nas observações. "Flash card", em duas
+  palavras, passa a ser lido como `flashcards`. A pergunta não muda de sentido, então
+  `questionario_versao` continua 2.
+
 ## [0.5.0] - 2026-12-07
 
 ### Adicionado

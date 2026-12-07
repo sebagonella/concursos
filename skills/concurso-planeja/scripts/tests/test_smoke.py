@@ -457,6 +457,17 @@ def test_o_exemplo_de_respostas_do_readme_e_aceito():
         checar(all(r[k] is not None for k in exemplo["campos"]), "e todo campo do exemplo é lido", r)
 
 
+def test_mapa_mental_e_flash_card_sao_opcoes_de_como_aprende():
+    """A primeira resposta real trouxe "mapa mental" e "flash card": o primeiro não tinha
+    opção (a resposta inteira era recusada) e o segundo não era lido em duas palavras."""
+    from datetime import date
+    c = next(c for c in perfil.campos() if c.id == "como_aprende")
+    valor, erro = perfil.normalizar(c, "Video aula, questões, resumo, mapa mental , flash card",
+                                    date(2026, 12, 7))
+    assert not erro, erro
+    assert valor == ["videoaula", "questoes", "resumo", "mapa_mental", "flashcards"], valor
+
+
 def test_publicar_no_site_e_opcional_e_o_padrao_e_nao():
     """O site da casa abre sem senha: o plano e os simulados só vão para lá com um "sim"
     escrito. A pergunta é opcional (o perfil fica completo sem ela) e o que não for sim
