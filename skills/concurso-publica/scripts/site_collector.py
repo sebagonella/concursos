@@ -1862,6 +1862,15 @@ def coletar_escopo(escopo_dir: Path, hoje: date | None = None) -> dict:
     secoes.sort(key=lambda s: (s["ordinal"], s["slug"]))
     # fora da barra do escopo, de propósito: o progresso é de cada pessoa
     estudo, avisos_estudo = coletar_estudo(escopo_dir, hoje or date.today())
+    # A versão substituída não publica estudo: a pessoa estuda na versão viva, e é o perfil
+    # de lá que diz se ela quer o site. O perfil antigo guarda o `sim` de antes (a skill
+    # nunca escreve na versão anterior), e a página dele mostraria um plano velho.
+    viva = substituido_por(escopo_dir.parent)
+    if viva and estudo:
+        avisos_estudo.append(
+            f"{escopo_dir.parent.name}/{escopo_dir.name}: {len(estudo)} página(s) de estudo não "
+            f"publicada(s) — a versão foi substituída por {viva}, e o estudo é publicado por ela")
+        estudo = []
     _AVISOS_ESTUDO.extend(avisos_estudo)
     escopo = {
         "tipo": "comum" if nome.upper() in ("_COMUM", "COMUM") else "cargo",

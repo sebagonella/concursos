@@ -319,14 +319,19 @@ def planejar(ent: dict) -> dict:
             avisos.append(f"{d:%d/%m} está nas datas sem estudo do perfil, mas o check-in deu "
                           f"{fmt_min(cap[d])}: vale o check-in")
 
-    # --- o que já foi feito
-    hist = ent["historico"]
+    # --- o que já foi feito, na língua do conteúdo de hoje (tópico que ganhou assuntos
+    # passa o estudo a eles; unidade que sumiu vira aviso, nunca silêncio)
+    hist, sumidas = progresso.traduzir_para_o_conteudo(ent["historico"], set(por_chave))
+    avisos += progresso.aviso_de_sumidas(sumidas)
     estudado_em: dict[str, date] = {}
     sessoes_feitas: dict[str, int] = {m["materia_id"]: 0 for m in materias}
     for it in hist:
         if it.get("tipo") == "estudo" and it["feito"]:
             u = it.get("unidade")
             estudado_em[u] = max(estudado_em.get(u, it["feito_em"]), it["feito_em"])
+    # as sessões contam pelo histórico como foi feito: o tópico desdobrado foi UMA sessão
+    for it in ent["historico"]:
+        if it.get("tipo") == "estudo" and it["feito"]:
             if it.get("materia_id") in sessoes_feitas:
                 sessoes_feitas[it["materia_id"]] += 1
     revisado = {(it.get("unidade"), it.get("etapa")): it["feito_em"] for it in hist

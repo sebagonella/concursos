@@ -3,7 +3,7 @@
 Plano de estudo **por pessoa** para um concurso que já está no vault — a partir de um
 questionário de perfil que a própria pessoa responde.
 
-Versão atual: **0.7.0** — o `00-PAINEL.json` passa à versão 2, com o tempo de cada dia do período e os simulados corrigidos, para os gráficos do site. Na 0.6.0, "mapa mental" entrou nas opções de como a pessoa aprende.
+Versão atual: **0.8.0** — o estudo feito nunca some calado: o tópico que ganha assuntos passa o estudo e as revisões a eles, a unidade que sumiu vira aviso, e o primeiro check-in da oficial pergunta pelo último plano da prevista. Na 0.7.0, o painel ganhou o tempo de cada dia e os simulados em JSON.
 
 ## Por que existe
 

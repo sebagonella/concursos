@@ -7,6 +7,7 @@ Roda com pytest ou standalone:
 """
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -4327,6 +4328,36 @@ def test_evolucao_da_pessoa_em_graficos_do_painel():
         h = (out / rel).read_text(encoding="utf-8")
         assert 'aria-label="Tempo por dia: planejado e feito"' in h
         assert "Nota dos simulados" not in h and "Causas dos erros" not in h
+
+
+def test_versao_substituida_nao_publica_estudo():
+    """Edital saiu e a oficial foi amarrada pelo `reconciliar.py`. A prevista vira registro:
+    o perfil dela ainda diz `sim` (a skill nunca escreve na versão anterior), mas a página
+    de estudo não sai mais por ela, porque mostraria um plano velho e passaria por cima do
+    que a pessoa escolher na oficial. O build avisa."""
+    falta = falta_para_o_estudo()
+    if falta:
+        _pulado("test_versao_substituida_nao_publica_estudo", falta)
+        return
+    with concurso_com_estudo() as e:
+        oficial = e.c.parent / "BB_2027"
+        shutil.copytree(e.c, oficial, ignore=shutil.ignore_patterns("10-ESTUDO"))
+        meta = json.loads((oficial / ".meta.json").read_text(encoding="utf-8"))
+        meta["modo"] = "oficial"
+        meta.pop("versao", None)
+        (oficial / ".meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+        rec = ROOT.parents[1] / "concurso-prep" / "scripts" / "reconciliar.py"
+        r = subprocess.run([sys.executable, str(rec), "--anterior", str(e.c), "--nova", str(oficial),
+                            "--aplicar", "--backup-dir", str(e.raiz / "bk")],
+                           capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr[-1500:]
+        out = e.raiz / "site"
+        res = _construir_em(e.c, out)
+        assert not (out / "bb_2027_previsto" / "agente-comercial" / "estudo").exists()
+        assert "pessoa-a" not in _html_do_site(out).lower()
+        assert any("substituída por BB_2027" in a for a in res["avisos"]), res["avisos"]
+        man = json.loads((out / "bb_2027_previsto" / ".concurso.json").read_text(encoding="utf-8"))
+        assert man["estudo"] == []
 
 
 def test_estudo_a_um_clique_da_pagina_inicial_e_da_capa():

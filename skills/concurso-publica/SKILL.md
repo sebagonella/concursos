@@ -1,6 +1,6 @@
 ---
 name: concurso-publica
-version: 0.32.0
+version: 0.32.1
 description: Use quando o usuário quiser transformar a estrutura de um concurso já gerada no vault (pelas skills concurso-prep e concurso-aprofunda) em um site estático navegável para uso local/rede doméstica. Publica TODO o conteúdo abaixo da pasta do concurso, espelhando a organização do vault (COMUM e um galho por cargo) - edital e análise da banca, cronograma, mapas de matéria, materiais e leis baixadas, histórico, sinergia, discursiva, títulos, o radar de notícias e o aprofundamento. Cada matéria tem duas visões (Plano, do mapa do edital, e Estudo, dos assuntos aprofundados); no Plano, cada tópico leva o literal do edital, os subtópicos derivados, o material recomendado, as pegadinhas da banca, a meta de questões e as seções que o mapa tiver além dessas. Cada assunto tem os seis recursos do NotebookLM (resumo em áudio, resumo em vídeo, mapa mental, cartões de estudo, teste e relatório) a um clique, por link para o notebook — nenhuma mídia é copiada para o site —, flashcards como quiz e uma página com os prompts do pacote NotebookLM prontos para copiar. De quem escolheu no perfil, publica também a página de estudo (plano do período, painel e simulados, sem gabarito). O site é só leitura. Triggers - "publicar o concurso como site", "gerar páginas web do concurso", "site do vault", "ver o material no navegador", "montar o site de estudo", "levar os mapas de matéria para a web", "ver as pegadinhas da banca no site", "publicar o pacote do NotebookLM", "ver o plano da X no site", "página de estudo no site".
 ---
 
@@ -52,7 +52,8 @@ out/site/
 
 **O estudo de uma pessoa só vai ao site com o `sim` dela.** A pasta
 `{CARGO}/10-ESTUDO/{PESSOA}/` é da `concurso-planeja` e é dado pessoal, e o site da casa
-abre sem senha. A página da pessoa só existe com `publicar_no_site:: sim` no perfil.
+abre sem senha. A página da pessoa só existe com `publicar_no_site:: sim` no perfil, e só na
+versão viva do concurso: a substituída não publica estudo, e o build avisa.
 Sem a linha, em branco ou `não`: nada, calado. Outro valor: nada, e uma linha em `avisos`.
 O plano mostrado é o do período que contém a data do build (`--hoje`, padrão hoje). Se
 nenhum está em curso, é o último que já começou. Um item aparece feito se a caixa está

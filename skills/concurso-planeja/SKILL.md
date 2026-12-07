@@ -1,6 +1,6 @@
 ---
 name: concurso-planeja
-version: 0.7.0
+version: 0.8.0
 description: >
   Use quando o usuário quiser montar o PLANO DE ESTUDO de uma pessoa para um concurso que
   já tem pasta no vault — começando pelo cadastro de quem vai estudar e pelo questionário
@@ -277,6 +277,16 @@ nova fica como pendência — o nível dela é pergunta para a pessoa. O relató
 Os planos e check-ins ficam na versão anterior, e o planejador da nova os lê pela cadeia
 `reconciliado_de`: a unidade estudada na prevista, com a mesma chave na oficial, não volta.
 Grave a matriz da prova da oficial (passo 10.4b da concurso-prep) antes do primeiro plano.
+
+O primeiro check-in da oficial pergunta pelo **último plano da prevista**: a nota leva
+`plano_anterior_versao` com a pasta dele, e o `feitos::` respondido ali vale para os itens
+daquele plano. Unidade estudada cuja chave não existe na oficial (título do tópico reescrito
+pelo edital, aprofundamento que ainda não veio) aparece como **aviso** no plano e no painel,
+com a chave, nunca some calada.
+
+O tópico estudado pelo mapa que depois ganha assuntos aprofundados passa o estudo a cada
+assunto, com a mesma data e as mesmas revisões: não volta como estudo do zero, e a revisão
+seguinte já aponta para a nota do assunto.
 
 ## O que esta skill não faz
 

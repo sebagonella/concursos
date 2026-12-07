@@ -31,6 +31,7 @@ import checkin                                              # noqa: E402
 import conteudo                                             # noqa: E402
 import iniciar_pessoa                                       # noqa: E402
 import perfil                                               # noqa: E402
+import painel                                               # noqa: E402
 import planejar                                             # noqa: E402
 import progresso                                            # noqa: E402
 
@@ -560,6 +561,113 @@ def test_datas_sem_estudo_do_perfil_avisam_e_o_checkin_vale():
         _, out = planejar_(ck)
         assert any("25/12" in a and "vale o check-in" in a for a in out["avisos"]), out["avisos"]
         assert out["agenda"]["2026-12-25"], "o tempo que a pessoa deu é usado"
+
+
+def reconciliar_de_verdade(raiz: Path, c: Path, nome: str = "BB_2027") -> Path:
+    """A oficial gerada ao lado (como a concurso-prep faria: a mesma estrutura, sem o
+    estudo, que é de cada pessoa) e amarrada pelo `reconciliar.py` da prep, de verdade."""
+    import subprocess
+    oficial = c.parent / nome
+    shutil.copytree(c, oficial, ignore=shutil.ignore_patterns("10-ESTUDO"))
+    meta = json.loads((oficial / ".meta.json").read_text(encoding="utf-8"))
+    meta["modo"] = "oficial"
+    meta.pop("versao", None)
+    (oficial / ".meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    r = subprocess.run([sys.executable, str(SKILLS / "concurso-prep" / "scripts" / "reconciliar.py"),
+                        "--anterior", str(c), "--nova", str(oficial), "--aplicar",
+                        "--backup-dir", str(raiz / "bk")], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr[-1500:]
+    assert json.loads((oficial / ".meta.json").read_text(encoding="utf-8"))["reconciliado_de"] == c.name
+    return oficial
+
+
+def test_topico_estudado_que_ganha_assuntos_passa_o_estudo_a_eles():
+    """O tópico foi estudado pelo mapa; depois ganhou dois assuntos aprofundados. Os
+    assuntos herdam o estudo (data e revisões): nada de estudar do zero, e as revisões
+    seguem, já apontando para a nota do assunto. A sessão continua contando uma vez."""
+    with cenario() as (raiz, c, pessoa):
+        ck1 = novo_checkin(raiz, pessoa, "2026-12-07", "2026-12-13", SEMANA_1)
+        planejar_(ck1, "--aplicar")
+        its = itens(pessoa, "2026-12-07--2026-12-13")
+        feito = next(i for i in its if i["tipo"] == "estudo" and i["unidade"].count("/") == 1)
+        marcar(pessoa, "2026-12-07--2026-12-13", {feito["id"]: "x 2026-12-07"})
+        mid, tid = feito["unidade"].split("/")
+        base = c / CARGO if mid == "vendas-e-negociacao" else c / "_COMUM"
+        for a in ("parte-um", "parte-dois"):
+            _assunto(base, mid, a, "padrao--fonte", [tid], a.replace("-", " ").title())
+        filhas = {f"{mid}/{tid}/parte-dois", f"{mid}/{tid}/parte-um"}
+        ck2 = novo_checkin(raiz, pessoa, "2026-12-14", "2026-12-20",
+                           {f"2026-12-{x}": "1h40" for x in range(14, 21)})
+        rc, out = planejar_(ck2, "--aplicar")
+        assert rc == 0, out
+        novos = itens(pessoa, "2026-12-14--2026-12-20")
+        assert not [i for i in novos if i["tipo"] == "estudo" and i["unidade"] in filhas], \
+            "os assuntos do tópico estudado não voltam como estudo"
+        revs = {i["unidade"] for i in novos if i["tipo"] == "revisao"}
+        assert filhas <= revs, f"a revisão de +7 segue em cada assunto: {revs}"
+        assert not any("não existe" in a for a in out["avisos"]), out["avisos"]
+        dados = painel.dados(painel.montar(pessoa, date(2026, 12, 14)))
+        m = next(x for x in dados["por_materia"] if x["materia_id"] == mid)
+        assert m["sessoes_feitas"] == 1, "foi uma sessão só, não uma por assunto"
+        assert m["unidades_estudadas"] >= 2, m
+
+
+def test_unidade_estudada_que_sumiu_do_conteudo_vira_aviso():
+    """O mapa mudou e o tópico estudado não existe mais com aquele id: o plano e o painel
+    dizem quantas unidades estudadas ficaram de fora e quais. Antes, a revisão sumia calada."""
+    with cenario() as (raiz, c, pessoa):
+        ck1 = novo_checkin(raiz, pessoa, "2026-12-07", "2026-12-13", SEMANA_1)
+        planejar_(ck1, "--aplicar")
+        feito = next(i for i in itens(pessoa, "2026-12-07--2026-12-13")
+                     if i["tipo"] == "estudo" and i["unidade"].count("/") == 1)
+        marcar(pessoa, "2026-12-07--2026-12-13", {feito["id"]: "x 2026-12-07"})
+        mapa = next(m for m in c.rglob("*.md") if "03-MAPAS" in str(m)
+                    and conteudo.topicos_do_mapa(m)
+                    and any(t["id"] == feito["topico_id"] for t in conteudo.topicos_do_mapa(m)))
+        t = next(t for t in conteudo.topicos_do_mapa(mapa) if t["id"] == feito["topico_id"])
+        mapa.write_text(mapa.read_text(encoding="utf-8").replace(
+            f"## {t['cabecalho']}", f"## {t['numero']}. Título reescrito pelo edital"), encoding="utf-8")
+        ck2 = novo_checkin(raiz, pessoa, "2026-12-14", "2026-12-20",
+                           {f"2026-12-{x}": "1h40" for x in range(14, 21)})
+        rc, out = planejar_(ck2, "--aplicar")
+        assert rc == 0, out
+        aviso = [a for a in out["avisos"] if "não existe(m) mais no conteúdo atual" in a]
+        assert aviso and feito["unidade"] in aviso[0], out["avisos"]
+        assert feito["unidade"] in (pessoa / "planos" / "2026-12-14--2026-12-20.md").read_text(
+            encoding="utf-8"), "o aviso chega à nota do plano"
+        p = painel.montar(pessoa, date(2026, 12, 14))
+        assert any(feito["unidade"] in a for a in p["avisos"]), p["avisos"]
+
+
+def test_primeiro_checkin_da_oficial_pergunta_pelo_ultimo_plano_da_prevista():
+    """Edital saiu no meio do período. O primeiro check-in da oficial pergunta o que a
+    pessoa fez do último plano da PREVISTA, e o que ela diz por mensagem conta: a
+    unidade feita não volta como estudo e ganha a revisão. Antes, o check-in não tinha
+    plano anterior e o feito se perdia."""
+    with cenario() as (raiz, c, pessoa):
+        ck1 = novo_checkin(raiz, pessoa, "2026-12-07", "2026-12-13", SEMANA_1)
+        planejar_(ck1, "--aplicar")
+        its = itens(pessoa, "2026-12-07--2026-12-13")
+        n, feito = next((n, i) for n, i in enumerate(its, 1) if i["tipo"] == "estudo")
+        oficial = reconciliar_de_verdade(raiz, c)
+        rc, out = rodar(iniciar_pessoa, "--concurso-dir", oficial, "--cargo", CARGO, "--pessoa",
+                        "PESSOA-A", "--copiar-respostas-de", pessoa / "perfil.md", "--aplicar")
+        assert rc == 0, out
+        nova = oficial / CARGO / "10-ESTUDO" / "PESSOA-A"
+        ck2 = novo_checkin(raiz, nova, "2026-12-14", "2026-12-20",
+                           {f"2026-12-{x}": "1h40" for x in range(14, 21)}, feitos=str(n))
+        texto = ck2.read_text(encoding="utf-8")
+        assert "plano_anterior: 2026-12-07--2026-12-13" in texto, texto[:600]
+        assert f"plano_anterior_versao: {c.name}" in texto
+        assert f"<!-- item:{feito['id']} -->" in texto
+        rc, out = rodar(checkin, "mensagem", ck2)
+        assert rc == 0 and "Do plano anterior" in out, out
+        rc, out = planejar_(ck2, "--aplicar")
+        assert rc == 0, out
+        novos = itens(nova, "2026-12-14--2026-12-20")
+        assert not any(i["tipo"] == "estudo" and i["unidade"] == feito["unidade"] for i in novos)
+        assert any(i["tipo"] == "revisao" and i["unidade"] == feito["unidade"] for i in novos), \
+            "o feito por mensagem na oficial vale para o plano da prevista"
 
 
 def test_o_historico_segue_a_cadeia_de_versoes():

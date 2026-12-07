@@ -40,7 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from planeja_comum import (                                 # noqa: E402
     ARQ_PERFIL, PASTA_ESTUDO, ErroPlaneja, backup_dir_padrao, caminho_legivel, gravar_atomico,
-    guardar_backup, partes, recusa_do_backup_dir, sem_acento, substituido_por,
+    guardar_backup, ler_meta, partes, recusa_do_backup_dir, sem_acento, substituido_por,
     tags_do_frontmatter,
 )
 
@@ -103,9 +103,29 @@ def sobrepostos(pessoa_dir: Path, inicio: date, fim: date, pasta: str) -> list[s
     return nomes
 
 
+def cadeia_da_pessoa(pessoa_dir: Path) -> list[tuple[str, Path]]:
+    """[(versão, pasta da pessoa)] desta versão do concurso e das anteriores
+    (`reconciliado_de`), as mais antigas primeiro. A pasta pode não existir."""
+    concurso_dir, cargo, pessoa = pessoa_dir.parents[2], pessoa_dir.parents[1].name, pessoa_dir.name
+    cadeia, vistos = [], {concurso_dir.name}
+    anterior = ler_meta(concurso_dir).get("reconciliado_de")
+    while isinstance(anterior, str) and anterior and anterior not in vistos:
+        vistos.add(anterior)
+        cadeia.insert(0, concurso_dir.parent / anterior)
+        anterior = ler_meta(concurso_dir.parent / anterior).get("reconciliado_de")
+    return [(v.name, v / cargo / PASTA_ESTUDO / pessoa) for v in cadeia] + \
+        [(concurso_dir.name, pessoa_dir)]
+
+
 def plano_anterior(pessoa_dir: Path, inicio: date) -> dict | None:
-    antes = [p for p in planos_da_pessoa(pessoa_dir) if p["fim"] < inicio]
-    return antes[-1] if antes else None
+    """O último plano que terminou antes de `inicio`. Sem nenhum nesta versão, o da versão
+    anterior (`reconciliado_de`): o primeiro check-in da oficial pergunta o que a pessoa
+    fez do último plano da prevista. Leva `versao` (a pasta do concurso dele)."""
+    for versao, d in reversed(cadeia_da_pessoa(pessoa_dir)):
+        antes = [p for p in planos_da_pessoa(d) if p["fim"] < inicio]
+        if antes:
+            return dict(antes[-1], versao=versao)
+    return None
 
 
 def descricao_item(item: dict) -> str:
@@ -199,6 +219,8 @@ def nota_nova(pessoa_dir: Path, inicio: date, fim: date, hoje: date) -> tuple[st
         "---", "tipo: checkin-de-estudo", f"status: {STATUS_A_RESPONDER}", f"pessoa: {pessoa}",
         f"concurso: {concurso_dir.name}", f"cargo: {cargo}", f"inicio: {inicio.isoformat()}",
         f"fim: {fim.isoformat()}", f"plano_anterior: {anterior['nome'] if anterior else ''}",
+        *([f"plano_anterior_versao: {anterior['versao']}"]
+          if anterior and anterior["versao"] != concurso_dir.name else []),
         f"checkin_versao: {CHECKIN_VERSAO}", f"data: {hoje.isoformat()}",
         f"data_atualizacao: {hoje.isoformat()}", "tags:", *[f"  - {t}" for t in tags], "---", "", ""])
     corpo = "\n".join([
@@ -314,7 +336,9 @@ def ler(texto: str) -> dict:
     return {
         "pessoa": _fm(frente, "pessoa"), "concurso": _fm(frente, "concurso"),
         "cargo": _fm(frente, "cargo"), "inicio": _fm(frente, "inicio"), "fim": _fm(frente, "fim"),
-        "plano_anterior": _fm(frente, "plano_anterior"), "status": _fm(frente, "status"),
+        "plano_anterior": _fm(frente, "plano_anterior"),
+        "plano_anterior_versao": _fm(frente, "plano_anterior_versao"),
+        "status": _fm(frente, "status"),
         "dias": saida_dias, "feitos": feitos_ids,
         "feitos_respondido": bool(brutos.get("feitos", "").strip()),
         "rever": brutos.get("rever", "").strip(), "mudou": brutos.get("mudou", "").strip(),
@@ -459,7 +483,12 @@ def _itens_da_nota(caminho: Path, frente: str) -> list[dict]:
     nome = _fm(frente, "plano_anterior")
     if not nome:
         return []
-    js = caminho.parent.parent / PASTA_PLANOS / f"{nome}.json"
+    pessoa_dir = caminho.parent.parent
+    versao = _fm(frente, "plano_anterior_versao")
+    if versao:      # o plano é de uma versão anterior do concurso
+        pessoa_dir = pessoa_dir.parents[2].parent / versao / pessoa_dir.parent.parent.name \
+            / PASTA_ESTUDO / pessoa_dir.name
+    js = pessoa_dir / PASTA_PLANOS / f"{nome}.json"
     try:
         return json.loads(js.read_text(encoding="utf-8")).get("itens") or []
     except (OSError, ValueError):
