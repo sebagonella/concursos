@@ -1,8 +1,11 @@
 # Contrato de dados entre as skills
 
-As sete skills não se chamam. Elas se comunicam **pelo vault**: uma escreve
+As oito skills não se chamam. Elas se comunicam **pelo vault**: uma escreve
 arquivos, a seguinte os lê. Esse acoplamento é de propósito — o usuário edita o
 material entre as etapas, e um formato intermediário em memória o deixaria de fora.
+(A `concurso-simula` importa código de duas outras — os leitores de prova da
+`concurso-afere` e o `conteudo.py` da `concurso-planeja` — para não reler o que elas já
+leem; os dados, também ela só troca pelo vault.)
 
 O preço é que os nomes de campo viram contrato público sem parecer contrato. Este
 documento existe porque, até ele, as chaves só existiam nos `.md.tpl`: quem
@@ -50,6 +53,16 @@ lê: .meta.json (materias[].cargos_ids, banca, estrutura_prova, estrutura_prova_
     [CARGO].objetiva, datas_chave.prova_data), os mapas (`## N. Título`), os assuntos
     (`topico_id`), as provas anteriores, as tags das notas do cargo e as faixas de fase do
     `config.yml` da concurso-prep
+
+concurso-simula ──> _COMUM/11-BANCO-QUESTOES/      ──> concurso-simula (o vínculo, e o
+                    <prova>.json (uma por prova)       montador de simulado que vem a
+                    00-BANCO.md (derivado)             seguir); prep (a reconciliação lista
+                                                       o banco); publica (conhece a pasta e
+                                                       não publica)
+lê: o caderno e o gabarito em 05-HISTORICO-CONCURSO/provas-anteriores/ (pela afere: a capa,
+    o par prova × gabarito, a tabela do caderno e as anuladas), .meta.json
+    (estrutura_prova_por_cargo[*].objetiva.materias[].nome → materia_id) e os mapas
+    (`## N. Título` → topico_id, pelo `conteudo.py` da concurso-planeja)
 ```
 
 Uma leitura que **não** existe, e é o engano comum: a `concurso-aprofunda` não abre
@@ -116,6 +129,7 @@ lista, e pasta em que nada foi reconhecido, viram aviso.
 | `08-TITULOS.md` | `concurso-prep` | Avaliação de títulos do cargo, quando o edital prevê. Arquivo solto, não pasta | **sim** — seção **Títulos** |
 | `09-RADAR/` | `concurso-radar` | Notícias e atos oficiais do concurso (só no `_COMUM`) | **sim** — seção **Radar** |
 | `10-ESTUDO/` | `concurso-planeja` | Uma pasta por pessoa que estuda o cargo: perfil, planos e simulados dela ([Estudo por pessoa](#estudo-por-pessoa-10-estudo)) | **não** — dado pessoal; as caixas dos planos são o progresso de uma pessoa e ficam fora da barra do cargo |
+| `11-BANCO-QUESTOES/` | `concurso-simula` | O banco de questões das provas anteriores: um JSON por prova e o resumo `00-BANCO.md` (só no `_COMUM`; [Banco de questões](#banco-de-questões-11-banco-questoes)) | **não** — lê-se no vault; a página de simulado ainda não existe |
 | `99-Status.md` | `concurso-prep` | Checklist global de progresso do cargo | **não** — é lido (os checkboxes entram na barra de tarefas do escopo), não vira página |
 
 Nomes ocultos (começam com `.`) e backups não são conteúdo nem estrutura: ficam de
@@ -243,6 +257,7 @@ cada parte da pasta anterior é fixo:
 | `03-APROFUNDAMENTO/` | **não é desta skill**: continua na anterior até a skill dona levar; o relatório lista como pendência |
 | `09-RADAR/` | **não é desta skill**: continua na anterior — e rodando — até a `concurso-radar` levar (`radar_transportar.py`); o relatório traz o comando |
 | `{CARGO}/10-ESTUDO/` | **não é desta skill**: o perfil de cada pessoa fica na anterior; na nova ele nasce pela `concurso-planeja` (`iniciar_pessoa.py --copiar-respostas-de`), e o relatório lista as pessoas com o comando de cada uma |
+| `_COMUM/11-BANCO-QUESTOES/` | **não é desta skill**: fica na anterior; na nova ele nasce pela `concurso-simula` (`extrair_banco.py`, das provas copiadas, com o uso que cada uma tinha), e o vínculo aos tópicos é refeito sobre os mapas oficiais; o relatório traz um comando por prova |
 
 **`cargos_ids`, não `cargos`.** Rotear pelo nome do cargo cria pastas como
 `EDAS Serviço Social/`. O schema (`skills/concurso-prep/assets/schema-edital.json`)
@@ -722,3 +737,45 @@ de base e o que cada uma exige como fonte (um arquivo **da pasta do concurso**, 
 (`atualidade`, a única que pode citar endereço http(s)). Tema sem base é recusado. A ordem
 da nota é a ordem em que o plano usa os temas; o treinado (pelo `tema_id` do item feito)
 não se repete enquanto houver tema não treinado.
+
+---
+
+## Banco de questões (`11-BANCO-QUESTOES`)
+
+Escrito pela `concurso-simula` em `{CONCURSO}/_COMUM/11-BANCO-QUESTOES/`: um `<prova>.json`
+por prova anterior (o nome é o do PDF do caderno) e o resumo `00-BANCO.md`. O banco é do
+concurso, não de uma pessoa; o que cada pessoa faz nos simulados vai para a pasta dela
+(`10-ESTUDO/{PESSOA}/`).
+
+| Campo | Valor |
+|---|---|
+| `tipo` | `banco-de-questoes` |
+| `extrator_versao` | inteiro; muda quando o leitor muda o que produz |
+| `extraido_em` | data e hora ISO da extração |
+| `prova` | `{arquivo, sha256, gabarito, gabarito_sha256, banca, ano, cargo_da_prova, versao, caderno, total_questoes}`. Os caminhos são relativos à pasta do concurso; `caderno` é o número da capa ("GABARITO n"), que escolhe a tabela do gabarito |
+| `uso` | `treino` (entra nos simulados), `medicao` (reservada à aferição da concurso-afere) ou `excluida`. Declarado na extração, nunca presumido |
+| `materias` | `[{nome, materia_id, de, ate}]`: as faixas da capa. `materia_id` sai do nome casado com a matriz da prova; `null` quando não casa |
+| `textos` | `[{id, antes_da_questao, conteudo, paginas, regioes, figura}]`: o texto-base, linha a linha como na prova (as questões citam linha e parágrafo). `id` é `t<n>`, o número da questão que ele antecede |
+| `questoes` | a tabela abaixo |
+| `avisos` | o que o leitor não conseguiu: marca não achada, faixa sem matéria, linhas que sobraram |
+
+Cada questão:
+
+| Campo | Valor |
+|---|---|
+| `id` | `<prova>#<n>`: estável, e é por ele que o vínculo e o simulado apontam a questão |
+| `numero` | o número na prova |
+| `materia_id` | o da faixa da capa, ou `null` |
+| `texto` | o id do texto-base (o último antes da questão, dentro da mesma faixa), ou `null` |
+| `enunciado`, `alternativas` | o texto; `alternativas` é `{A: …, E: …}`. Figura vira `[figura]` |
+| `gabarito`, `anulada` | a letra da tabela do caderno; `null` na anulada |
+| `conferencia`, `motivos` | `ok` ou `revisar`. Motivos: `figura`, `tabela`, `alternativas` (fora do padrão), `alternativas-iguais` (fórmula achatada), `bloco-depois-da-e`, `enunciado` (vazio), `marca-vizinha`, `gabarito` (sem resposta), `materia` (sem matéria) |
+| `paginas`, `regioes` | as páginas do PDF e um retângulo por página, faixa e coluna, em fração da página (0 a 1) |
+| `sha256` | do enunciado e das alternativas, sem diferença de espaço e caixa: acha a mesma questão em outra prova e leva o vínculo numa reextração |
+| `duplicada_de` | (opcional) o id da mesma questão numa prova já extraída |
+| `topico` | `null` até o vínculo; depois `{topico_id, numero, titulo, mapa, confianca, por, em}`, com `topico_id` de um `## N. Título` do mapa daquela matéria, ou `{topico_id: null, motivo, por, em}` quando a questão não cabe em tópico nenhum |
+
+O resumo (`00-BANCO.md`) é derivado e refeito a cada extração e a cada vínculo: provas e uso,
+questões por matéria e as que esperam conferência, com a página. Frontmatter: `tipo:
+banco-de-questoes`, `concurso`, `data_atualizacao`, `gerado_por: resumo_banco.py`,
+`conteudo_sha256` (o hash do corpo) e `tags`. Editado à mão é `CONFLITO`, como o painel.

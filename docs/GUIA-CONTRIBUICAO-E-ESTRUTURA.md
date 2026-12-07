@@ -15,6 +15,7 @@ O fluxo tem três etapas encadeadas, mais uma camada opcional:
 5. **`concurso-afere`** (Etapa 5) — a única que **olha para trás**: com a prova real (caderno + gabarito oficial), mede quantas questões o material aprofundado responde, por nível `padrao`/`detalhado`, e aponta o que corrigir. Afere **uma matéria, várias (`--materia`) ou todas as de um cargo (`--cargo`)**; na **Quadrix**, que divide a prova por área, afere **uma área por vez**, com o vínculo questão → matéria julgado pelo agente. O script prepara o determinístico e **o agente julga** — nota inventada por script não vale nada.
 6. **`concurso-radar`** (fora das etapas) — acompanha **notícias e atos oficiais** de um concurso que já tem pasta no vault e registra o que há de novo em `_COMUM/09-RADAR/`: uma linha do tempo e uma nota por item relevante, com fonte, data e a marca de confirmado (ou não) em fonte oficial. O coletor é determinístico e **não usa IA**; o agente só é chamado quando há item novo, para classificar e resumir; a escrita é de um gravador que não sobrescreve nada. Roda sob demanda ou **uma vez por dia sem interação**, por timer, através do runner headless do vault. **Só informa**: edital publicado vira aviso com ação sugerida, e quem roda a reconciliação é uma pessoa.
 7. **`concurso-planeja`** (por pessoa) — o plano de estudo de **uma pessoa**: cadastra quem estuda o cargo em `{CARGO}/10-ESTUDO/{PESSOA}/`, cuida do questionário de perfil e do check-in de cada período (nota no vault, texto para mensagem, transcrição com simulação, leitura com pendências) e monta o plano do período por script, com o painel da pessoa; escreve também os temas prováveis da discursiva do cargo, cada um com a base declarada. O progresso de cada pessoa mora na pasta dela — as caixas das notas de conteúdo são de uma pessoa só.
+8. **`concurso-simula`** (sobre as provas anteriores) — o banco de questões do concurso em `_COMUM/11-BANCO-QUESTOES/`: lê o caderno da Cesgranrio pela geometria do PDF (`pdftohtml -xml`), pega a resposta da tabela do caderno do exemplar e as anuladas (pela `concurso-afere`), casa a matéria da capa com a matriz da prova, marca para conferência o que o leitor não garante e, com o agente, liga cada questão a um tópico do mapa (pelo `conteudo.py` da `concurso-planeja`). Os simulados montados do banco vêm na versão seguinte.
 
 O repositório é versionado no GitHub e instalado localmente no Claude Code do usuário.
 
@@ -58,6 +59,11 @@ skills/
 │   │                      # conteudo (matriz, mapas, assuntos), progresso,
 │   │                      # iniciar_pessoa, planeja_comum
 │   └── examples/          # respostas-exemplo.json
+├── concurso-simula/       # provas anteriores → banco de questões em _COMUM/11-BANCO-QUESTOES/
+│   ├── SKILL.md
+│   └── scripts/           # leitor_cesgranrio (o caderno pela geometria), extrair_banco,
+│                          # vincular (preparar/aplicar), resumo_banco, simula_comum;
+│                          # tests/caderno.py (o XML sintético do pdftohtml)
 └── concurso-radar/        # fora das etapas — notícias e atos oficiais → 09-RADAR
     ├── SKILL.md
     ├── assets/templates/  # noticia.md.tpl, linha-do-tempo.md.tpl

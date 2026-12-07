@@ -6,7 +6,7 @@
 
 ## O que é este projeto
 
-Coleção de 7 skills que automatizam a preparação para concursos públicos brasileiros gerando conteúdo estruturado no vault (`30_AREAS/CARREIRA/CONCURSOS/`):
+Coleção de 8 skills que automatizam a preparação para concursos públicos brasileiros gerando conteúdo estruturado no vault (`30_AREAS/CARREIRA/CONCURSOS/`):
 1. **`concurso-prep`** (Etapa 1): edital → cronograma, mapas por matéria, análise de banca, histórico, leis e sinergias (suporta previsto e retificação).
 2. **`concurso-aprofunda`** (Etapa 2): livro de referência → `.md` por assunto (Modelo 2, sem texto integral), flashcards e pacote NotebookLM.
 3. **`concurso-publica`** (Etapa 3): concurso → site estático só leitura em Python (sem Node; vault é a única fonte de verdade).
@@ -14,6 +14,7 @@ Coleção de 7 skills que automatizam a preparação para concursos públicos br
 5. **`concurso-afere`** (Etapa 5): prova real + gabarito → mede cobertura por nível `padrao`/`detalhado` (script prepara, agente julga).
 6. **`concurso-radar`** (fora do fluxo de etapas, 1x ao dia sem interação): fontes de notícia e atos oficiais → linha do tempo e notas em `_COMUM/09-RADAR/` (coletor sem IA, agente classifica, gravador escreve; só informa, nunca reconcilia).
 7. **`concurso-planeja`** (por pessoa, sob demanda): questionário de perfil e check-in de cada período → `{CARGO}/10-ESTUDO/{PESSOA}/` (respostas na nota do vault ou por mensagem, transcritas com simulação) → plano do período calculado por script (ciclo pesado pela matriz da prova, revisões, simulado, discursiva com os temas prováveis do cargo) e painel da pessoa. Os temas (`07-DISCURSIVA/temas-provaveis.md`) trazem cada um a sua base. O progresso é de cada pessoa, nunca das caixas das notas de conteúdo.
+8. **`concurso-simula`** (sobre as provas anteriores, sob demanda): caderno + gabarito → banco de questões em `_COMUM/11-BANCO-QUESTOES/` (o caderno lido pela geometria do PDF, a resposta da tabela do caderno do exemplar, a matéria pela matriz da prova, um `uso` declarado por prova; o que o leitor não garante vai para conferência) e o vínculo de cada questão a um tópico do mapa (script prepara, agente julga). Os simulados montados do banco vêm na versão seguinte.
 
 ## Tabela de despacho (leia sob demanda antes de agir)
 
@@ -122,6 +123,15 @@ mesmo nos dois lugares, então dá para saltar direto.
 - O `detalhado` não é superconjunto do `padrao`
 - Na Quadrix, tipo não é prova
 - Anulada sai do denominador e entra na amostra
+
+**`concurso-simula`** — [skills/concurso-simula/CONVENCOES.md](skills/concurso-simula/CONVENCOES.md)
+
+- O caderno se lê pela geometria, não pelo texto corrido
+- A marca da questão é o número sozinho no começo da coluna
+- Questão que o leitor não garante vai para conferência
+- A resposta é a da tabela do caderno do exemplar, e a amostra se confere antes de gravar
+- O uso da prova é declarado, nunca presumido
+- Matéria pelo nome da matriz, nunca pelo parecido
 
 **deploy** — [deploy/README.md](deploy/README.md#por-que-o-deploy-reconstrói-todos-os-concursos-e-não-só-o-que-você-pediu)
 

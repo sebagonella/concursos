@@ -202,6 +202,20 @@ class Escritor:
 # --------------------------------------------------------------------------- #
 # Diagnostico
 # --------------------------------------------------------------------------- #
+def _provas_do_banco(anterior: Path) -> list[dict]:
+    """O banco de questoes (concurso-simula): uma prova por JSON, com o caminho do caderno
+    e o uso. JSON ilegivel entra sem caminho, para nao sumir do relatorio."""
+    saida = []
+    for j in sorted(anterior.glob("_COMUM/11-BANCO-QUESTOES/*.json")):
+        try:
+            dados = json.loads(j.read_text(encoding="utf-8"))
+            prova, uso = (dados.get("prova") or {}).get("arquivo"), dados.get("uso")
+        except (OSError, ValueError, AttributeError):
+            prova = uso = None
+        saida.append({"json": j.name, "arquivo": prova, "uso": uso})
+    return saida
+
+
 def camada_de_estudo(anterior: Path) -> dict:
     """O que ja' foi estudado/gerado na anterior e NAO e' da concurso-prep."""
     por_materia: Counter = Counter()
@@ -229,6 +243,7 @@ def camada_de_estudo(anterior: Path) -> dict:
             # estudo por pessoa (concurso-planeja): o perfil de cada uma, por cargo
             "pessoas": [{"cargo": p.parts[-4], "pessoa": p.parts[-2]}
                         for p in sorted(anterior.glob("*/10-ESTUDO/*/perfil.md"))],
+            "banco": _provas_do_banco(anterior),
             "caixas_marcadas": marcadas, "caixas": total}
 
 
@@ -285,6 +300,23 @@ def pendencias_de_outras_skills(estudo: dict, nova_nome: str, anterior: Path | N
                   "comando": "\n".join(cmds),
                   "motivo": "um comando por pessoa, simulação por padrão (--aplicar grava); "
                             "se o cargo mudou de nome no edital, troque o --cargo"})
+    banco = [x for x in estudo.get("banco") or []
+             if alvo is None or not (alvo / "_COMUM" / "11-BANCO-QUESTOES" / x["json"]).is_file()]
+    if banco:
+        script = Path(__file__).resolve().parents[2] / "concurso-simula" / "scripts" / "extrair_banco.py"
+        destino = alvo if alvo is not None else Path("<pasta nova>")
+        cmds = [f"python3 {script if script.is_file() else '<skill concurso-simula>/scripts/extrair_banco.py'}"
+                f" --concurso-dir {destino} --prova {destino / x['arquivo'] if x['arquivo'] else '<caderno>'}"
+                f" --uso {x['uso'] or '<uso>'}" for x in banco]
+        p.append({"skill": "concurso-simula",
+                  "o_que": f"{len(banco)} prova(s) no banco de questões da anterior "
+                           f"({', '.join(Path(x['json']).stem for x in banco)}): o banco nasce em "
+                           f"{nova_nome} reextraído das provas copiadas, e o vínculo de cada "
+                           "questão a um tópico é refeito sobre os mapas oficiais — o id de "
+                           "tópico muda quando o título do tópico muda",
+                  "comando": "\n".join(cmds),
+                  "motivo": "um comando por prova, com o uso que ela tinha; simula por padrão "
+                            "(--aplicar grava); depois, vincular.py preparar/aplicar"})
     if estudo["caixas_marcadas"]:
         p.append({"skill": "concurso-prep",
                   "o_que": f"{estudo['caixas_marcadas']} de {estudo['caixas']} caixa(s) marcadas "

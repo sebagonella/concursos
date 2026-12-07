@@ -14,6 +14,7 @@ opcional sobre a segunda:
 5. **`concurso-afere`** — mede o material contra a **prova real**. É a única etapa que olha para trás: com o caderno e o gabarito oficial, apura quantas questões o conteúdo escrito responde, compara os níveis `padrao` e `detalhado` e aponta o que corrigir. O script prepara o determinístico (versão do caderno, faixa de questões, gabarito, casamento de matéria) e **o agente julga** — nota que script inventa é nota que não vale.
 6. **`concurso-radar`** — fora das etapas, ao lado delas: acompanha notícias e atos oficiais do concurso e registra o que há de novo em `_COMUM/09-RADAR/`. É a única que **roda sem ninguém pedir** — uma vez por dia, por timer — e nem assim é um serviço: é um job que consulta as fontes, termina, e só chama o agente quando há item novo. Ver "O radar corre ao lado, e só informa".
 7. **`concurso-planeja`** — o plano de estudo de **uma pessoa**. Começa por um questionário de perfil que a pessoa responde (na nota do vault ou por mensagem); a cada período, um check-in curto vira o plano daqueles dias. Guarda tudo o que é dela em `{CARGO}/10-ESTUDO/{PESSOA}/`. Ver "O estudo é por pessoa".
+8. **`concurso-simula`** — o banco de questões do concurso, feito das provas anteriores que a `concurso-prep` guardou: cada questão com a resposta do caderno certo, a matéria e a página, e o vínculo a um tópico do mapa, julgado pelo agente. Escreve em `_COMUM/11-BANCO-QUESTOES/`. Ver "O banco de questões sai do PDF pela geometria".
 
 ## O fluxo completo, do edital ao site no ar
 
@@ -257,6 +258,14 @@ Até a `concurso-planeja` o vault tinha um cronograma por cargo e caixas de marc
 
 **O plano é do script, o texto é do agente.** O cronograma da `concurso-prep` é prosa escrita pelo modelo, com uma rotina suposta. O planejador (`planejar.py`) faz a aritmética — peso de cada matéria (a matriz da prova do cargo, que a `concurso-prep` grava no `.meta.json`), domínio da pessoa, tempo declarado no check-in para cada dia, revisões, simulados — e a mesma entrada dá o mesmo plano. É um **ciclo**, não uma grade: a próxima sessão vai para a matéria mais atrasada em relação à sua fatia, contando o que foi feito, e o que não foi feito volta de onde parou. Ao agente fica o texto: transcrever as respostas, o recado do período (`--orientacoes`, curto e sem caixa de marcar) e os temas prováveis de discursiva — escolhidos por ele, validados pelo `temas.py`, que recusa tema sem base com fonte no concurso.
 
+### O banco de questões sai do PDF pela geometria
+
+O plano de estudo marcava simulado, mas o simulado era a prova anterior inteira em PDF: sem saber de que tópico é cada questão, o erro não diz o que estudar. A `concurso-simula` tira as questões do PDF e as liga ao mapa. Duas decisões a moldam.
+
+**O caderno é lido pela posição, não pelo texto.** A prova da Cesgranrio tem duas colunas, texto-base que atravessa a página, parágrafo numerado com o mesmo número em negrito da questão e alternativa que pula de coluna. O texto do `pdftotext` perde essa geometria — recortar "até a próxima marca" errou 39 das 70 questões da prova A do BB —, então o leitor usa o XML posicional do `pdftohtml` (o mesmo pacote) e lê por faixas e colunas. O que ele não garante (figura, tabela, fórmula achatada) vai para conferência com a página, em vez de entrar no banco como se estivesse inteiro.
+
+**O que outra skill já sabe ler não se relê.** A capa, o par prova × gabarito e a tabela do caderno vêm da `concurso-afere`, que já os lia para aferir; o mapa da matéria e o id de cada tópico, do `conteudo.py` da `concurso-planeja`, que é o mesmo id do aprofundamento. A `concurso-simula` importa esses módulos em vez de copiá-los, e por isso exige as duas instaladas ao lado. O custo apareceu no primeiro uso: o banco leu o gabarito inteiro de uma vez, coisa que a aferição nunca fazia, e expôs que a tabela do caderno 4 engolia a do 5 — corrigido na afere 0.7.0, com um teste lá.
+
 ## Fluxo de dados entre as skills
 
 A `concurso-prep` grava duas coisas que as etapas seguintes consomem, e **cada consumidor lê a sua**:
@@ -271,6 +280,8 @@ O `reuse_finder.py` varre o vault inteiro procurando `(livro, assunto)` já apro
 A `concurso-radar` fica fora dessa cadeia: escreve só em `_COMUM/09-RADAR/`, que a `concurso-publica` exibe como a seção Radar (linha do tempo e itens, só leitura — a configuração e o estado não saem do vault) e nenhuma outra skill lê, e do restante da pasta lê, no máximo, o `.meta.json` ao montar a configuração.
 
 A `concurso-planeja` também fica fora dela: lê o `.meta.json` (as matérias de cada cargo, a banca, a duração e a data da prova e se há discursiva), as faixas de fase do `config.yml` da concurso-prep e as tags das notas do cargo, e escreve em `{CARGO}/10-ESTUDO/` e, no cargo, na nota de temas da discursiva (`07-DISCURSIVA/temas-provaveis.md`, que o site publica). Quem lê o que ela escreve é ela mesma — e a `concurso-prep`, que no relatório da reconciliação lista as pessoas com perfil na versão anterior.
+
+A `concurso-simula` lê as provas anteriores e os gabaritos (pela `concurso-afere`), a matriz da prova no `.meta.json` e os mapas (pela `concurso-planeja`), e escreve só em `_COMUM/11-BANCO-QUESTOES/`. O site conhece a pasta e não a publica; a `concurso-prep` lista o banco no relatório da reconciliação.
 
 O que há em cada pasta de um concurso, quem escreve e o que vai para o site está numa tabela só: [Árvore de um concurso](CONTRATO-DE-DADOS.md#árvore-de-um-concurso).
 

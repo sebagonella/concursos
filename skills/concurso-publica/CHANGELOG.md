@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.29.2] - 2026-12-07
+
+### Corrigido
+- **`_COMUM/11-BANCO-QUESTOES/` viraria aviso de "fora da árvore" a cada build.** É a pasta
+  da `concurso-simula` (0.1.0): o banco de questões das provas anteriores, um JSON por prova
+  e o resumo `00-BANCO.md`. Entra na `ARVORE` como conhecida e **não publicada** — o JSON é
+  dado de trabalho, e o resumo é para o vault; quem vai mostrar o banco é a página de
+  simulado, que ainda não existe. A linha correspondente entrou na árvore do
+  `docs/CONTRATO-DE-DADOS.md`. Reproduzido em teste no código antigo.
+
 ## [0.29.1] - 2026-12-06
 
 ### Corrigido

@@ -399,7 +399,7 @@ concurso-prep/
 
 ## 📜 Changelog
 
-Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.20.0** — `matriz_prova.py` grava, por cargo, quantas questões e quanto vale cada matéria (`estrutura_prova_por_cargo[CARGO].objetiva`), com a fonte de cada número e sem gravar cargo incompleto; na 1.19.2, o relatório da reconciliação passou a listar o perfil de estudo de cada pessoa.
+Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.21.0** — o relatório da reconciliação lista o banco de questões da `concurso-simula`, com um comando por prova; na 1.20.0, `matriz_prova.py` passou a gravar, por cargo, quantas questões e quanto vale cada matéria (`estrutura_prova_por_cargo[CARGO].objetiva`).
 
 ---
 

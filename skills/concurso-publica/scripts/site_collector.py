@@ -1166,6 +1166,11 @@ ARVORE = (
     Entrada("escopo", "10-ESTUDO/", "concurso-planeja", False,
             "estudo por pessoa (perfil, planos, simulados): dado pessoal, fora da barra "
             "do cargo; a página de estudo por pessoa ainda não existe"),
+    # o banco é dado de trabalho (um JSON por prova) e um resumo que se lê no vault; a
+    # página de simulado é que vai mostrá-lo, e ela ainda não existe
+    Entrada("escopo", "11-BANCO-QUESTOES/", "concurso-simula", False,
+            "banco de questões das provas anteriores (um JSON por prova e o resumo "
+            "`00-BANCO.md`): lê-se no vault; a página de simulado ainda não existe"),
     Entrada("escopo", "99-Status.md", "concurso-prep", False,
             "lido para a barra de tarefas do escopo; não vira página"),
 )
