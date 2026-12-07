@@ -1,9 +1,9 @@
 # concurso-simula
 
 O **banco de questões** de um concurso, feito das provas anteriores que já estão no vault,
-e os **simulados** de cada pessoa, montados dele.
+e os **simulados** de cada pessoa, montados dele e corrigidos pela regra da banca.
 
-Versão atual: **0.2.0** — monta o simulado de uma pessoa a partir do banco (matriz do cargo, só treino e só o que ela ainda não viu, texto-base junto, recorte da prova original onde o leitor não garante, caderno e folha sem gabarito); na 0.1.0, o banco de uma prova da Cesgranrio, o vínculo de cada questão a um tópico e o resumo.
+Versão atual: **0.3.0** — corrige o simulado pela regra da banca gravada no `.meta.json` (nota por bloco e matéria, mínimos do edital, tópicos a rever, causa de cada erro) e transcreve as respostas que vieram por mensagem; na 0.2.0, o montador de simulado; na 0.1.0, o banco, o vínculo e o resumo.
 
 ## Por que existe
 
@@ -30,6 +30,10 @@ banco + mapas (`## N. Título`) ──> vincular.py preparar ──> agente esco
 banco (treino) + matriz do cargo + o que a pessoa já viu ──> montar_simulado.py
     ──> 10-ESTUDO/{PESSOA}/simulados/SIM-NN/ (caderno, folha, simulado.json, recortes/)
                                   └─ recorte.py (pdfinfo + pdftoppm) ──> recortes/*.png
+
+mensagem da pessoa ──> corrigir_simulado.py transcrever ──> folha-de-respostas.md
+folha + banco (a resposta certa) + regra do cargo (.meta.json) ──> corrigir_simulado.py corrigir
+    ──> resultado.md (nota, mínimos, tópicos a rever, causa-NN::) + resultado.json
 ```
 
 | Peça | O que é |
@@ -38,6 +42,7 @@ banco (treino) + matriz do cargo + o que a pessoa já viu ──> montar_simulad
 | `scripts/extrair_banco.py` | Uma prova vira banco: confere o par com a afere, lê a resposta do caderno certo, casa a matéria com a matriz, marca duplicadas, grava (simula por padrão) |
 | `scripts/vincular.py` | `preparar` lista as questões sem tópico e os tópicos de cada mapa; `aplicar` valida o JSON do agente e grava |
 | `scripts/montar_simulado.py` | O simulado de uma pessoa: escolhe as questões (matriz, treino, inéditas para ela, texto-base junto), escreve o caderno, a folha e o `simulado.json` de uma vez |
+| `scripts/corrigir_simulado.py` | `transcrever`: a mensagem da pessoa vira a folha (o que não entende recusa, com o trecho); `corrigir`: a folha vira o resultado, pela regra da banca do `.meta.json` |
 | `scripts/recorte.py` | A região da página da prova original como PNG, pelo poppler, para a questão que o leitor não garante |
 | `scripts/resumo_banco.py` | O resumo `00-BANCO.md`: provas e uso, questões por matéria, o que conferir com a página |
 | `scripts/simula_comum.py` | Caminhos, leitura do banco e o que a simula usa da afere e da planeja |
@@ -50,6 +55,8 @@ python3 scripts/vincular.py preparar --concurso-dir <CONCURSO> [--prova <prova>]
 python3 scripts/vincular.py aplicar --concurso-dir <CONCURSO> --de vinculos.json [--aplicar] [--forcar] [--backup-dir D]
 python3 scripts/resumo_banco.py --concurso-dir <CONCURSO> [--aplicar] [--forcar] [--backup-dir D]
 python3 scripts/montar_simulado.py --concurso-dir <CONCURSO> --cargo <CARGO> --pessoa <PESSOA> [--materia ID ...] [--questoes N] [--semente N] [--aplicar]
+python3 scripts/corrigir_simulado.py transcrever --concurso-dir <C> --cargo <CARGO> --pessoa <P> --simulado SIM-NN --respostas "<texto>" [--feito-em D] [--tempo T] [--aplicar] [--forcar]
+python3 scripts/corrigir_simulado.py corrigir --concurso-dir <C> --cargo <CARGO> --pessoa <P> --simulado SIM-NN [--aplicar] [--forcar]
 ```
 
 O fluxo completo, com o que o agente confere antes de gravar, está no [`SKILL.md`](SKILL.md);
@@ -79,6 +86,7 @@ quarto com o motivo; as 14 questões para conferir saem como recorte da prova (6
 python3 scripts/tests/test_leitor.py   # o leitor, regra a regra, num caderno sintético
 python3 scripts/tests/test_banco.py    # extração, vínculo e resumo num vault de teste
 python3 scripts/tests/test_simulado.py # montador e recorte (o recorte roda o poppler num PDF real)
+python3 scripts/tests/test_correcao.py # transcrição e correção, com a regra gravada pelo correcao_prova.py
 ```
 
 Sem rede e sem pytest. O caderno sintético (`scripts/tests/caderno.py`) reproduz o XML que o

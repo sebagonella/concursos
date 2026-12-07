@@ -30,3 +30,9 @@ todas está em [`CLAUDE.md`](../../CLAUDE.md#por-skill).
 
 - **O gabarito não fica na pasta da pessoa**: o caderno, a folha e o `simulado.json` dizem só que questão do banco é cada número; a resposta o corretor lê no banco. Quem usa o Obsidian abre a pasta inteira, e um gabarito ao lado do caderno é um simulado que já vem resolvido.
 
+- **A correção segue a regra gravada da banca, nunca uma presumida**: a Cesgranrio não desconta o erro; no Cebraspe, um erro anula um acerto. No ensaio do Agente Comercial (70 questões, 58 acertos, 9 erros), a mesma folha dá **83** pontos pela regra certa, **70** se o erro anulasse um acerto e **79,75** se descontasse um quarto — a diferença entre passar folgado e passar raspando. A regra mora no `.meta.json` do cargo (`correcao`, do `correcao_prova.py`), escrita a partir dos critérios do edital; sem ela, o corretor recusa.
+
+- **Resposta que não é letra nem branco é pendência, nunca palpite**: "AB", "talvez" ou "F" numa folha de A a E não viram a letra mais parecida. Na transcrição, a mensagem inteira é recusada com o trecho e a pergunta volta para a pessoa; na folha, a correção não grava enquanto houver pendência. Uma resposta escolhida pelo agente é uma nota que a pessoa não tirou.
+
+- **A causa do erro é da pessoa e sobrevive à recorreção**: a linha `causa-NN::` é o que ela escreveu sobre o próprio erro, e é o que diz se o remédio é estudar, ler melhor ou treinar prova. A primeira versão do `--forcar` só levava as causas que eram uma das quatro, já reescritas: das **três** escritas no ensaio, **uma** sumiu sem aviso e as outras perderam o acento. Refazer leva o texto como foi escrito; o que não é uma das quatro é pendência na leitura; a causa de questão que passou a estar certa sai no JSON e fica no backup.
+

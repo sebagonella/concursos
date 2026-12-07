@@ -1,6 +1,6 @@
 ---
 name: concurso-simula
-version: 0.2.0
+version: 0.3.0
 description: >
   Use quando o usuário quiser transformar as PROVAS ANTERIORES de um concurso que já tem
   pasta no vault (caderno em PDF + gabarito oficial, em `05-HISTORICO-CONCURSO/provas-anteriores/`)
@@ -13,13 +13,17 @@ description: >
   ou excluída). Monta o SIMULADO de uma pessoa a partir do banco: a matriz da prova do
   cargo, só questões de treino que ela ainda não viu, texto-base junto, a questão com
   figura ou tabela como recorte da prova original, caderno e folha de respostas na pasta
-  dela, sem gabarito. Lê caderno da CESGRANRIO; Quadrix e Cebraspe são recusados com o
-  motivo.
+  dela, sem gabarito. CORRIGE o simulado pela regra da banca (penalidade e mínimos do
+  edital, gravados por cargo): as letras vêm da folha no Obsidian ou da mensagem da pessoa,
+  transcritas com simulação; o resultado diz a nota por bloco e matéria, se ela passaria e
+  os tópicos a rever, com uma linha para a causa de cada erro. Lê caderno da CESGRANRIO;
+  Quadrix e Cebraspe são recusados com o motivo.
   Triggers - "montar o banco de questões", "extrair as questões das provas anteriores",
   "banco de questões do concurso", "passar a prova anterior para o banco", "vincular as
   questões aos tópicos", "quantas questões de X tem o banco", "quais questões precisam de
   conferência", "montar um simulado para a X", "simulado de português da X", "quantos
-  simulados a X ainda pode fazer".
+  simulados a X ainda pode fazer", "corrigir o simulado da X", "as respostas da X do
+  simulado", "a X mandou as respostas", "quanto a X tirou no simulado", "a X passaria?".
 ---
 
 # concurso-simula
@@ -27,13 +31,13 @@ description: >
 O banco de questões de um concurso, a partir das provas anteriores que já estão no vault,
 e os simulados de cada pessoa montados dele.
 
-> **Estado desta versão (0.2.0):** extrai o banco de uma prova da Cesgranrio, com a
+> **Estado desta versão (0.3.0):** extrai o banco de uma prova da Cesgranrio, com a
 > resposta do caderno certo e o que precisa de conferência; prepara e grava o vínculo de
 > cada questão a um tópico do mapa (quem julga é o agente); escreve o resumo do banco;
-> monta o simulado de uma pessoa (caderno, folha de respostas, recortes).
-> **Ainda não:** a correção da folha pela regra da banca e o resultado por matéria e
-> tópico (0.3.0); o caderno em PDF; a página do simulado no site; prova da Quadrix e do
-> Cebraspe.
+> monta o simulado de uma pessoa (caderno, folha de respostas, recortes); transcreve as
+> respostas que vieram por mensagem e corrige pela regra da banca.
+> **Ainda não:** o resultado no plano e no painel da pessoa (concurso-planeja); o caderno
+> em PDF; a página do simulado no site; prova da Quadrix e do Cebraspe.
 
 ## Pré-condições
 
@@ -164,10 +168,55 @@ Mostre ao dono e, com o ok, rode de novo com `--aplicar`: a pasta
 `folha-de-respostas.md`, `simulado.json` e `recortes/`. A mesma entrada dá o mesmo
 simulado (a semente sai do concurso, do cargo, da pessoa e do número).
 
-Quem não usa o Obsidian recebe o caderno (o PDF vem na 0.3.0) e manda as letras por
-mensagem. Quando o banco não tem mais questão inédita para a pessoa (`sem_questoes`, ou
+Quem não usa o Obsidian recebe o caderno e manda as letras por mensagem (passo 7). Quando o banco não tem mais questão inédita para a pessoa (`sem_questoes`, ou
 `restam_completos: 0`), o caminho é trazer mais provas (concurso-prep, com o ok do dono) —
 nunca repetir sem avisar, nunca inventar questão.
+
+### 7. Transcrever as respostas que vieram por mensagem
+
+Quem marcou na folha pelo Obsidian pula este passo. Quem mandou as letras por mensagem:
+
+```bash
+python3 scripts/corrigir_simulado.py transcrever --concurso-dir <CONCURSO> --cargo <CARGO> \
+  --pessoa <PESSOA> --simulado SIM-NN --respostas "<texto da mensagem>" \
+  [--feito-em AAAA-MM-DD] [--tempo 4h10]
+```
+
+Entende "1A 2B 3C", "1-a, 2) b", uma por linha ("01. C") e a sequência na ordem
+("ABDC-E…", `-` para branco). Passe a mensagem como veio; a data e o tempo, se ela disse,
+vão em `--feito-em` e `--tempo`. O JSON traz `nao_informadas` (os números que a mensagem não
+cita: pergunte se ficaram em branco antes de corrigir), as `operacoes` e os `conflitos`
+(folha já preenchida com outra letra; `--forcar` troca, com backup fora do vault).
+
+`respostas_ilegiveis` traz o trecho que não é resposta ("talvez", "F", número repetido com
+duas letras): **pergunte à pessoa; não escolha por ela.** Mostre a simulação e, com o ok,
+`--aplicar`.
+
+### 8. Corrigir
+
+```bash
+python3 scripts/corrigir_simulado.py corrigir --concurso-dir <CONCURSO> --cargo <CARGO> \
+  --pessoa <PESSOA> --simulado SIM-NN
+```
+
+Pré-condição: a regra de correção do cargo no `.meta.json` (concurso-prep:
+`correcao_prova.py`). Sem ela, `sem_regra` — não invente a penalidade nem os mínimos.
+
+- `folha_pendente`: as linhas que não são letra nem branco, ou que sumiram da folha, com o
+  número. Corrija a folha (ou pergunte à pessoa) e rode de novo; nada é gravado antes.
+- `folha_vazia`: nenhuma resposta — o simulado não foi feito ou não foi transcrito.
+
+O JSON traz a nota (`pontos` de `maximo`), acertos, erros e brancos, cada matéria, cada
+mínimo com o exigido e o obtido, `passaria` (com `indicativo: true` no simulado parcial ou
+incompleto: só vale para o que ele cobre) e os tópicos com mais erros. Mostre ao dono e,
+com o ok, `--aplicar`: `resultado.md` e `resultado.json` na pasta do simulado.
+
+O `resultado.md` tem, para cada erro ou branco, a resposta certa, o link para o tópico do
+mapa e uma linha `causa-NN::` para a pessoa escrever **conteudo**, **interpretacao**,
+**distracao** ou **tempo** — ou para você transcrever o que ela disse por mensagem.
+Resultado já gravado é `JA-CORRIGIDO`; para refazer (a folha mudou), `--forcar`: faz
+backup fora do vault e leva as causas já escritas, como foram escritas; as das questões
+que passaram a estar certas vêm em `causas_descartadas`.
 
 ### Reextrair
 
@@ -196,6 +245,8 @@ muda quando o título dele muda no edital.
     folha-de-respostas.md    `NN::` por questão, para a pessoa preencher
     simulado.json            que questão do banco é cada número (sem gabarito)
     recortes/*.png           a prova original das questões que o leitor não garante
+    resultado.md             a nota, os mínimos, os tópicos a rever e `causa-NN::` por erro
+    resultado.json           o mesmo, para o painel da pessoa (com a resposta certa)
 ```
 
 O formato está em [`docs/CONTRATO-DE-DADOS.md`](../../docs/CONTRATO-DE-DADOS.md#banco-de-questões-11-banco-questoes).
@@ -203,12 +254,15 @@ O site conhece a pasta e não a publica.
 
 ## O que esta skill não faz
 
-- Não corrige o simulado nem dá o resultado (0.3.0); o item de simulado do plano de estudo
-  ainda aponta para uma prova anterior em PDF até lá.
+- Não leva o resultado ao plano de estudo nem ao painel da pessoa: isso é da
+  concurso-planeja, na versão seguinte. Até lá, o item de simulado do plano aponta para uma
+  prova anterior em PDF.
+- Não escolhe a resposta que a pessoa não deu com clareza, nem a causa de um erro: as duas
+  são dela.
 - Não lê prova da Quadrix nem do Cebraspe: recusa com o motivo (o Cebraspe, para a ANPD,
   vem depois do edital).
 - Não baixa prova da internet: a prova tem de estar no vault. Trazer prova nova é da
   concurso-prep (histórico e sinergia), com o ok do dono.
 - Não escreve questão inédita.
-- Não põe nada de pessoa no banco: o banco é do concurso; o simulado e, na 0.3.0, o
-  resultado de cada pessoa ficam na pasta dela (`10-ESTUDO/{PESSOA}/`).
+- Não põe nada de pessoa no banco: o banco é do concurso; o simulado e o resultado de cada
+  pessoa ficam na pasta dela (`10-ESTUDO/{PESSOA}/`).
