@@ -2,6 +2,21 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.7.1] - 2026-12-07
+
+### Corrigido
+- **Linha da capa com nome colado no vizinho era descartada inteira.** O leitor da capa
+  separa os nomes por três ou mais espaços e casa nome com faixa de questões pela ordem.
+  Na capa da Caixa 2024 (Técnico Bancário Novo), "Noções de Probabilidade e Estatística"
+  e "Comportamentos Éticos e Compliance" encostam com um espaço só: a linha saía com 4
+  nomes para 5 faixas e era descartada, e **25 das 60** questões ficavam sem matéria
+  (Português, Inglês e Matemática Financeira entre elas). Pela posição não se separa —
+  "Comportamentos" fica a um caractere da fronteira entre as colunas. Agora o nome colado
+  é separado pelos títulos de seção do corpo do caderno: só se corta entre uma palavra que
+  termina um título e outra que começa outro, e só se os cortes forem exatamente os que
+  faltam. Senão a linha continua de fora, como antes — nunca um nome inventado. A
+  `concurso-simula`, que lê a capa por esta skill, ganha a correção junto.
+
 ## [0.7.0] - 2026-12-07
 
 ### Corrigido

@@ -62,10 +62,19 @@ def distribuicao(pdf: Path) -> list[Faixa]:
     A tabela é alinhada em colunas: a linha de nomes e a linha de faixas trazem os
     mesmos itens, na mesma ordem da esquerda para a direita. Casa-se por ORDEM, não
     por posição de caractere — alinhamento de coluna varia com o tamanho do nome.
+
+    Nome longo pode encostar no vizinho com um espaço só (Caixa 2024: "Noções de
+    Probabilidade e Estatística Comportamentos Éticos e Compliance"), e a linha sai com
+    um nome a menos que as faixas. Pela posição não se separa — "Comportamentos" fica a
+    um caractere da fronteira entre as colunas e cairia na errada. Separa-se pelo CORPO
+    do caderno, que tem cada matéria num título em maiúsculas: só se corta entre uma
+    palavra que termina um título e outra que começa outro, e só se os cortes forem
+    exatamente os que faltam. Senão a linha fica de fora, como sempre ficou.
     """
     t = texto(pdf, layout=True, ini=1, fim=1)
     linhas = t.split("\n")
     out: list[Faixa] = []
+    cabecalhos: list[str] | None = None
     for i, l in enumerate(linhas):
         faixas = re.findall(r"(\d{1,3})\s+a\s+(\d{1,3})", l)
         if not faixas:
@@ -79,12 +88,43 @@ def distribuicao(pdf: Path) -> list[Faixa]:
             nomes = [n.strip() for n in re.split(r"\s{3,}", cand.strip()) if n.strip()]
             if len(nomes) == len(faixas):
                 break
+            if 0 < len(nomes) < len(faixas):
+                if cabecalhos is None:
+                    cabecalhos = [s.nome for s in secoes(pdf, so_materias=False)]
+                separados = _separar_pelo_corpo(nomes, len(faixas), cabecalhos)
+                if separados:
+                    nomes = separados
+                    break
             nomes = []
         if len(nomes) != len(faixas):
             continue
         for nome, (a, b) in zip(nomes, faixas):
             out.append(Faixa(nome=nome, primeira=int(a), ultima=int(b)))
     return out
+
+
+CONECTIVOS = {"de", "da", "do", "das", "dos", "e", "em"}
+
+
+def _separar_pelo_corpo(nomes: list[str], n: int, cabecalhos: list[str]) -> list[str] | None:
+    """Separa os nomes colados da capa nos pontos que o corpo confirma: a palavra da
+    esquerda termina um título de seção e a da direita começa outro. Devolve os `n`
+    nomes, ou None se os cortes não derem exatamente `n` — nunca um chute."""
+    palavras_dos = [c.split() for c in cabecalhos if c.split()]
+    primeiras = {_norm(p[0]) for p in palavras_dos} - CONECTIVOS
+    ultimas = {_norm(p[-1]) for p in palavras_dos} - CONECTIVOS
+    saida: list[str] = []
+    for nome in nomes:
+        palavras = nome.split()
+        atual = [palavras[0]]
+        for ant, prox in zip(palavras, palavras[1:]):
+            if _norm(ant) in ultimas and _norm(prox) in primeiras:
+                saida.append(" ".join(atual))
+                atual = [prox]
+            else:
+                atual.append(prox)
+        saida.append(" ".join(atual))
+    return saida if len(saida) == n else None
 
 
 def _juntar_quebrados(linhas: list[str]) -> list[tuple[str, int]]:
