@@ -86,6 +86,10 @@ deploy/                     # Docker + rsync para servir o site num servidor dom
 ├── nginx.conf              # serve na raiz na porta 8099 (default `concursos.casa` em `deploy/nginx.conf`)
 ├── deploy.sh               # reconstrói o build do vault e sincroniza via SSH
 ├── README.md               # instalação, troca de porta e troubleshooting
+├── agendado/               # timer do systemd de usuário: o site acompanha o vault de hora em hora
+│   ├── concursos-deploy.service
+│   ├── concursos-deploy.timer
+│   └── README.md           # instalação no servidor, conferir pelo journal, atualizar o código
 └── radar/                  # timer do systemd de usuário para o job da concurso-radar
     ├── concurso-radar.service
     ├── concurso-radar.timer
