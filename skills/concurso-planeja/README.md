@@ -3,7 +3,7 @@
 Plano de estudo **por pessoa** para um concurso que já está no vault — a partir de um
 questionário de perfil que a própria pessoa responde.
 
-Versão atual: **0.5.0** — a pergunta `publicar_no_site` no perfil (opcional, padrão não) e o `00-PAINEL.json`, os números do painel para a página de estudo do site. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
+Versão atual: **0.6.0** — "mapa mental" entre as opções de como a pessoa aprende (pergunta 10). O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
 
 ## Por que existe
 

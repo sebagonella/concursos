@@ -133,7 +133,8 @@ SECOES: tuple[Secao, ...] = (
             Opcao("videoaula", "videoaula", ("video", "videos", "video aula", "aula")),
             Opcao("audio", "áudio ou podcast", ("podcast", "audios")),
             Opcao("questoes", "resolvendo questões", ("questao", "exercicios")),
-            Opcao("flashcards", "flashcards", ("flashcard", "cartoes")),
+            Opcao("flashcards", "flashcards", ("flashcard", "flash card", "flash cards", "cartoes")),
+            Opcao("mapa_mental", "mapa mental", ("mapa mental", "mapas mentais", "mapa", "mapas")),
             Opcao("explicar", "explicando em voz alta", ("explicar", "ensinando")),
         )),
         Campo("onde_estuda", "Onde vai estudar? (pode marcar mais de um)", "opcoes", (

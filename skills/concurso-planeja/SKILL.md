@@ -1,6 +1,6 @@
 ---
 name: concurso-planeja
-version: 0.5.0
+version: 0.6.0
 description: >
   Use quando o usuário quiser montar o PLANO DE ESTUDO de uma pessoa para um concurso que
   já tem pasta no vault — começando pelo cadastro de quem vai estudar e pelo questionário
