@@ -146,6 +146,62 @@ def test_faixas_vem_da_capa():
            "nome longo da capa é lido inteiro", nomes)
 
 
+# a capa da Caixa 2024 (Técnico Bancário Novo), como o pdftotext -layout a devolve: o
+# quarto e o quinto nomes encostam com um espaço só, e a linha sai com 4 nomes para 5
+# faixas — a linha inteira era descartada, e 25 das 60 questões ficavam sem matéria
+CAPA_COLADA = """
+                                                              CONHECIMENTOS BÁSICOS
+   Língua Portuguesa            Língua Inglesa          Matemática Financeira       Noções de Probabilidade e Estatística Comportamentos Éticos e Compliance
+    Questões: 1 a 5            Questões: 6 a 10           Questões: 11 a 15                      Questões: 16 a 20                                Questões: 21 a 25
+     (1 ponto cada)             (1 ponto cada)             (1 ponto cada)                         (1 ponto cada)                                   (1 ponto cada)
+                                                              CONHECIMENTOS ESPECÍFICOS
+Conhecimentos Bancários    Conhecimentos e Comportamentos Digitais Atendimento Bancário
+   Questões: 26 a 40          Questões: 41 a 45                    Questões: 46 a 55
+"""
+# os títulos do corpo, como o pdftotext os devolve (quebrados em duas linhas)
+CORPO_COLADA = """
+LÍNGUA PORTUGUESA
+1
+LÍNGUA INGLESA
+6
+MATEMÁTICA FINANCEIRA
+11
+NOÇÕES DE PROBABILIDADE
+E ESTATÍSTICA
+16
+COMPORTAMENTOS ÉTICOS
+E COMPLIANCE
+21
+CONHECIMENTOS BANCÁRIOS
+26
+CONHECIMENTOS E COMPORTAMENTOS DIGITAIS
+41
+ATENDIMENTO BANCÁRIO
+46
+"""
+
+
+def test_capa_com_nomes_colados_separa_pelo_corpo():
+    com_texto({"p.pdf": CAPA_COLADA + CORPO_COLADA})
+    fx = {f.nome: (f.primeira, f.ultima) for f in extrair_questoes.distribuicao(Path("p.pdf"))}
+    checar(fx.get("Noções de Probabilidade e Estatística") == (16, 20)
+           and fx.get("Comportamentos Éticos e Compliance") == (21, 25)
+           and fx.get("Língua Portuguesa") == (1, 5),
+           "nome colado na capa é separado onde o corpo confirma", fx)
+    # "e | Comportamentos": a da direita começa um título (COMPORTAMENTOS ÉTICOS), mas a
+    # da esquerda não termina nenhum — não é corte; "Digitais | Atendimento" é
+    checar(fx.get("Conhecimentos e Comportamentos Digitais") == (41, 45)
+           and fx.get("Atendimento Bancário") == (46, 55) and len(fx) == 8,
+           "só se corta onde a esquerda termina um título E a direita começa outro", fx)
+
+
+def test_capa_colada_sem_titulo_no_corpo_nao_chuta():
+    """Sem o corpo confirmar o corte, a linha fica de fora — nunca um nome inventado."""
+    com_texto({"p.pdf": CAPA_COLADA + "\nLÍNGUA PORTUGUESA\n1\n"})
+    fx = {f.nome: (f.primeira, f.ultima) for f in extrair_questoes.distribuicao(Path("p.pdf"))}
+    checar(not fx, "sem confirmação do corpo, a linha colada não vira faixa", fx)
+
+
 def test_agrupador_nao_vira_materia():
     """CONHECIMENTOS BÁSICOS agrupa blocos; não é matéria."""
     com_texto({"p.pdf": CAPA + CORPO})

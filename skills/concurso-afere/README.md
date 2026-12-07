@@ -3,7 +3,7 @@
 Mede o material aprofundado do vault contra a **prova real**: quantas questões o
 conteúdo escrito responde, onde falha e o que corrigir.
 
-Versão atual: **0.7.0** — o caderno 4 deixa de ler o gabarito do caderno 5 (o BB 2023 tem cinco tabelas), o caderno 5 é reconhecido e o gabarito da CESGRANRIO expõe as anuladas. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
+Versão atual: **0.7.1** — o nome de matéria que encosta no vizinho na capa é separado pelos títulos do corpo do caderno, em vez de descartar a linha. Na 0.7.0: o caderno 4 deixa de ler o gabarito do caderno 5, o caderno 5 é reconhecido e o gabarito da CESGRANRIO expõe as anuladas. O histórico completo está no [CHANGELOG.md](CHANGELOG.md).
 
 ## Por que existe
 
