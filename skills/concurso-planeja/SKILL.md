@@ -1,6 +1,6 @@
 ---
 name: concurso-planeja
-version: 0.8.0
+version: 0.9.0
 description: >
   Use quando o usuário quiser montar o PLANO DE ESTUDO de uma pessoa para um concurso que
   já tem pasta no vault — começando pelo cadastro de quem vai estudar e pelo questionário
@@ -277,6 +277,27 @@ nova fica como pendência — o nível dela é pergunta para a pessoa. O relató
 Os planos e check-ins ficam na versão anterior, e o planejador da nova os lê pela cadeia
 `reconciliado_de`: a unidade estudada na prevista, com a mesma chave na oficial, não volta.
 Grave a matriz da prova da oficial (passo 10.4b da concurso-prep) antes do primeiro plano.
+
+**Case os tópicos das duas versões antes do primeiro plano da oficial.** A chave da unidade
+sai do título do tópico no mapa, e o edital oficial pode reescrever o título: aí o estudo
+feito na prevista deixa de ser reconhecido. O `continuidade.py` propõe o par de cada tópico
+pelo literal do edital que o mapa guarda:
+
+```bash
+python3 scripts/continuidade.py --concurso-dir <NOVA> --cargo <CARGO>            # simula
+```
+
+- `certo` (mesma chave, ou o mesmo literal num tópico só) vale direto;
+- `provavel` (literal parecido, pela regra do `diff_editais.py` da prep) **espera decisão** e
+  o plano não o usa enquanto isso. Julgue cada pendente pelos literais e títulos que o
+  relatório traz, mostre ao usuário e grave a decisão num JSON fora do vault,
+  `{"materia/topico-antigo": "materia/topico-novo"}` (ou `null`, se não tem par);
+- `sem_par` é tópico que saiu do edital ou mudou demais: o estudo dele vira aviso.
+
+Com o ok do usuário: `--decisoes decisoes.json --aplicar`. Grava
+`{CARGO}/10-ESTUDO/equivalencias.json` na versão viva, do cargo e não da pessoa; a decisão
+gravada se preserva nas execuções seguintes, e o arquivo anterior vai para o backup fora do
+vault. Sem o arquivo, o plano da oficial avisa e diz este comando.
 
 O primeiro check-in da oficial pergunta pelo **último plano da prevista**: a nota leva
 `plano_anterior_versao` com a pasta dele, e o `feitos::` respondido ali vale para os itens

@@ -2,6 +2,26 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.9.0] - 2026-12-07
+
+### Adicionado
+- **`continuidade.py`: o par de cada tópico entre versões do concurso.** A chave da unidade
+  sai do título do tópico no mapa. Se o edital oficial reescreve o título, o estudo feito na
+  prevista deixava de ser reconhecido: voltava como estudo do zero e a revisão sumia.
+  - **Como casa:** o script lê o literal do edital que cada mapa guarda (`### Tópicos do
+    edital (literais)`) e propõe, para cada tópico de cada versão anterior, o da versão viva.
+  - **Os três resultados:**
+    - `certo`: mesma chave, ou o mesmo literal num tópico só;
+    - `provavel`: literal parecido, pela regra do `diff_editais.py` da concurso-prep, copiada
+      e conferida por teste. Espera decisão e não é usado enquanto isso;
+    - `sem_par`.
+  - **Decisões:** vêm num JSON (`--decisoes`) e se preservam nas execuções seguintes.
+  - **Gravação:** grava `{CARGO}/10-ESTUDO/equivalencias.json` na versão viva, com simulação
+    e backup fora do vault.
+- **O histórico das versões anteriores é lido traduzido** pela tabela (`progresso.py`). Sem a
+  tabela, ou com par provável sem decisão, o plano avisa e diz o comando.
+- **`conteudo.topicos_do_mapa` entrega o literal do edital de cada tópico.**
+
 ## [0.8.0] - 2026-12-07
 
 ### Corrigido

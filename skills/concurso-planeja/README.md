@@ -3,7 +3,7 @@
 Plano de estudo **por pessoa** para um concurso que já está no vault — a partir de um
 questionário de perfil que a própria pessoa responde.
 
-Versão atual: **0.8.0** — o estudo feito nunca some calado: o tópico que ganha assuntos passa o estudo e as revisões a eles, a unidade que sumiu vira aviso, e o primeiro check-in da oficial pergunta pelo último plano da prevista. Na 0.7.0, o painel ganhou o tempo de cada dia e os simulados em JSON.
+Versão atual: **0.9.0** — `continuidade.py`: depois do edital, casa os tópicos da prevista com os da oficial pelo literal do edital, e o estudo feito segue reconhecido mesmo com o título reescrito; par só provável espera decisão. Na 0.8.0, o estudo feito nunca some calado.
 
 ## Por que existe
 
@@ -42,6 +42,7 @@ edital + provas anteriores + mapas + radar ──> agente propõe (JSON, cada te
 | `scripts/temas.py` | Os temas prováveis da discursiva: valida o JSON do agente (toda base com fonte que existe), escreve a nota e a lê pelo id |
 | `scripts/painel.py` | O painel da pessoa, derivado dos planos, dos check-ins e dos simulados; editado à mão é `CONFLITO` |
 | `scripts/simulados.py` | Lê os simulados da pessoa (`simulados/SIM-NN/`, gravados pela `concurso-simula`): o montado e não corrigido, o resultado e as causas anotadas; contrato de arquivo, sem import |
+| `scripts/continuidade.py` | Depois do edital: casa os tópicos de cada versão anterior com os da viva, pelo literal do edital do mapa (`certo`, `provavel` esperando decisão, `sem_par`), e grava `10-ESTUDO/equivalencias.json` do cargo; o histórico da prevista é lido traduzido por ele |
 | `scripts/fase.py` | A fase do estudo: data da prova × faixas do `config.yml` da concurso-prep, a partir do primeiro plano |
 | `scripts/conteudo.py` | O que o plano lê do concurso: matriz da prova, tópicos dos mapas (com o id da concurso-aprofunda), assuntos pelo `topico_id`, provas anteriores |
 | `scripts/progresso.py` | O que a pessoa fez: caixas dos planos dela e `feitos::` dos check-ins, seguindo a cadeia de versões do concurso |
@@ -78,6 +79,7 @@ python3 scripts/planejar.py <checkin.md> [--aplicar] [--forcar] [--orientacoes r
 python3 scripts/painel.py <…/10-ESTUDO/APELIDO> [--aplicar] [--forcar]
 python3 scripts/temas.py gravar --concurso-dir <CONCURSO> --cargo AGENTE-COMERCIAL --de temas.json [--aplicar] [--forcar]
 python3 scripts/temas.py ler <temas-provaveis.md>
+python3 scripts/continuidade.py --concurso-dir <VERSÃO VIVA> --cargo AGENTE-COMERCIAL [--decisoes decisoes.json] [--aplicar]
 ```
 
 O formato do JSON de respostas está em [`examples/respostas-exemplo.json`](examples/respostas-exemplo.json).
@@ -90,6 +92,7 @@ as regras, no [`CONVENCOES.md`](CONVENCOES.md).
 python3 scripts/tests/test_smoke.py      # cadastro e questionário
 python3 scripts/tests/test_planejar.py   # check-in, plano e progresso
 python3 scripts/tests/test_painel_temas.py   # temas da discursiva, fase, orientações e painel
+python3 scripts/tests/test_continuidade.py   # o par de cada tópico entre versões do concurso
 ```
 
 Sem rede e sem pytest. As fixtures espelham o `.meta.json` real do BB_2027_PREVISTO e o da
