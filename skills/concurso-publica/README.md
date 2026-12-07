@@ -26,7 +26,7 @@ edital) e **Estudo** (os assuntos aprofundados). No Plano, cada tópico traz o l
 do edital e o checklist derivado à vista, e a um clique o material recomendado, as
 pegadinhas da banca, a meta de questões e o que mais o mapa tiver escrito.
 
-Versão atual: **0.31.0** — o estudo de cada pessoa a um clique: bloco na página inicial e na capa, link "Estudo" no cabeçalho e o atalho "Meu estudo" guardado no aparelho. Na 0.30.1, o card da pessoa diz a situação do plano.
+Versão atual: **0.32.0** — a seção Evolução da página de estudo, com gráficos do `00-PAINEL.json` v2: tempo por dia e por período, nota dos simulados, acerto por matéria e causas dos erros. Na 0.31.0, o estudo de cada pessoa ficou a um clique do início.
 que é o que permite ao `deploy.sh` reconstruir todo o build antes de enviar — sem isso,
 concurso construído numa sessão anterior era republicado com o conteúdo daquela data).
 Na 0.13.0: a ficha do aprofundamento mostra onde **cada** fonte foi

@@ -749,10 +749,12 @@ em `CONFLITO`, não é tocado.
 
 | Campo | Valor |
 |---|---|
-| `tipo`, `versao`, `gerado_por` | `painel-de-estudo-dados`, `1`, `painel.py` |
+| `tipo`, `versao`, `gerado_por` | `painel-de-estudo-dados`, `2` (desde a planeja 0.7.0; antes, `1`), `painel.py` |
 | `pessoa`, `concurso`, `cargo`, `data` | as pastas e o dia do painel |
-| `periodos[]` | `{plano, versao, inicio, fim, declarado_min, planejado_min, feito_min, itens, itens_feitos, feitos[]}` — `feitos` são os ids dos itens feitos (a união abaixo) |
+| `periodos[]` | `{plano, versao, inicio, fim, declarado_min, planejado_min, feito_min, itens, itens_feitos, feitos[], por_dia[]}` — `feitos` são os ids dos itens feitos (a união abaixo) |
+| `periodos[].por_dia[]` (v2) | `{data, declarado_min, planejado_min, feito_min}`, todo dia do check-in e do plano; o feito conta no dia para o qual o item foi planejado (o check-in por mensagem diz o que foi feito, não quando); `declarado_min` é `null` sem o check-in |
 | `por_materia[]` | `{materia_id, materia, pontos, nivel, unidades, unidades_estudadas, sessoes_feitas, revisoes_feitas, ultimo_estudo}`; `null` sem a matriz da prova |
+| `simulados[]` (v2) | os **corrigidos**, do mais antigo ao mais novo: `{id, versao, escopo, indicativo, feito_em, total: {questoes, acertos, erros, brancos, pontos, maximo, percentual}, passaria, materias[]: {materia_id, materia, questoes, acertos, percentual}, causas: {conteudo, interpretacao, distracao, tempo}, sem_causa}`; lista vazia quando nenhum foi corrigido |
 
 ### A página de estudo no site
 
@@ -773,6 +775,11 @@ substituída) no bloco `#estudo`; a capa mostra os do concurso; e todo o site ga
 "Estudo" no cabeçalho, só quando o bloco existe. O botão "abrir sempre aqui neste aparelho"
 guarda a rota da página no navegador (`localStorage`, chave `concursos:meu-estudo`): o link
 do cabeçalho vira "Meu estudo". Nada sai do aparelho; não é isolamento.
+
+**A seção Evolução** (desde a publica 0.32.0) desenha, em SVG do build, o `por_dia[]` do
+plano mostrado, o tempo por período (só com dois ou mais), a nota de cada simulado, o acerto
+por matéria do mais recente e as causas somadas, sempre do `00-PAINEL.json` v2. Com o JSON
+na v1, a seção é um aviso, e o build também avisa em `avisos`.
 
 **O que foi feito** é a união de duas fontes, sempre pelo id: a caixa marcada no plano
 (`[x]`; o `[-]` do plugin Tasks é cancelado e não conta), com a data do `✅ AAAA-MM-DD` que o

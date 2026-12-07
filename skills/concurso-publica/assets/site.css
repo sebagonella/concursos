@@ -886,3 +886,36 @@ blockquote.callout-caution, blockquote.callout-important { border-left-color: va
   .doc-simulado img, .doc-simulado blockquote, .doc-simulado table { break-inside: avoid; }
   .doc-simulado h2, .doc-simulado h3 { break-after: avoid; }
 }
+
+/* ---------- gráficos da página de estudo (SVG do build; cor só por variável) ---------- */
+.grafico { margin: 1.25rem 0 0; }
+.grafico figcaption { display: flex; flex-wrap: wrap; gap: .25rem .6rem; align-items: baseline;
+  margin-bottom: .4rem; }
+.grafico figcaption .meta { font-size: .8rem; color: var(--grafite-fraco); }
+.grafico-rolagem { overflow-x: auto; }
+.grafico-svg { display: block; max-width: none; }
+.grafico-svg text { font-family: var(--fonte-texto); font-size: 10px; fill: var(--grafite-fraco); }
+.grafico-svg text.g-valor { fill: var(--grafite); }
+.grafico-svg .grade-linha { stroke: var(--pauta); stroke-width: 1; }
+.grafico-svg .marca { stroke: var(--correcao); stroke-width: 2; }
+.grafico-svg .g-trilho { fill: var(--tinta-lavada); }
+.s-planejado { fill: var(--tinta-lavada); stroke: var(--tinta); stroke-width: 1; }
+.s-feito { fill: var(--confere); }
+.s-declarado { fill: var(--pauta); }
+.s-nota { fill: var(--tinta-clara); }
+.s-causa { fill: var(--correcao); }
+.grafico-legenda { display: flex; flex-wrap: wrap; gap: .3rem .9rem; font-size: .78rem;
+  color: var(--grafite-fraco); margin-bottom: .3rem; }
+.grafico-legenda .amostra { display: inline-block; width: .8rem; height: .8rem;
+  vertical-align: -.1rem; margin-right: .3rem; border-radius: 1px; }
+.grafico-legenda .amostra.s-planejado { background: var(--tinta-lavada); border: 1px solid var(--tinta); }
+.grafico-legenda .amostra.s-feito { background: var(--confere); }
+.grafico-legenda .amostra.s-declarado { background: var(--pauta); }
+.grafico-legenda .amostra.s-nota { background: var(--tinta-clara); }
+.grafico-legenda .amostra.marca { height: 2px; vertical-align: .2rem; background: var(--correcao); }
+.grafico-vazio { font-size: .85rem; color: var(--grafite-fraco); font-style: italic; }
+.grafico-numeros { margin-top: .4rem; font-size: .82rem; }
+.grafico-numeros table { border-collapse: collapse; margin-top: .3rem; }
+.grafico-numeros th, .grafico-numeros td { border-bottom: 1px solid var(--pauta);
+  padding: .15rem .6rem .15rem 0; text-align: left; }
+@media print { .grafico-numeros { display: none; } }

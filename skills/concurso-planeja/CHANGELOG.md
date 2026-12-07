@@ -2,6 +2,19 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.7.0] - 2026-12-07
+
+### Adicionado
+- **`00-PAINEL.json` na versão 2**, com dois campos novos para os gráficos da página de
+  estudo do site (concurso-publica 0.32.0):
+  - **`periodos[].por_dia[]`:** para cada dia do check-in e do plano, o disponível, o
+    planejado e o feito, em minutos. O feito conta no dia para o qual o item foi
+    planejado, porque o check-in por mensagem diz o que foi feito, mas não quando.
+  - **`simulados[]`:** os simulados corrigidos, com total, se passaria, acerto por
+    matéria e causas contadas. Esses números o painel já calculava e não gravava.
+- O teste do JSON confere que o `por_dia` soma o planejado e o feito do período e repete o
+  disponível de cada dia do check-in, inclusive o de 0 h. O teste falha na 0.6.0.
+
 ## [0.6.0] - 2026-12-07
 
 ### Adicionado

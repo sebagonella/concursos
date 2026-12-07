@@ -63,7 +63,7 @@ SAIDA_OK, SAIDA_RECUSADO = 0, 2
 ARQ_PAINEL = "00-PAINEL.md"
 ARQ_PAINEL_JSON = "00-PAINEL.json"
 TIPO_DADOS = "painel-de-estudo-dados"
-DADOS_VERSAO = 1
+DADOS_VERSAO = 2
 TIPO_NOTA = "painel-de-estudo"
 RE_SHA = re.compile(r"^conteudo_sha256:\s*([0-9a-f]{64})\s*$", re.M)
 TOPICOS_NO_PAINEL = 10
@@ -100,7 +100,8 @@ def _situacao(it: dict, hoje: date, feminino: bool = False) -> str:
 
 
 def _declarado(pessoa_dir: Path, concurso_dir: Path, cargo: str, pessoa: str, versao: str,
-               plano: str) -> int | None:
+               plano: str) -> dict[str, int] | None:
+    """O tempo que a pessoa disse ter em cada dia, no check-in do período."""
     base = pessoa_dir if versao == concurso_dir.name \
         else concurso_dir.parent / versao / cargo / PASTA_ESTUDO / pessoa
     md = base / ck.PASTA_CHECKINS / f"{plano}.md"
@@ -108,7 +109,20 @@ def _declarado(pessoa_dir: Path, concurso_dir: Path, cargo: str, pessoa: str, ve
         dias = ck.ler(md.read_text(encoding="utf-8"))["dias"]
     except OSError:
         return None
-    return sum(int(v.get("minutos") or 0) for v in dias.values())
+    return {d: int(v.get("minutos") or 0) for d, v in dias.items()}
+
+
+def _por_dia(its: list[dict], declarado: dict[str, int] | None) -> list[dict]:
+    """Planejado e feito de cada dia, com o declarado do check-in. O feito conta no dia
+    para o qual o item foi planejado: o check-in por mensagem diz o que foi feito, não
+    quando, e é o planejado × feito do mesmo dia que o gráfico compara."""
+    datas = sorted(set(declarado or {}) | {it["data"] for it in its})
+    return [{"data": d,
+             "declarado_min": None if declarado is None else declarado.get(d, 0),
+             "planejado_min": sum(int(it.get("minutos") or 0) for it in its if it["data"] == d),
+             "feito_min": sum(int(it.get("minutos") or 0) for it in its
+                              if it["data"] == d and it["feito"])}
+            for d in datas]
 
 
 # --------------------------------------------------------------------------- #
@@ -129,9 +143,11 @@ def montar(pessoa_dir: Path, hoje: date) -> dict:
     periodos: list[dict] = []
     for chave in dict.fromkeys((it["versao"], it["plano"]) for it in hist):
         its = [it for it in hist if (it["versao"], it["plano"]) == chave]
+        decl = _declarado(pessoa_dir, concurso_dir, cargo, pessoa, *chave)
         periodos.append({
             "versao": chave[0], "plano": chave[1],
-            "declarado": _declarado(pessoa_dir, concurso_dir, cargo, pessoa, *chave),
+            "declarado": None if decl is None else sum(decl.values()),
+            "por_dia": _por_dia(its, decl),
             "planejado": sum(int(it.get("minutos") or 0) for it in its),
             "feito": sum(int(it.get("minutos") or 0) for it in its if it["feito"]),
             "itens": len(its), "itens_feitos": sum(1 for it in its if it["feito"]),
@@ -409,6 +425,24 @@ def nota(p: dict) -> str:
     return "\n".join(frente) + corpo
 
 
+def _simulado_em_dado(x: dict) -> dict:
+    r = x["resultado"]
+    tot = r.get("total") or {}
+    causas = {c: 0 for c in sm.CAUSAS}
+    for c in x["causas"].values():
+        causas[c] += 1
+    return {"id": x["id"], "versao": x["versao"], "escopo": r.get("escopo"),
+            "indicativo": bool(r.get("indicativo")),
+            "feito_em": x["feito_em"].isoformat() if x["feito_em"] else None,
+            "total": {k: tot.get(k) for k in ("questoes", "acertos", "erros", "brancos",
+                                              "pontos", "maximo", "percentual")},
+            "passaria": r.get("passaria"),
+            "materias": [{"materia_id": m.get("materia_id"), "materia": m.get("nome"),
+                          "questoes": m.get("questoes"), "acertos": m.get("acertos"),
+                          "percentual": m.get("percentual")} for m in r.get("materias") or []],
+            "causas": causas, "sem_causa": len(x["sem_causa"])}
+
+
 def dados(p: dict) -> dict:
     """Os números do painel, em dado: o contrato que a página de estudo do site lê. Só o
     que a nota já mostra — nada do perfil além do nível que ela também traz."""
@@ -422,8 +456,11 @@ def dados(p: dict) -> dict:
                       "inicio": per["plano"].split("--")[0], "fim": per["plano"].split("--")[1],
                       "declarado_min": per["declarado"], "planejado_min": per["planejado"],
                       "feito_min": per["feito"], "itens": per["itens"],
-                      "itens_feitos": per["itens_feitos"], "feitos": per["feitos"]}
+                      "itens_feitos": per["itens_feitos"], "feitos": per["feitos"],
+                      "por_dia": per["por_dia"]}
                      for per in p["periodos"]],
+        # só os corrigidos, do mais antigo ao mais novo: é a evolução que o site desenha
+        "simulados": [_simulado_em_dado(x) for x in p["sims"] if x["resultado"]],
         "por_materia": None if p["matriz"] is None else [
             {"materia_id": m["materia_id"], "materia": m["materia"], "pontos": m["pontos"],
              "nivel": m["nivel"], "unidades": m["unidades"],

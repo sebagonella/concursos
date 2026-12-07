@@ -33,6 +33,7 @@ AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
 
 import md2html  # noqa: E402
+import site_graficos  # noqa: E402
 from aprofundamento_id import FONTE_PROPRIA  # noqa: E402
 from site_collector import coletar_concurso, ler_baralho, PRIORIDADES  # noqa: E402
 from site_estudo import RE_ITEM_DO_PLANO  # noqa: E402
@@ -2181,10 +2182,59 @@ def linhas_da_pessoa(p: dict) -> list[dict]:
 
 
 def linhas_por_materia_da_pessoa(p: dict) -> list[dict]:
-    return [{"rotulo": m.get("materia") or m.get("materia_id"), "classe": "tarefa",
+    """Em ordem de pontos na prova: o que mais vale primeiro, para a lacuna que mais custa
+    ficar à vista. Os pontos vão no rótulo."""
+    mats = sorted((p.get("dados") or {}).get("por_materia") or [],
+                  key=lambda m: -(m.get("pontos") or 0))
+    def rot(m):
+        nome = m.get("materia") or m.get("materia_id")
+        return f'{nome} · {m["pontos"]:g} pts' if m.get("pontos") else nome
+    return [{"rotulo": rot(m), "classe": "tarefa",
              "feitos": m.get("unidades_estudadas") or 0, "total": m.get("unidades") or 0,
              "sufixo": "unidades estudadas"}
-            for m in (p.get("dados") or {}).get("por_materia") or []]
+            for m in mats]
+
+
+def secao_evolucao(p: dict) -> str:
+    """Os gráficos da pessoa, do `00-PAINEL.json` v2. Painel sem a v2: um aviso no lugar.
+    Sem painel nenhum: nada (o aviso do painel ausente já está no build)."""
+    dados = p.get("dados")
+    if not dados:
+        return ""
+    if (dados.get("versao") or 1) < 2:
+        return ('<section class="papel"><h2 id="evolucao">Evolução</h2><p class="grafico-vazio">'
+                "Os gráficos aparecem depois que o painel for refeito pela concurso-planeja "
+                "0.7.0 ou mais nova (<code>painel.py --aplicar</code>).</p></section>")
+    periodos = dados.get("periodos") or []
+    pl = p.get("plano")
+    atual = next((x for x in periodos if pl and x.get("plano") == pl["nome"]), None)
+    figs = []
+    if atual:
+        figs.append(site_graficos.tempo_por_dia(atual))
+    elif pl:
+        figs.append('<p class="grafico-vazio">O painel ainda não tem o plano de '
+                    f'{esc(_dm(pl["inicio"]))} a {esc(_dm(pl["fim"]))}: o gráfico do tempo '
+                    "por dia aparece depois do próximo <code>painel.py --aplicar</code>.</p>")
+    figs.append(site_graficos.tempo_por_periodo(periodos))
+    sims = dados.get("simulados") or []
+    figs.append(site_graficos.nota_dos_simulados(sims))
+    if sims:
+        ult = sims[-1]
+        linhas = [{"rotulo": m.get("materia") or m.get("materia_id"), "classe": "tarefa",
+                   "feitos": m.get("acertos") or 0, "total": m.get("questoes") or 0,
+                   "sufixo": "acertos"} for m in ult.get("materias") or []]
+        if linhas:
+            figs.append(f'<figure class="grafico"><figcaption><strong>Acerto por matéria</strong>'
+                        f'<span class="meta">no {esc(ult["id"])}, o simulado corrigido mais '
+                        f'recente</span></figcaption>{medidor(linhas)}</figure>')
+    figs.append(site_graficos.causas_dos_erros(sims))
+    figs = [f for f in figs if f]
+    if not figs:
+        return ""
+    return (f'<section class="papel estudo-evolucao"><h2 id="evolucao">Evolução</h2>'
+            f'<p class="explica">Números do painel de {esc(_dm(dados.get("data") or ""))}: '
+            "a caixa marcada depois dele entra na barra do plano, e nos gráficos só no "
+            f'próximo painel.</p>{"".join(figs)}</section>')
 
 
 def _plano_com_feitos(md: str, feitos: list[str]) -> str:
@@ -2337,11 +2387,16 @@ def pagina_estudo_pessoa(p: dict, escopo: dict, concurso: str, rotas: "Rotas", r
   <ul class="lista-simulados">{"".join(itens)}</ul>
 </section>""")
 
+    evolucao = secao_evolucao(p)
+    if evolucao:
+        blocos.append(evolucao)
+
     por_materia = medidor(linhas_por_materia_da_pessoa(p))
     if por_materia:
         blocos.append(f"""<section class="papel">
   <h2 id="por-materia">Por matéria</h2>
-  <p class="explica">Unidades do conteúdo da prova já estudadas (pelo plano).</p>
+  <p class="explica">Unidades do conteúdo da prova já estudadas (pelo plano), da matéria
+  que mais vale na prova para a que menos vale.</p>
   {por_materia}
 </section>""")
 

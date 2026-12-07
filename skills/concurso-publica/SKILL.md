@@ -1,6 +1,6 @@
 ---
 name: concurso-publica
-version: 0.31.0
+version: 0.32.0
 description: Use quando o usuário quiser transformar a estrutura de um concurso já gerada no vault (pelas skills concurso-prep e concurso-aprofunda) em um site estático navegável para uso local/rede doméstica. Publica TODO o conteúdo abaixo da pasta do concurso, espelhando a organização do vault (COMUM e um galho por cargo) - edital e análise da banca, cronograma, mapas de matéria, materiais e leis baixadas, histórico, sinergia, discursiva, títulos, o radar de notícias e o aprofundamento. Cada matéria tem duas visões (Plano, do mapa do edital, e Estudo, dos assuntos aprofundados); no Plano, cada tópico leva o literal do edital, os subtópicos derivados, o material recomendado, as pegadinhas da banca, a meta de questões e as seções que o mapa tiver além dessas. Cada assunto tem os seis recursos do NotebookLM (resumo em áudio, resumo em vídeo, mapa mental, cartões de estudo, teste e relatório) a um clique, por link para o notebook — nenhuma mídia é copiada para o site —, flashcards como quiz e uma página com os prompts do pacote NotebookLM prontos para copiar. De quem escolheu no perfil, publica também a página de estudo (plano do período, painel e simulados, sem gabarito). O site é só leitura. Triggers - "publicar o concurso como site", "gerar páginas web do concurso", "site do vault", "ver o material no navegador", "montar o site de estudo", "levar os mapas de matéria para a web", "ver as pegadinhas da banca no site", "publicar o pacote do NotebookLM", "ver o plano da X no site", "página de estudo no site".
 ---
 
@@ -59,7 +59,10 @@ nenhum está em curso, é o último que já começou. Um item aparece feito se a
 marcada **ou** se o `00-PAINEL.json` da planeja o dá como feito, por check-in ou por
 simulado corrigido: o site não recalcula o progresso. Os links do plano e dos tópicos a
 rever vão para o tópico na aba Plano da matéria (`#tN`). O caderno embute os recortes da
-prova e imprime limpo. A página inicial e a capa do concurso têm o bloco **Estudo de cada
+prova e imprime limpo. A seção **Evolução** desenha os gráficos do `00-PAINEL.json` v2: o
+tempo de cada dia do plano (planejado, feito e o disponível do check-in), o tempo por
+período, a nota dos simulados, o acerto por matéria e as causas dos erros. Cada gráfico tem
+os números numa tabela recolhida. As barras por matéria vêm em ordem de pontos na prova. A página inicial e a capa do concurso têm o bloco **Estudo de cada
 pessoa**, com um card por pessoa, e todo o site tem o link "Estudo" no cabeçalho. Na página
 da pessoa, o botão "abrir sempre aqui neste aparelho" troca esse link por "Meu estudo", que
 leva direto a ela; o endereço fica só no navegador. **Nunca** vão para o site o perfil, os check-ins, nenhum `.json`
@@ -286,6 +289,7 @@ Para as duas aparecerem certas, as duas precisam ser construídas: publique a of
 
 - `site_collector.py` — varre o concurso e monta o modelo do site
 - `site_builder.py` — gera as páginas HTML, com os recursos do NotebookLM por link e o quiz de flashcards
+- `site_graficos.py` — os gráficos da seção Evolução, em SVG sem biblioteca e com cor só por classe
 - `site_estudo.py` — lê o estudo de quem escolheu publicar (`10-ESTUDO/`): o plano do período, o painel e os simulados
 - `recursos_notebooklm.py` — tabela dos seis recursos e regra do endereço (cópia sincronizada da `concurso-aprofunda`)
 - `md2html.py` — conversor Markdown→HTML próprio (sem dependências; o site roda offline)

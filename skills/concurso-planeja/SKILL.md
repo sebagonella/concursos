@@ -1,6 +1,6 @@
 ---
 name: concurso-planeja
-version: 0.6.0
+version: 0.7.0
 description: >
   Use quando o usuário quiser montar o PLANO DE ESTUDO de uma pessoa para um concurso que
   já tem pasta no vault — começando pelo cadastro de quem vai estudar e pelo questionário
@@ -212,7 +212,9 @@ O `00-PAINEL.json` traz os mesmos números em dado, para o site: é dele que a p
 estudo da `concurso-publica` tira as barras e o que conta como feito. Ela não refaz a
 conta pelas caixas, e por isso quem responde por mensagem também aparece com o que fez.
 Painel anterior à 0.5.0 não tem o JSON: rode o `painel.py --aplicar`, que grava só o JSON
-quando a nota já está igual.
+quando a nota já está igual. Desde a 0.7.0 o JSON (versão 2) traz também o tempo de cada
+dia do período e os simulados corrigidos, de onde saem os gráficos do site. Painel da
+versão 1 continua lido, sem os gráficos, até o próximo `--aplicar`.
 
 O painel é derivado dos planos, dos check-ins e dos simulados: tempo declarado, planejado
 e feito por período; sessões, unidades e revisões por matéria; a nota de cada simulado
