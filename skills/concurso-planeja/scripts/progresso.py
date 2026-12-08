@@ -19,7 +19,9 @@ ela, a data para a qual o item foi planejado. É dela que contam as revisões.
 
 Quando o edital sai, a pasta da pessoa fica na versão anterior (nada é movido) e o perfil
 nasce na nova. O histórico então segue a cadeia `reconciliado_de`, só lendo: a unidade
-estudada na prevista, com a mesma chave na oficial, não volta ao plano.
+estudada na prevista não volta ao plano. Se o edital reescreveu o título do tópico, a chave
+mudou: o `continuidade.py` grava o par de cada tópico (`10-ESTUDO/equivalencias.json` do
+cargo, na versão viva), e o histórico das versões anteriores é lido traduzido por ele.
 """
 from __future__ import annotations
 
@@ -32,6 +34,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import checkin as ck                                        # noqa: E402
+import continuidade                                         # noqa: E402
 import simulados as sm                                      # noqa: E402
 
 RE_ITEM_DO_PLANO = re.compile(
@@ -116,6 +119,8 @@ def historico_da_cadeia(pessoa_dir: Path, antes_de: date | None = None
     as mais antigas primeiro. Cada item leva `versao` (a pasta do concurso de onde veio)."""
     cadeia = ck.cadeia_da_pessoa(pessoa_dir)
     atual = cadeia[-1][0]
+    concurso_dir, cargo = pessoa_dir.parents[2], pessoa_dir.parents[1].name
+    equivalencias = (continuidade.ler(concurso_dir, cargo) or {}).get("de") or {}
     itens, avisos = [], []
     for versao, d in cadeia:
         if not d.is_dir():
@@ -126,9 +131,50 @@ def historico_da_cadeia(pessoa_dir: Path, antes_de: date | None = None
             if depois != d and depois.is_dir():
                 de_fora |= feitos_por_checkin(depois, versao)
         its, avs = historico(d, antes_de, de_fora)
-        itens += [dict(i, versao=versao) for i in its]
         avisos += [a if versao == atual else f"{versao}: {a}" for a in avs]
+        if versao != atual:
+            its, avs = _na_lingua_da_versao_viva(its, versao, equivalencias.get(versao),
+                                                 concurso_dir.name, cargo)
+            avisos += avs
+        itens += [dict(i, versao=versao) for i in its]
     return itens, avisos
+
+
+def _na_lingua_da_versao_viva(its: list[dict], versao: str, tabela: dict | None,
+                              viva: str, cargo: str) -> tuple[list[dict], list[str]]:
+    """Os itens de uma versão anterior com as chaves da viva, pelo `equivalencias.json`.
+    O item traduzido guarda a chave de lá em `unidade_na_versao`. Sem a tabela, nada muda
+    e o aviso diz o comando; par provável não decidido não é usado (nunca chute)."""
+    com_unidade = [i for i in its if i.get("unidade") and i.get("tipo") in ("estudo", "revisao")]
+    if not com_unidade:
+        return its, []
+    cmd = (f"python3 <concurso-planeja>/scripts/continuidade.py --concurso-dir <{viva}> "
+           f"--cargo {cargo}")
+    if tabela is None:
+        return its, [f"o estudo feito em {versao} é lido com as chaves de lá: tópico que o "
+                     f"edital reescreveu não é reconhecido até casar as versões ({cmd})"]
+    topicos = tabela.get("topicos") or {}
+    saida, pendentes = [], set()
+    for it in its:
+        u = it.get("unidade")
+        if not u or it.get("tipo") not in ("estudo", "revisao"):
+            saida.append(it)
+            continue
+        nova, estado = continuidade.traduzir(u, topicos)
+        if estado == "traduzida" and nova != u:
+            mid, tid = nova.split("/")[:2]
+            saida.append(dict(it, unidade=nova, materia_id=mid, topico_id=tid,
+                              unidade_na_versao=u))
+            continue
+        if estado == "pendente" and it.get("feito"):
+            pendentes.add("/".join(u.split("/")[:2]))
+        saida.append(it)
+    avisos = []
+    if pendentes:
+        avisos.append(f"{len(pendentes)} tópico(s) estudado(s) em {versao} têm par provável "
+                      f"na versão nova esperando decisão — {', '.join(sorted(pendentes)[:6])}"
+                      f"{' …' if len(pendentes) > 6 else ''} ({cmd} --decisoes …)")
+    return saida, avisos
 
 
 def traduzir_para_o_conteudo(hist: list[dict], chaves: set[str]) -> tuple[list[dict], list[str]]:

@@ -112,9 +112,18 @@ def topicos_do_mapa(md: Path) -> list[dict]:
     cabeçalho como está (para o link `[[mapa#cabeçalho]]`)."""
     _, corpo = _frontmatter(md)
     saida = []
+    em_literais = False
     for linha in corpo.splitlines():
-        if not linha.startswith("## "):
+        if linha.startswith("### "):
+            em_literais = bool(saida) and linha[4:].strip().lower().startswith("tópicos do edital")
             continue
+        if not linha.startswith("## "):
+            # o literal do edital, debaixo de "### Tópicos do edital (literais)": `> "…"` ou
+            # `- …`. É a ponte entre versões do mapa (o título pode ser reescrito)
+            if em_literais and (t := linha.strip().lstrip(">-* ").strip().strip('"“”').strip()):
+                saida[-1]["literais"].append(t)
+            continue
+        em_literais = False
         cab = linha[3:].strip()
         m = TOPICO_NUMERADO.match(cab)
         if not m:
@@ -123,7 +132,7 @@ def topicos_do_mapa(md: Path) -> list[dict]:
         prio = next((v for e, v in PRIORIDADE_EMOJI.items() if e in bruto), None)
         titulo = limpar_titulo(bruto)
         saida.append({"numero": int(m.group(1)), "titulo": titulo, "id": slug(titulo),
-                      "prioridade": prio, "cabecalho": cab})
+                      "prioridade": prio, "cabecalho": cab, "literais": []})
     return saida
 
 
