@@ -1,6 +1,6 @@
 ---
 name: concurso-planeja
-version: 0.10.0
+version: 0.11.0
 description: >
   Use quando o usuário quiser montar o PLANO DE ESTUDO de uma pessoa para um concurso que
   já tem pasta no vault — começando pelo cadastro de quem vai estudar e pelo questionário
@@ -30,13 +30,14 @@ Planeja o estudo **de uma pessoa** para um concurso que já existe no vault. O p
 nasce do nada: nasce do perfil que a própria pessoa respondeu e, depois, do que ela fez
 nos planos anteriores e nos simulados.
 
-> **Estado desta versão (0.10.0):** cadastra a pessoa, cuida do questionário de perfil, do
+> **Estado desta versão (0.11.0):** cadastra a pessoa, cuida do questionário de perfil, do
 > check-in de cada período, monta o plano (com o tema da discursiva, a fase do estudo e as
 > orientações do período) e o painel da pessoa; escreve os temas prováveis da discursiva
 > do cargo. O simulado do plano é o que a `concurso-simula` montou para a pessoa, e o painel
-> lê a correção dele. **Ainda não:** o plano de quem estuda mais de um cargo (a pessoa
-> inscrita em dois é recusada, `varios_cargos`) e a fase mudando o ciclo (hoje ela só
-> informa).
+> lê a correção dele. Quem estuda **mais de um cargo** tem um check-in e um plano só, com o
+> tempo repartido entre eles (passo 6). **Ainda não:** a equivalência de tópicos entre
+> concursos (fase 5c: hoje o estudo de um concurso não conta no outro) e a fase mudando o
+> ciclo (hoje ela só informa).
 
 ## Onde mora cada coisa
 
@@ -97,8 +98,10 @@ ecoado, e vira aviso se difere do informado), as matérias que entraram na tabel
 perguntas de discursiva, as tags e quem mais já estuda o cargo (`pessoas_no_cargo`). Com o
 ok, rode de novo com `--aplicar`. Nascem as duas notas: `_PESSOAS/{PESSOA}/perfil.md` e o
 `perfil-do-cargo.md` da inscrição. Nota que já existe é `PULADO` e nunca é regerada: quem
-já tem o perfil (de outro concurso) ganha só o do cargo novo — e o JSON avisa que o plano
-de vários cargos ainda não existe.
+já tem o perfil (de outro concurso) ganha só o do cargo novo, e o JSON diz o que fazer: as
+perguntas do cargo (`perfil.py questionario --so cargo`) e a gravação na inscrição nova
+(`perfil.py preencher <pasta da pessoa> --inscricao CONCURSO/CARGO`). Com mais de uma
+inscrição, `perfil.py ler` e `preencher` sobre a pasta da pessoa pedem o `--inscricao`.
 
 ### 2. Mandar o questionário
 
@@ -163,6 +166,11 @@ e grave com `checkin.py preencher <nota> --respostas <arquivo.json>` (simula; `-
 Tempo que não se entende ("uma tarde") e número fora da lista são recusados — volte à
 pessoa. Período que cruza outro plano ou check-in é recusado: cada dia é de um plano só.
 
+Quem está inscrita em **mais de um concurso** recebe uma pergunta a mais: se quer dividir
+o tempo entre eles (`divisao::`, ex.: `BB 70%, PRF 30%`). Em branco, o plano divide
+sozinho (passo 6). O nome é o rótulo do concurso que a nota lista em `divisao_entre` — a
+sigla do órgão, ou o nome da pasta quando dois têm a mesma sigla.
+
 Se `mudou` disser algo que muda o perfil (rotina, meta, uma matéria que ficou fácil),
 atualize o perfil com `perfil.py preencher --forcar` **antes** de planejar.
 
@@ -222,6 +230,32 @@ Saem dois arquivos: `planos/<período>.md` (o que a pessoa lê e marca) e
 `PULADO`; `--forcar` regera com backup fora do vault, e é recusado se alguma caixa já foi
 marcada — regerar apagaria o progresso.
 
+**Mais de um cargo** (ADR de 08/12/2026, fase 5b). O plano é um só, e o ciclo também: a
+matéria do ciclo é o par (inscrição, matéria), com o peso de cada uma **dentro da sua
+prova** vezes a **fatia** da inscrição.
+
+- A fatia é **automática** — o que falta estudar em cada prova (os pontos da matriz ainda
+  não dominados, sobre o total dela) vezes a urgência: 1 sem data de prova ou com ela a
+  180 dias ou mais, subindo em linha reta até 3 no dia da prova; prova que já passou sai
+  da divisão — ou a **declarada** no `divisao::` do check-in. Dois cargos do mesmo
+  concurso repartem a fatia dele pela automática. Divisão que não cita todos os concursos,
+  cita um que a pessoa não tem ou não soma 100% é recusada (`divisao_invalida`): volte à
+  pessoa, o script não completa.
+- No **mesmo concurso**, a unidade de uma matéria do `_COMUM` é a mesma nos dois cargos:
+  estudada uma vez, conta nos dois. **Entre concursos**, nada se compartilha — a mesma
+  chave (`lingua-portuguesa/…`) no BB e na PRF são duas unidades (a equivalência é a 5c).
+- O **simulado** tem uma frequência só, a da pessoa — dois cargos não querem dizer dois
+  dias inteiros de prova. A vez é do cargo cujo último simulado é o mais antigo; no
+  empate, o de fatia maior. A **discursiva** alterna do mesmo jeito entre os cargos que a
+  têm.
+- Cada item leva `concurso` e `cargo` no `.json`, e o de simulado, correção e discursiva
+  leva a sigla no texto; o `.json` traz `inscricoes` (a fatia e os minutos de cada uma) e
+  `divisao` (`automatica` ou `declarada`). O cabeçalho do plano lista uma linha por prova,
+  e o ciclo ganha a coluna Concurso.
+
+Com **uma** inscrição, nada disso aparece e o plano é o de antes, item por item: no BB, o
+plano refeito da pessoa saiu igual ao gravado, exceto o `planejador_versao` (3 → 4).
+
 O que a pessoa fez é lido das caixas do plano (`[x]`; a data do `✅` do plugin Tasks, se
 houver) e dos números de `feitos::` no check-in seguinte. Os dois valem. O simulado (e a
 correção dele) do `SIM-NN` que já tem resultado conta como feito mesmo sem a caixa, com a
@@ -244,6 +278,12 @@ Painel anterior à 0.5.0 não tem o JSON: rode o `painel.py --aplicar`, que grav
 quando a nota já está igual. Desde a 0.7.0 o JSON (versão 2) traz também o tempo de cada
 dia do período e os simulados corrigidos, de onde saem os gráficos do site. Painel da
 versão 1 continua lido, sem os gráficos, até o próximo `--aplicar`.
+
+Com mais de um cargo, o painel tem o **tempo uma vez só** (o período é da pessoa) e uma
+seção por inscrição (`## BB · …`, `## PRF · …`) com as matérias, os simulados e a
+discursiva daquele cargo; as lacunas levam o rótulo do cargo na frente. No JSON,
+`concurso`, `cargo`, `por_materia` e `simulados` do topo ficam vazios e cada inscrição
+vem em `inscricoes`, com os dela: a página de estudo de cada cargo pega a sua.
 
 O painel é derivado dos planos, dos check-ins e dos simulados: tempo declarado, planejado
 e feito por período; sessões, unidades e revisões por matéria; a nota de cada simulado
@@ -365,9 +405,9 @@ simulação ao dono e aplique com o ok dele; depois, `painel.py --aplicar`.
 
 ## O que esta skill não faz
 
-- Não planeja quem estuda mais de um cargo ao mesmo tempo (a fase 5b do ADR de 08/12/2026):
-  o check-in e o plano recusam (`varios_cargos`), porque planejar um cargo só contaria o
-  tempo do dia duas vezes. A pasta própria da pessoa é o primeiro passo para isso.
+- Não leva o estudo de um concurso para outro (a fase 5c do ADR de 08/12/2026): o tópico
+  de Língua Portuguesa estudado no BB volta no plano da PRF. A tabela de equivalência de
+  tópicos entre concursos vem quando os dois estiverem em uso.
 
 - Não lê nem marca as caixas das notas de conteúdo (assuntos, mapas, `99-Status.md`): elas
   são de uma pessoa só, e o progresso de cada pessoa é dela (ver `CONVENCOES.md`).

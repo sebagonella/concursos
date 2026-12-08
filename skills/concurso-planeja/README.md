@@ -3,7 +3,7 @@
 Plano de estudo **por pessoa** para um concurso que já está no vault — a partir de um
 questionário de perfil que a própria pessoa responde.
 
-Versão atual: **0.10.0** — a pessoa tem pasta própria, `_PESSOAS/{PESSOA}/` (perfil, check-ins, planos, painel), e uma inscrição em cada cargo (`perfil-do-cargo.md` e simulados). O `migrar_pessoa.py` leva a pasta antiga para o formato novo. É o primeiro passo do plano de quem estuda mais de um concurso.
+Versão atual: **0.11.0** — quem estuda mais de um cargo tem um check-in e um plano só: o tempo é repartido entre as provas (automático, pelo que falta estudar e pela data de cada prova, ou como a pessoa disser no check-in), a matéria do `_COMUM` é estudada uma vez para os dois cargos do mesmo concurso, e o painel junta o tempo e separa o resto por cargo.
 
 ## Por que existe
 

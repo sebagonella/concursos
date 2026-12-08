@@ -169,21 +169,28 @@ def test_migrar_recusa_sem_gravar():
         assert rc == 2 and out["erro"] == "nada_a_migrar", out
 
 
-def test_inscrita_em_dois_cargos_e_recusada_no_plano():
-    """O plano que reparte o tempo entre cargos é a fase 5b do ADR. Até lá, planejar um só
-    deles contaria o tempo do dia duas vezes: o check-in e o plano recusam, e o cadastro
-    no segundo cargo avisa."""
+def test_inscrita_em_dois_concursos_o_checkin_e_um_so_e_pergunta_a_divisao():
+    """Até a 0.10.0 o check-in recusava quem estava inscrita em dois cargos
+    (`varios_cargos`). Desde a fase 5b ele é um só, com a pergunta da divisão do tempo;
+    o cadastro no segundo cargo diz o que fazer, e o perfil do cargo pede a inscrição."""
     with tp.cenario() as (raiz, c, pessoa):
         outro = c.parent / "OUTRO_2027"
         shutil.copytree(c, outro, ignore=shutil.ignore_patterns("10-ESTUDO"))
         rc, out = tp.rodar(tp.iniciar_pessoa, "--concurso-dir", outro, "--cargo", tp.CARGO,
                            "--pessoa", "PESSOA-A", "--aplicar")
         assert rc == 0 and out["notas"]["pessoa"]["status"] == "PULADO", out
-        assert any("varios_cargos" in a and c.name in a for a in out["avisos"]), out["avisos"]
+        assert any(c.name in a and "--inscricao" in a for a in out["avisos"]), out["avisos"]
         rc, out = tp.rodar(tp.checkin, "novo", "--pessoa-dir", pessoa, "--inicio", "2026-12-07",
-                           "--fim", "2026-12-13", "--hoje", "2026-12-06")
-        assert rc == 2 and out["erro"] == "varios_cargos", out
-        assert c.name in out["mensagem"] and outro.name in out["mensagem"], out
+                           "--fim", "2026-12-13", "--hoje", "2026-12-06", "--aplicar")
+        assert rc == 0, out
+        texto = (pessoa / "checkins" / "2026-12-07--2026-12-13.md").read_text(encoding="utf-8")
+        # a mesma sigla nos dois: o rótulo do concurso vira o nome da pasta
+        assert f"divisao_entre: [{c.name}, {outro.name}]" in texto, texto[:500]
+        assert "divisao:: " in texto and "concurso: " not in texto, texto[:500]
+        rc, out = tp.rodar(perfil, "ler", pessoa)
+        assert rc == 2 and out["erro"] == "varios_cargos" and "--inscricao" in out["mensagem"], out
+        rc, out = tp.rodar(perfil, "ler", pessoa, "--inscricao", f"{outro.name}/{tp.CARGO}")
+        assert rc == 0 and out["concurso"] == outro.name, out
 
 
 if __name__ == "__main__":

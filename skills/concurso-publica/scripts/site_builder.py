@@ -36,7 +36,7 @@ import md2html  # noqa: E402
 import site_graficos  # noqa: E402
 from aprofundamento_id import FONTE_PROPRIA  # noqa: E402
 from site_collector import coletar_concurso, ler_baralho, PRIORIDADES  # noqa: E402
-from site_estudo import RE_ITEM_DO_PLANO  # noqa: E402
+from site_estudo import RE_ITEM_DO_PLANO, recortar_painel, recortar_plano  # noqa: E402
 from recursos_notebooklm import RECURSOS  # noqa: E402
 
 ASSETS = AQUI.parent / "assets"
@@ -2360,6 +2360,8 @@ def pagina_estudo_pessoa(p: dict, escopo: dict, concurso: str, rotas: "Rotas", r
 
     if pl:
         md = _plano_com_feitos(Path(pl["caminho"]).read_text(encoding="utf-8"), pl["feitos"])
+        if pl.get("fora"):
+            md = recortar_plano(md, pl["fora"])
         quando = "em curso" if pl["em_curso"] else "o mais recente"
         blocos.append(f"""<section class="papel estudo-plano">
   <h2 id="plano">Plano de {esc(_dm(pl["inicio"]))} a {esc(_dm(pl["fim"]))}
@@ -2401,7 +2403,7 @@ def pagina_estudo_pessoa(p: dict, escopo: dict, concurso: str, rotas: "Rotas", r
 </section>""")
 
     if p.get("painel"):
-        md = Path(p["painel"]).read_text(encoding="utf-8")
+        md = recortar_painel(Path(p["painel"]).read_text(encoding="utf-8"), p.get("painel_fora") or [])
         blocos.append(f"""<section class="papel">
   <h2 id="painel">Painel</h2>
   {md2html.converter(_sem_titulo(md), wikilink_resolver=resolver, prefixo_id="painel-")}

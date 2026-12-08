@@ -2,6 +2,42 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.11.0] - 2026-12-08
+
+### Adicionado
+- **O plano de quem estuda mais de um cargo** (fase 5b do ADR de 08/12/2026). Um check-in e
+  um plano por pessoa, juntando todas as inscrições vivas; até aqui a pessoa inscrita em
+  dois cargos era recusada (`varios_cargos`).
+  - O ciclo é um só: a matéria é o par (inscrição, matéria), com o peso dentro da sua
+    prova vezes a **fatia** da inscrição. A fatia é automática (o que falta estudar em
+    cada prova × a urgência: 1 sem data ou a 180 dias ou mais, até 3 no dia da prova) ou a
+    declarada no check-in (`divisao:: BB 70%, PRF 30%`, pergunta que só aparece com mais de
+    um concurso). Divisão que não cita todos, cita um desconhecido ou não soma 100% é
+    recusada (`divisao_invalida`).
+  - A unidade passa a ser (concurso, chave): no mesmo concurso a matéria do `_COMUM` é
+    estudada uma vez e conta nos dois cargos; entre concursos a mesma chave não se
+    confunde.
+  - Simulado com a frequência da pessoa, um por vez, para o cargo cujo último simulado é o
+    mais antigo; discursiva alternando entre os cargos que a têm.
+  - No `.json`, cada item leva `concurso` e `cargo`, e o plano traz `inscricoes` e
+    `divisao`; no `.md`, uma linha por prova no cabeçalho e a coluna Concurso no ciclo.
+- `perfil.py ler|preencher --inscricao CONCURSO/CARGO`, para a pasta da pessoa inscrita em
+  mais de um cargo; sem ele, a recusa diz quais inscrições há.
+- Painel de vários cargos: o tempo uma vez só e uma seção por inscrição; no
+  `00-PAINEL.json`, `inscricoes` com as matérias e os simulados de cada uma.
+- `tests/test_varios_cargos.py`: dois cargos do mesmo concurso, dois concursos, divisão
+  automática, declarada e recusada, urgência, simulado único, discursiva alternada e o
+  painel. Falham na 0.10.0.
+
+### Alterado
+- `planejador_versao` 4. Com uma inscrição, o plano é o de antes: o da pessoa do BB,
+  refeito, saiu igual ao gravado item por item, e o painel saiu idêntico.
+- O histórico de uma inscrição conta o estudo e a revisão feitos em outro cargo do mesmo
+  concurso, nas matérias que os dois têm; simulado, correção e discursiva continuam do
+  cargo.
+- `iniciar_pessoa.py` não avisa mais que o plano de vários cargos não existe: diz como
+  responder e gravar o perfil do cargo novo.
+
 ## [0.10.0] - 2026-12-08
 
 ### Alterado

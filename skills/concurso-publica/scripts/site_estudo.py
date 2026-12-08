@@ -106,8 +106,9 @@ def marcas_do_plano(md: Path) -> dict[str, bool]:
             for m in map(RE_ITEM_DO_PLANO.match, texto.splitlines()) if m}
 
 
-def _planos(pessoa_dir: Path, cargo: str | None = None) -> list[dict]:
-    """Os planos da pessoa; com `cargo`, só os daquele cargo (o plano diz de qual é)."""
+def _planos(pessoa_dir: Path, cargo: str | None = None, concurso: str | None = None) -> list[dict]:
+    """Os planos da pessoa; com `cargo`, só os daquele cargo (o plano diz de qual é). O
+    plano de vários cargos (concurso-planeja 0.11.0) diz em `inscricoes` quais junta."""
     saida = []
     for js in sorted((pessoa_dir / "planos").glob("*.json")):
         m = RE_PERIODO.match(js.stem)
@@ -120,8 +121,13 @@ def _planos(pessoa_dir: Path, cargo: str | None = None) -> list[dict]:
             continue
         if cargo and dados.get("cargo") and dados["cargo"] != cargo:
             continue
+        inscs = dados.get("inscricoes") or []
+        if cargo and concurso and inscs and not any(
+                (x.get("concurso"), x.get("cargo")) == (concurso, cargo) for x in inscs):
+            continue
         saida.append({"nome": js.stem, "inicio": inicio, "fim": fim,
-                      "md": js.with_suffix(".md"), "itens": dados.get("itens") or []})
+                      "md": js.with_suffix(".md"), "itens": dados.get("itens") or [],
+                      "inscricoes": inscs})
     return saida
 
 
@@ -180,6 +186,7 @@ def coletar_pessoa(pessoa_dir: Path, hoje: date, avisos: list[str], rotulo: str,
     inscrição no cargo."""
     inscricao_dir = inscricao_dir or pessoa_dir
     cargo = inscricao_dir.parent.parent.name if inscricao_dir != pessoa_dir else None
+    concurso = inscricao_dir.parents[2].name if cargo else None
     perfil = pessoa_dir / ARQ_PERFIL
     try:
         texto_perfil = perfil.read_text(encoding="utf-8")
@@ -206,12 +213,30 @@ def coletar_pessoa(pessoa_dir: Path, hoje: date, avisos: list[str], rotulo: str,
                       "gráficos da pessoa ficam de fora até o `painel.py --aplicar` da "
                       "concurso-planeja 0.7.0")
 
+    # o painel de vários cargos: o tempo é da pessoa; matérias e simulados, de cada
+    # inscrição — esta página mostra os desta, e a nota só com a seção dela
+    painel_fora: list[str] = []
+    if dados is not None and dados.get("inscricoes") and cargo:
+        minha = next((x for x in dados["inscricoes"]
+                      if (x.get("concurso"), x.get("cargo")) == (concurso, cargo)), None)
+        painel_fora = [x.get("rotulo") or x.get("concurso") for x in dados["inscricoes"] if x is not minha]
+        if minha is not None:
+            dados = dict(dados, concurso=concurso, cargo=cargo,
+                         por_materia=minha.get("por_materia"), simulados=minha.get("simulados") or [])
+
     plano = None
-    atual = plano_atual(_planos(pessoa_dir, cargo), hoje)
+    atual = plano_atual(_planos(pessoa_dir, cargo, concurso), hoje)
     if atual is not None and atual["md"].is_file():
         marcas = marcas_do_plano(atual["md"])
         do_painel = next((set(p.get("feitos") or []) for p in (dados or {}).get("periodos") or []
                           if p.get("plano") == atual["nome"]), set())
+        # no plano de vários cargos, esta página leva os itens desta inscrição (e os que não
+        # são de cargo nenhum, como a revisão pedida); o resto fica na página do outro
+        def aqui(it: dict) -> bool:
+            return not atual["inscricoes"] or not cargo or not it.get("concurso") \
+                or (it.get("concurso"), it.get("cargo")) == (concurso, cargo)
+        fora = [it for it in atual["itens"] if it.get("id") and not aqui(it)]
+        atual = dict(atual, itens=[it for it in atual["itens"] if aqui(it)])
         ids = [it["id"] for it in atual["itens"] if it.get("id")]
         # união: a caixa marcada (pode ser mais nova que o painel) e o que a planeja deu
         # como feito (check-in e simulado corrigido)
@@ -226,13 +251,54 @@ def coletar_pessoa(pessoa_dir: Path, hoje: date, avisos: list[str], rotulo: str,
             "minutos_feitos": sum(int(it.get("minutos") or 0) for it in atual["itens"]
                                   if it.get("id") in feitos),
         }
+        if fora:
+            rot = {(x.get("concurso"), x.get("cargo")): x.get("rotulo") or x.get("concurso")
+                   for x in atual["inscricoes"]}
+            plano["fora"] = {"ids": [it["id"] for it in fora],
+                             "rotulos": list(dict.fromkeys(rot.get((it.get("concurso"), it.get("cargo")))
+                                                           or it.get("concurso") for it in fora)),
+                             "aqui": rot.get((concurso, cargo)) or concurso}
 
     return {
         "pasta": pessoa_dir.name, "slug": _slug(pessoa_dir.name), "nome": nome,
         "dir": str(pessoa_dir),
         "painel": str(painel_md) if painel_md.is_file() else None,
         "dados": dados, "plano": plano, "simulados": _simulados(inscricao_dir),
+        "painel_fora": painel_fora,
     }
+
+
+def recortar_plano(md: str, fora: dict) -> str:
+    """O plano de vários cargos só com os itens desta inscrição, e uma linha dizendo onde
+    está o resto. Os links do outro concurso não vão para esta página: resolvidos pelo
+    nome do arquivo, `01-lingua-portuguesa` abriria o mapa DESTE concurso."""
+    ids = set(fora.get("ids") or [])
+    linhas = [l for l in md.split("\n")
+              if not ((m := RE_ITEM_DO_PLANO.match(l)) and m.group("id") in ids)]
+    nota = (f"> Este plano junta mais de um cargo. Aqui estão os itens de {fora.get('aqui')}; "
+            f"os outros {len(ids)} do período ({', '.join(x for x in fora.get('rotulos') or [] if x)}) "
+            "estão na página de estudo de lá.")
+    for i, l in enumerate(linhas):
+        if l.startswith("# "):
+            linhas[i + 1:i + 1] = ["", nota]
+            break
+    else:
+        linhas[0:0] = [nota, ""]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(linhas))
+
+
+def recortar_painel(md: str, rotulos_fora: list[str]) -> str:
+    """O painel de vários cargos só com a seção desta inscrição (e o tempo, que é da
+    pessoa): as seções dos outros cargos levam links para o conteúdo de lá."""
+    if not rotulos_fora:
+        return md
+    saida, pulando = [], False
+    for l in md.split("\n"):
+        if l.startswith("## "):
+            pulando = any(l.startswith(f"## {r} · ") for r in rotulos_fora if r)
+        if not pulando:
+            saida.append(l)
+    return "\n".join(saida)
 
 
 def coletar_estudo(escopo_dir: Path, hoje: date) -> tuple[list[dict], list[str]]:

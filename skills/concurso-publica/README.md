@@ -26,7 +26,7 @@ edital) e **Estudo** (os assuntos aprofundados). No Plano, cada tópico traz o l
 do edital e o checklist derivado à vista, e a um clique o material recomendado, as
 pegadinhas da banca, a meta de questões e o que mais o mapa tiver escrito.
 
-Versão atual: **0.33.0** — a página de estudo lê a pasta própria da pessoa (`_PESSOAS/`, planeja 0.10.0) e os simulados da inscrição no cargo; a pasta no formato antigo não é publicada, com aviso. Na 0.32.1, a versão substituída deixou de publicar estudo.
+Versão atual: **0.33.1** — a página de estudo de quem estuda mais de um cargo (planeja 0.11.0) mostra em cada cargo os itens do plano e a seção do painel daquele cargo, e diz onde está o resto. Na 0.33.0, a página de estudo passou a ler a pasta própria da pessoa (`_PESSOAS/`).
 que é o que permite ao `deploy.sh` reconstruir todo o build antes de enviar — sem isso,
 concurso construído numa sessão anterior era republicado com o conteúdo daquela data).
 Na 0.13.0: a ficha do aprofundamento mostra onde **cada** fonte foi
