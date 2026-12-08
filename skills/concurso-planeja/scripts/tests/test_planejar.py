@@ -241,15 +241,20 @@ def cenario(discursiva: bool = True, com_matriz: bool = True, **campos):
         rc, _ = rodar(iniciar_pessoa, "--concurso-dir", c, "--cargo", CARGO, "--pessoa",
                       "PESSOA-A", "--data", "2026-12-06", "--aplicar")
         assert rc == 0
-        pessoa = cargo / "10-ESTUDO" / "PESSOA-A"
+        pessoa = c.parent / "_PESSOAS" / "PESSOA-A"
         r = raiz / "respostas.json"
         r.write_text(json.dumps(respostas_perfil(discursiva, **campos), ensure_ascii=False),
                      encoding="utf-8")
-        rc, out = rodar(perfil, "preencher", pessoa / "perfil.md", "--respostas", r, "--aplicar")
+        rc, out = rodar(perfil, "preencher", pessoa, "--respostas", r, "--aplicar")
         assert rc == 0 and out["completo_depois"], out
         yield raiz, c, pessoa
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
+
+
+def inscricao(c: Path, pessoa: str = "PESSOA-A") -> Path:
+    """A pasta da pessoa no cargo: o perfil do cargo e os simulados."""
+    return c / CARGO / "10-ESTUDO" / pessoa
 
 
 def novo_checkin(raiz: Path, pessoa: Path, inicio: str, fim: str, tempos: dict[str, str],
@@ -643,7 +648,7 @@ def test_primeiro_checkin_da_oficial_pergunta_pelo_ultimo_plano_da_prevista():
     """Edital saiu no meio do período. O primeiro check-in da oficial pergunta o que a
     pessoa fez do último plano da PREVISTA, e o que ela diz por mensagem conta: a
     unidade feita não volta como estudo e ganha a revisão. Antes, o check-in não tinha
-    plano anterior e o feito se perdia."""
+    plano anterior e o feito se perdia. Os dois planos moram na pasta da pessoa."""
     with cenario() as (raiz, c, pessoa):
         ck1 = novo_checkin(raiz, pessoa, "2026-12-07", "2026-12-13", SEMANA_1)
         planejar_(ck1, "--aplicar")
@@ -651,10 +656,10 @@ def test_primeiro_checkin_da_oficial_pergunta_pelo_ultimo_plano_da_prevista():
         n, feito = next((n, i) for n, i in enumerate(its, 1) if i["tipo"] == "estudo")
         oficial = reconciliar_de_verdade(raiz, c)
         rc, out = rodar(iniciar_pessoa, "--concurso-dir", oficial, "--cargo", CARGO, "--pessoa",
-                        "PESSOA-A", "--copiar-respostas-de", pessoa / "perfil.md", "--aplicar")
+                        "PESSOA-A", "--copiar-respostas-de",
+                        inscricao(c) / "perfil-do-cargo.md", "--aplicar")
         assert rc == 0, out
-        nova = oficial / CARGO / "10-ESTUDO" / "PESSOA-A"
-        ck2 = novo_checkin(raiz, nova, "2026-12-14", "2026-12-20",
+        ck2 = novo_checkin(raiz, pessoa, "2026-12-14", "2026-12-20",
                            {f"2026-12-{x}": "1h40" for x in range(14, 21)}, feitos=str(n))
         texto = ck2.read_text(encoding="utf-8")
         assert "plano_anterior: 2026-12-07--2026-12-13" in texto, texto[:600]
@@ -664,15 +669,17 @@ def test_primeiro_checkin_da_oficial_pergunta_pelo_ultimo_plano_da_prevista():
         assert rc == 0 and "Do plano anterior" in out, out
         rc, out = planejar_(ck2, "--aplicar")
         assert rc == 0, out
-        novos = itens(nova, "2026-12-14--2026-12-20")
+        assert json.loads((pessoa / "planos" / "2026-12-14--2026-12-20.json")
+                          .read_text(encoding="utf-8"))["concurso"] == oficial.name
+        novos = itens(pessoa, "2026-12-14--2026-12-20")
         assert not any(i["tipo"] == "estudo" and i["unidade"] == feito["unidade"] for i in novos)
         assert any(i["tipo"] == "revisao" and i["unidade"] == feito["unidade"] for i in novos), \
             "o feito por mensagem na oficial vale para o plano da prevista"
 
 
 def test_o_historico_segue_a_cadeia_de_versoes():
-    """Edital saiu: a pasta da pessoa fica na prevista e o perfil nasce na oficial. O que
-    foi estudado na prevista não volta ao plano da oficial."""
+    """Edital saiu: a inscrição da prevista fica onde está e o perfil do cargo nasce na
+    oficial. O que foi estudado na prevista não volta ao plano da oficial."""
     with cenario() as (raiz, c, pessoa):
         ck1 = novo_checkin(raiz, pessoa, "2026-12-07", "2026-12-13", SEMANA_1)
         planejar_(ck1, "--aplicar")
@@ -684,20 +691,22 @@ def test_o_historico_segue_a_cadeia_de_versoes():
         meta.update({"versao": "V2-OFICIAL", "reconciliado_de": CONCURSO})
         (oficial / ".meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
         rc, out = rodar(iniciar_pessoa, "--concurso-dir", oficial, "--cargo", CARGO, "--pessoa",
-                        "PESSOA-A", "--copiar-respostas-de", pessoa / "perfil.md", "--aplicar")
+                        "PESSOA-A", "--copiar-respostas-de",
+                        inscricao(c) / "perfil-do-cargo.md", "--aplicar")
         assert rc == 0, out
-        nova = oficial / CARGO / "10-ESTUDO" / "PESSOA-A"
-        ck2 = novo_checkin(raiz, nova, "2026-12-14", "2026-12-20",
+        assert out["notas"]["pessoa"]["status"] == "PULADO", "o perfil da pessoa é um só"
+        assert out["notas"]["cargo"]["status"] == "FEITO" and out["respostas_copiadas"], out
+        ck2 = novo_checkin(raiz, pessoa, "2026-12-14", "2026-12-20",
                            {f"2026-12-{x}": "1h40" for x in range(14, 21)})
         rc, out = planejar_(ck2, "--aplicar")
         assert rc == 0, out
-        novos = itens(nova, "2026-12-14--2026-12-20")
+        novos = itens(pessoa, "2026-12-14--2026-12-20")
         assert not any(i["tipo"] == "estudo" and i["unidade"] == feito["unidade"] for i in novos)
         assert any(i["tipo"] == "revisao" and i["unidade"] == feito["unidade"] for i in novos), \
             "e as revisões dele continuam"
-        rc, out = rodar(checkin, "novo", "--pessoa-dir", pessoa, "--inicio", "2026-12-21",
-                        "--fim", "2026-12-27")
-        assert rc == 2 and out["erro"] == "versao_substituida", "a prevista não planeja mais"
+        insc = progresso.inscricao_unica(pessoa)
+        assert insc["concurso_dir"] == oficial, "a inscrição da prevista não conta mais"
+        assert inscricao(c).is_dir(), "e fica onde está, como registro"
 
 
 if __name__ == "__main__":

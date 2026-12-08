@@ -48,8 +48,9 @@ DIA_LONGO = {"2026-12-21": "1h", "2026-12-22": "6h", "2026-12-23": "5h30", "2026
 
 def sim_real(pessoa: Path, corrigir: bool, feito_em: str = "2026-12-22",
              causas: dict[int, str] | None = None, banco_para: Path | None = None) -> dict:
-    """Um SIM-01 montado (e, se pedido, corrigido) pela concurso-simula, copiado para
-    `pessoa/simulados/`. Devolve o resultado.json (ou {})."""
+    """Um SIM-01 montado (e, se pedido, corrigido) pela concurso-simula, copiado para os
+    `simulados/` da inscrição da pessoa (o simulado é da prova do cargo, não da pasta
+    dela). Devolve o resultado.json (ou {})."""
     with tb.cenario() as s:
         sim, qs = tc.simulado(s)
         lote = s.raiz / "lote.json"
@@ -75,7 +76,8 @@ def sim_real(pessoa: Path, corrigir: bool, feito_em: str = "2026-12-22",
                 texto = texto.replace(f"causa-{n:02d}::", f"causa-{n:02d}:: {c}")
             md.write_text(texto, encoding="utf-8")
             res = json.loads((sim / "resultado.json").read_text(encoding="utf-8"))
-        destino = pessoa / "simulados" / "SIM-01"
+        base = progresso.inscricao_unica(pessoa)["dir"] if pessoa.parent.name == "_PESSOAS" else pessoa
+        destino = base / "simulados" / "SIM-01"
         if destino.exists():
             shutil.rmtree(destino)
         shutil.copytree(sim, destino)
@@ -90,7 +92,7 @@ def sim_real(pessoa: Path, corrigir: bool, feito_em: str = "2026-12-22",
 def test_le_o_simulado_e_as_causas_como_a_simula_grava():
     with cenario() as (_, _c, pessoa):
         sim_real(pessoa, corrigir=True, causas={1: "conteúdo", 2: "preguiça"})
-        [x] = sm.da_pasta(pessoa)
+        [x] = sm.da_pasta(progresso.inscricao_unica(pessoa)["dir"])
         assert x["id"] == "SIM-01" and x["escopo"] == "completo" and x["questoes"] == 12, x
         assert str(x["feito_em"]) == "2026-12-22" and x["resultado"]["total"]["erros"] == 2
         assert x["causas"] == {1: "conteudo"} and x["sem_causa"] == [2, 3], x

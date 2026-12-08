@@ -11,7 +11,7 @@ perfil, que dá o tempo de cada dia:
     3. assunto que ficou difícil e a pessoa quer rever (opcional)
     4. o que mudou: rotina, data, prioridade (opcional)
 
-A nota fica em `{CARGO}/10-ESTUDO/{PESSOA}/checkins/<inicio>--<fim>.md`. O contrato é o
+A nota fica em `_PESSOAS/{PESSOA}/checkins/<inicio>--<fim>.md`. O contrato é o
 mesmo do perfil: uma linha `campo:: valor` por resposta e uma tabela com o id de cada
 linha num comentário (`<!-- dia:AAAA-MM-DD -->`); a lista do plano anterior leva o id de
 cada item (`<!-- item:ID -->`), e é por ele — não pelo texto — que "1, 3" vira progresso.
@@ -39,9 +39,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from planeja_comum import (                                 # noqa: E402
-    ARQ_PERFIL, PASTA_ESTUDO, ErroPlaneja, backup_dir_padrao, caminho_legivel, gravar_atomico,
-    guardar_backup, ler_meta, partes, recusa_do_backup_dir, sem_acento, substituido_por,
-    tags_do_frontmatter,
+    ARQ_PERFIL, ARQ_PERFIL_CARGO, PASTA_PESSOAS, ErroPlaneja, backup_dir_padrao,
+    caminho_legivel, e_pasta_da_pessoa, gravar_atomico, guardar_backup, inscricao_unica,
+    partes, recusa_do_backup_dir, sem_acento, tags_do_frontmatter,
 )
 
 SAIDA_OK, SAIDA_DIVERGIU, SAIDA_RECUSADO = 0, 1, 2
@@ -79,7 +79,9 @@ def periodo_do_nome(nome: str) -> tuple[date, date] | None:
 
 
 def planos_da_pessoa(pessoa_dir: Path) -> list[dict]:
-    """Os planos já gravados, pelo JSON de cada um, em ordem de início."""
+    """Os planos já gravados, pelo JSON de cada um, em ordem de início. Cada um diz de que
+    concurso (a versão) e de que cargo é: na pasta da pessoa convivem os planos da versão
+    prevista e os da oficial."""
     saida = []
     for js in sorted((pessoa_dir / PASTA_PLANOS).glob("*.json")):
         per = periodo_do_nome(js.stem)
@@ -90,7 +92,8 @@ def planos_da_pessoa(pessoa_dir: Path) -> list[dict]:
         except (OSError, ValueError):
             dados = {}
         saida.append({"nome": js.stem, "inicio": per[0], "fim": per[1], "json": js,
-                      "md": js.with_suffix(".md"), "itens": dados.get("itens") or []})
+                      "md": js.with_suffix(".md"), "itens": dados.get("itens") or [],
+                      "concurso": dados.get("concurso") or "", "cargo": dados.get("cargo") or ""})
     return sorted(saida, key=lambda p: p["inicio"])
 
 
@@ -103,29 +106,12 @@ def sobrepostos(pessoa_dir: Path, inicio: date, fim: date, pasta: str) -> list[s
     return nomes
 
 
-def cadeia_da_pessoa(pessoa_dir: Path) -> list[tuple[str, Path]]:
-    """[(versão, pasta da pessoa)] desta versão do concurso e das anteriores
-    (`reconciliado_de`), as mais antigas primeiro. A pasta pode não existir."""
-    concurso_dir, cargo, pessoa = pessoa_dir.parents[2], pessoa_dir.parents[1].name, pessoa_dir.name
-    cadeia, vistos = [], {concurso_dir.name}
-    anterior = ler_meta(concurso_dir).get("reconciliado_de")
-    while isinstance(anterior, str) and anterior and anterior not in vistos:
-        vistos.add(anterior)
-        cadeia.insert(0, concurso_dir.parent / anterior)
-        anterior = ler_meta(concurso_dir.parent / anterior).get("reconciliado_de")
-    return [(v.name, v / cargo / PASTA_ESTUDO / pessoa) for v in cadeia] + \
-        [(concurso_dir.name, pessoa_dir)]
-
-
 def plano_anterior(pessoa_dir: Path, inicio: date) -> dict | None:
-    """O último plano que terminou antes de `inicio`. Sem nenhum nesta versão, o da versão
-    anterior (`reconciliado_de`): o primeiro check-in da oficial pergunta o que a pessoa
-    fez do último plano da prevista. Leva `versao` (a pasta do concurso dele)."""
-    for versao, d in reversed(cadeia_da_pessoa(pessoa_dir)):
-        antes = [p for p in planos_da_pessoa(d) if p["fim"] < inicio]
-        if antes:
-            return dict(antes[-1], versao=versao)
-    return None
+    """O último plano que terminou antes de `inicio`, de qualquer versão do concurso: o
+    primeiro check-in da oficial pergunta o que a pessoa fez do último plano da prevista.
+    Leva `versao` (o concurso do plano)."""
+    antes = [p for p in planos_da_pessoa(pessoa_dir) if p["fim"] < inicio]
+    return dict(antes[-1], versao=antes[-1]["concurso"]) if antes else None
 
 
 def descricao_item(item: dict) -> str:
@@ -134,20 +120,14 @@ def descricao_item(item: dict) -> str:
 
 
 def validar_pessoa_dir(pessoa_dir: Path) -> tuple[Path, str, str]:
-    """(pasta do concurso, cargo, pessoa) — ou recusa."""
-    if pessoa_dir.parent.name != PASTA_ESTUDO or not (pessoa_dir / ARQ_PERFIL).exists():
+    """(pasta do concurso, cargo, pessoa) — o da inscrição única — ou recusa."""
+    if not e_pasta_da_pessoa(pessoa_dir) or not (pessoa_dir / ARQ_PERFIL).exists():
         raise ErroPlaneja("pessoa_invalida",
-                          f"{pessoa_dir} não é a pasta de uma pessoa ({{CARGO}}/{PASTA_ESTUDO}/"
-                          f"{{PESSOA}}/ com {ARQ_PERFIL}) — cadastre com iniciar_pessoa.py")
-    cargo_dir = pessoa_dir.parent.parent
-    concurso_dir = cargo_dir.parent
-    viva = substituido_por(concurso_dir)
-    if viva:
-        raise ErroPlaneja("versao_substituida",
-                          f"{concurso_dir.name} foi substituída por {viva}: o check-in e o plano "
-                          "nascem na versão viva (traga o perfil com iniciar_pessoa.py "
-                          "--copiar-respostas-de)")
-    return concurso_dir, cargo_dir.name, pessoa_dir.name
+                          f"{pessoa_dir} não é a pasta de uma pessoa ({PASTA_PESSOAS}/{{PESSOA}}/ "
+                          f"com {ARQ_PERFIL}) — cadastre com iniciar_pessoa.py (a pasta antiga, "
+                          "no cargo, vai para lá com migrar_pessoa.py)")
+    insc = inscricao_unica(pessoa_dir)
+    return insc["concurso_dir"], insc["cargo"], pessoa_dir.name
 
 
 # --------------------------------------------------------------------------- #
@@ -213,7 +193,9 @@ def nota_nova(pessoa_dir: Path, inicio: date, fim: date, hoje: date) -> tuple[st
     concurso_dir, cargo, pessoa = validar_pessoa_dir(pessoa_dir)
     anterior = plano_anterior(pessoa_dir, inicio)
     itens = anterior["itens"] if anterior else []
-    frente_perfil, _ = partes((pessoa_dir / ARQ_PERFIL).read_text(encoding="utf-8"))
+    # as tags do concurso e do cargo estão no perfil do cargo; o da pessoa não tem
+    frente_perfil, _ = partes((inscricao_unica(pessoa_dir)["dir"] / ARQ_PERFIL_CARGO)
+                              .read_text(encoding="utf-8"))
     tags = tags_do_frontmatter(frente_perfil)
     frente = "\n".join([
         "---", "tipo: checkin-de-estudo", f"status: {STATUS_A_RESPONDER}", f"pessoa: {pessoa}",
@@ -483,12 +465,8 @@ def _itens_da_nota(caminho: Path, frente: str) -> list[dict]:
     nome = _fm(frente, "plano_anterior")
     if not nome:
         return []
-    pessoa_dir = caminho.parent.parent
-    versao = _fm(frente, "plano_anterior_versao")
-    if versao:      # o plano é de uma versão anterior do concurso
-        pessoa_dir = pessoa_dir.parents[2].parent / versao / pessoa_dir.parent.parent.name \
-            / PASTA_ESTUDO / pessoa_dir.name
-    js = pessoa_dir / PASTA_PLANOS / f"{nome}.json"
+    # todos os planos da pessoa moram na pasta dela, de qualquer versão do concurso
+    js = caminho.parent.parent / PASTA_PLANOS / f"{nome}.json"
     try:
         return json.loads(js.read_text(encoding="utf-8")).get("itens") or []
     except (OSError, ValueError):
@@ -530,15 +508,15 @@ def _cmd_preencher(a) -> int:
             raise ErroPlaneja("respostas_invalidas", "o JSON de respostas tem de ser um objeto")
         novo, ops = planejar_preenchimento(texto, respostas, a.forcar)
         saida["operacoes"] = ops
-        concurso = p.parents[4] if len(p.parents) > 4 else p.parent
+        concursos = p.parents[2] if len(p.parents) > 2 else p.parent
         backup_dir = (Path(a.backup_dir).expanduser() if a.backup_dir
                       else backup_dir_padrao("checkin-de-estudo"))
         troca = any(op["troca_resposta"] for op in ops)
-        if troca and (problema := recusa_do_backup_dir(concurso, backup_dir)):
+        if troca and (problema := recusa_do_backup_dir(concursos, backup_dir)):
             raise ErroPlaneja("backup_dir_recusado", f"--backup-dir {problema}")
         if a.aplicar and novo != texto:
             if troca:
-                b = guardar_backup(p, concurso.parent, backup_dir.resolve())
+                b = guardar_backup(p, concursos, backup_dir.resolve())
                 saida["backup"] = dict(b, backup=caminho_legivel(Path(b["backup"])))
             gravar_atomico(p, novo)
             saida["aplicado"] = True

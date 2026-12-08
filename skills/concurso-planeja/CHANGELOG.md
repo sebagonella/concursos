@@ -2,6 +2,40 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.10.0] - 2026-12-08
+
+### Alterado
+- **A pessoa tem pasta própria** (ADR de 08/12/2026): `_PESSOAS/{PESSOA}/` guarda o perfil
+  dela (rotina, tempo, como estuda, simulados, discursiva, site), os check-ins, os planos e
+  o painel; `{CARGO}/10-ESTUDO/{PESSOA}/` passa a ser a **inscrição** no cargo, com o
+  `perfil-do-cargo.md` (nível nas matérias, banca, concursos anteriores, meta) e os
+  simulados. É o primeiro passo do plano de quem estuda mais de um concurso: o tempo do
+  dia é um só, então o check-in e o plano também.
+- Cada pergunta tem um dono (`Campo.dono`). O questionário passa à versão 3: cada nota
+  numera as próprias perguntas, e `perfil.py questionario --so pessoa|cargo` dá só uma
+  delas (quem já tem o perfil responde só o do cargo novo). `perfil.py ler` e `preencher`
+  recebem a pasta da pessoa e juntam ou distribuem as respostas pelas duas notas; resposta
+  mandada à nota errada é recusada.
+- `iniciar_pessoa.py` cria a nota que falta (a da pessoa, a do cargo ou as duas) e avisa
+  quando a pessoa já está inscrita noutro cargo; `--copiar-respostas-de` aponta para o
+  `perfil-do-cargo.md` da versão anterior e traz só as respostas do cargo.
+- `checkin.py`, `planejar.py` e `painel.py` recebem `_PESSOAS/{PESSOA}`. O cargo vem da
+  inscrição viva; cada plano diz no `.json` o `concurso` e o `cargo`, e o histórico lê os
+  planos da prevista pela cadeia `reconciliado_de` (os simulados, nas inscrições de cada
+  versão). O `plano_anterior_versao` do check-in passa a ser o concurso do plano.
+
+### Adicionado
+- `migrar_pessoa.py`: leva a pasta de antes da 0.10.0 para o formato novo. Divide o perfil
+  pelo dono de cada resposta, move check-ins, planos e painel (iguais, conferidos por hash;
+  o único link trocado é o `checkin:` do plano) e deixa os simulados no cargo. Simula por
+  padrão, faz backup fora do vault e recusa sem gravar: pasta da pessoa que já existe,
+  resposta pessoal diferente em dois cargos, planos em mais de uma pasta. Numa cópia do BB,
+  o plano e o painel refeitos depois da migração saíram iguais aos de antes.
+- Recusa `varios_cargos` no check-in e no plano de quem está inscrita em mais de um cargo,
+  até existir o plano que reparte o tempo (5b do ADR); `sem_inscricao` para quem não está
+  inscrita em nenhum.
+- Convenção "A pessoa tem pasta própria, e o tempo do dia é um só".
+
 ## [0.9.1] - 2026-12-08
 
 ### Alterado

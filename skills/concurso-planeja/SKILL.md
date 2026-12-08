@@ -1,13 +1,14 @@
 ---
 name: concurso-planeja
-version: 0.9.1
+version: 0.10.0
 description: >
   Use quando o usuário quiser montar o PLANO DE ESTUDO de uma pessoa para um concurso que
   já tem pasta no vault — começando pelo cadastro de quem vai estudar e pelo questionário
   de perfil (rotina, horas por semana, nível em cada matéria do cargo, como aprende,
-  simulados, discursiva, meta). Cada pessoa tem a própria pasta em
-  `{CARGO}/10-ESTUDO/{PESSOA}/`, porque o progresso é de cada uma: duas pessoas podem
-  estudar o mesmo cargo. O questionário sai como nota no vault e como texto para mandar
+  simulados, discursiva, meta). Cada pessoa tem a própria pasta em `_PESSOAS/{PESSOA}/`
+  (perfil, check-ins, planos, painel), porque o progresso e o tempo são de cada uma, e uma
+  inscrição em cada cargo que estuda, `{CARGO}/10-ESTUDO/{PESSOA}/` (o nível nas matérias
+  dele e os simulados): duas pessoas podem estudar o mesmo cargo. O questionário sai como nota no vault e como texto para mandar
   por mensagem a quem não usa o Obsidian; a resposta colada na conversa é transcrita e
   gravada com simulação antes. A cada período, um check-in curto (o tempo de cada dia e o
   que foi feito do plano anterior) vira o plano daqueles dias: um ciclo pesado pela matriz
@@ -29,11 +30,32 @@ Planeja o estudo **de uma pessoa** para um concurso que já existe no vault. O p
 nasce do nada: nasce do perfil que a própria pessoa respondeu e, depois, do que ela fez
 nos planos anteriores e nos simulados.
 
-> **Estado desta versão (0.4.0):** cadastra a pessoa, cuida do questionário de perfil, do
+> **Estado desta versão (0.10.0):** cadastra a pessoa, cuida do questionário de perfil, do
 > check-in de cada período, monta o plano (com o tema da discursiva, a fase do estudo e as
 > orientações do período) e o painel da pessoa; escreve os temas prováveis da discursiva
 > do cargo. O simulado do plano é o que a `concurso-simula` montou para a pessoa, e o painel
-> lê a correção dele. **Ainda não:** a fase mudando o ciclo (hoje ela só informa).
+> lê a correção dele. **Ainda não:** o plano de quem estuda mais de um cargo (a pessoa
+> inscrita em dois é recusada, `varios_cargos`) e a fase mudando o ciclo (hoje ela só
+> informa).
+
+## Onde mora cada coisa
+
+A pessoa tem **duas pastas** (ADR de 08/12/2026, "a pessoa tem pasta própria"):
+
+```
+30_AREAS/CARREIRA/CONCURSOS/
+├── _PESSOAS/{PESSOA}/                     o que é dela, em qualquer concurso
+│   ├── perfil.md                          rotina, tempo, como estuda, simulados, site
+│   ├── checkins/  planos/                 um por período — o tempo do dia é um só
+│   └── 00-PAINEL.md · 00-PAINEL.json
+└── {CONCURSO}/{CARGO}/10-ESTUDO/{PESSOA}/  a inscrição naquele cargo
+    ├── perfil-do-cargo.md                 o nível nas matérias, a banca, a meta
+    └── simulados/SIM-NN/                  da concurso-simula: são da prova do cargo
+```
+
+O perfil do cargo existir é a pessoa estar inscrita nele. Cada pergunta do questionário
+tem um dono (`Campo.dono`, em `perfil.py`), e é ele que diz em que nota ela mora. A pasta
+de antes da 0.10.0 (tudo no cargo) vai para o formato novo com o `migrar_pessoa.py`.
 
 ## Pré-condições
 
@@ -73,7 +95,10 @@ python3 scripts/iniciar_pessoa.py --concurso-dir <CONCURSO> --cargo <CARGO> --pe
 Mostre ao dono o que o JSON diz: o nome da pasta (`pessoa` — o apelido derivado é sempre
 ecoado, e vira aviso se difere do informado), as matérias que entraram na tabela, se há
 perguntas de discursiva, as tags e quem mais já estuda o cargo (`pessoas_no_cargo`). Com o
-ok, rode de novo com `--aplicar`. Perfil que já existe é `PULADO` e nunca é regerado.
+ok, rode de novo com `--aplicar`. Nascem as duas notas: `_PESSOAS/{PESSOA}/perfil.md` e o
+`perfil-do-cargo.md` da inscrição. Nota que já existe é `PULADO` e nunca é regerada: quem
+já tem o perfil (de outro concurso) ganha só o do cargo novo — e o JSON avisa que o plano
+de vários cargos ainda não existe.
 
 ### 2. Mandar o questionário
 
@@ -81,8 +106,9 @@ ok, rode de novo com `--aplicar`. Perfil que já existe é `PULADO` e nunca é r
 python3 scripts/perfil.py questionario --concurso-dir <CONCURSO> --cargo <CARGO>
 ```
 
-Entregue o texto ao dono, que manda à pessoa. Quem usa o Obsidian pode responder direto no
-`perfil.md` (a resposta vai depois do `::`, na mesma linha).
+Entregue o texto ao dono, que manda à pessoa. Quem já tem o perfil pessoal (de outro
+concurso) responde só o do cargo: `--so cargo`. Quem usa o Obsidian pode responder direto
+nas notas (a resposta vai depois do `::`, na mesma linha).
 
 ### 3. Registrar as respostas que chegaram por mensagem
 
@@ -94,10 +120,12 @@ Entregue o texto ao dono, que manda à pessoa. Quem usa o Obsidian pode responde
    `publicar_no_site` (a última pergunta, opcional): é gravada como `sim` ou `não`,
    porque quem a lê é o site. Sem um sim claro da pessoa, deixe fora do JSON — sem a
    resposta, nada dela vai para o site. Perfil criado antes da pergunta (questionário 1)
-   não tem a linha: o `preencher` a acrescenta no fim, sem tocar no resto.
+   não tem a linha: o `preencher` a acrescenta no fim, sem tocar no resto. Não separe
+   as respostas por nota: o `preencher` da pasta da pessoa manda cada uma para a nota dona
+   dela.
 3. **Não adivinhe.** Resposta ambígua, ausente ou fora das opções fica fora do JSON e vira
    pergunta de volta ao dono. Nível de matéria só de 0 a 3.
-4. Simule: `perfil.py preencher <perfil.md> --respostas <arquivo.json>`. O JSON lista cada
+4. Simule: `perfil.py preencher <_PESSOAS/APELIDO> --respostas <arquivo.json>`. O JSON lista cada
    operação (`A-FAZER`, `IGUAL`, `CONFLITO`) e as pendências que sobram. Resposta inválida
    recusa tudo, sem gravar nada — corrija e simule de novo.
 5. Com o ok do dono, `--aplicar`. Resposta já dada e diferente é `CONFLITO` e fica; trocar
@@ -109,11 +137,12 @@ Quando nada mais falta, o `status` do perfil passa de `pendente` a `ativo`.
 ### 4. Conferir
 
 ```bash
-python3 scripts/perfil.py ler <perfil.md>
+python3 scripts/perfil.py ler <_PESSOAS/APELIDO>
 ```
 
-Devolve as respostas normalizadas, a tabela de matérias e as `pendencias`. `completo: true`
-quer dizer que o planejador tem tudo o que precisa.
+Devolve as respostas das duas notas, normalizadas, a tabela de matérias e as `pendencias`
+(cada uma diz de que nota é). `completo: true` quer dizer que o planejador tem tudo o que
+precisa.
 
 ### 5. O check-in do período
 
@@ -121,7 +150,7 @@ Cada plano cobre um período que a pessoa escolhe (de 1 a 28 dias; uma semana é
 nasce de um check-in curto. Crie a nota do período (simule e, com o ok, `--aplicar`):
 
 ```bash
-python3 scripts/checkin.py novo --pessoa-dir <…/10-ESTUDO/APELIDO> --inicio AAAA-MM-DD --fim AAAA-MM-DD
+python3 scripts/checkin.py novo --pessoa-dir <…/_PESSOAS/APELIDO> --inicio AAAA-MM-DD --fim AAAA-MM-DD
 python3 scripts/checkin.py mensagem <checkins/AAAA-MM-DD--AAAA-MM-DD.md>   # para mandar por mensagem
 ```
 
@@ -204,8 +233,8 @@ para o próximo vencimento.
 Depois de cada plano gravado (o JSON do `planejar.py` traz o comando em `proximo_passo`):
 
 ```bash
-python3 scripts/painel.py <…/10-ESTUDO/APELIDO>            # simula
-python3 scripts/painel.py <…/10-ESTUDO/APELIDO> --aplicar  # grava 00-PAINEL.md e 00-PAINEL.json
+python3 scripts/painel.py <…/_PESSOAS/APELIDO>            # simula
+python3 scripts/painel.py <…/_PESSOAS/APELIDO> --aplicar  # grava 00-PAINEL.md e 00-PAINEL.json
 ```
 
 O `00-PAINEL.json` traz os mesmos números em dado, para o site: é dele que a página de
@@ -262,20 +291,22 @@ A nota é publicada no site, na seção Discursiva do cargo (não é dado pessoa
 
 ## Quando o edital sai (reconciliação)
 
-A pasta da pessoa fica na versão anterior. Na versão nova, o perfil nasce trazendo as
-respostas:
+A pasta da pessoa não muda: os planos da prevista e os da oficial moram nela. A inscrição
+da versão anterior fica onde está, como registro; na nova, o perfil do cargo nasce
+trazendo as respostas:
 
 ```bash
 python3 scripts/iniciar_pessoa.py --concurso-dir <NOVA> --cargo <CARGO> --pessoa <APELIDO> \
-  --copiar-respostas-de <ANTERIOR>/<CARGO>/10-ESTUDO/<APELIDO>/perfil.md
+  --copiar-respostas-de <ANTERIOR>/<CARGO>/10-ESTUDO/<APELIDO>/perfil-do-cargo.md
 ```
 
 Vai o texto das respostas; da tabela, só as matérias que existem nas duas versões. Matéria
 nova fica como pendência — o nível dela é pergunta para a pessoa. O relatório do
 `reconciliar.py` (concurso-prep) lista as pessoas e traz este comando.
 
-Os planos e check-ins ficam na versão anterior, e o planejador da nova os lê pela cadeia
-`reconciliado_de`: a unidade estudada na prevista, com a mesma chave na oficial, não volta.
+Cada plano diz de que versão é (`concurso` no JSON), e o planejador lê os da prevista pela
+cadeia `reconciliado_de`: a unidade estudada na prevista, com a mesma chave na oficial, não
+volta. Os simulados seguem a mesma cadeia, nas inscrições.
 Grave a matriz da prova da oficial (passo 10.4b da concurso-prep) antes do primeiro plano.
 
 **Case os tópicos das duas versões antes do primeiro plano da oficial.** A chave da unidade
@@ -305,7 +336,7 @@ novo de cada um (par incerto fica na prevista, como pendência). Sem ele, na ofi
 tópico volta a ser "tópico inteiro".
 
 O primeiro check-in da oficial pergunta pelo **último plano da prevista**: a nota leva
-`plano_anterior_versao` com a pasta dele, e o `feitos::` respondido ali vale para os itens
+`plano_anterior_versao` com a versão dele, e o `feitos::` respondido ali vale para os itens
 daquele plano. Unidade estudada cuja chave não existe na oficial (título do tópico reescrito
 pelo edital, aprofundamento que ainda não veio) aparece como **aviso** no plano e no painel,
 com a chave, nunca some calada.
@@ -314,7 +345,29 @@ O tópico estudado pelo mapa que depois ganha assuntos aprofundados passa o estu
 assunto, com a mesma data e as mesmas revisões: não volta como estudo do zero, e a revisão
 seguinte já aponta para a nota do assunto.
 
+## A pasta de antes da 0.10.0
+
+Até a 0.9.x, tudo da pessoa morava no cargo (`{CARGO}/10-ESTUDO/{PESSOA}/perfil.md`,
+`checkins/`, `planos/`, painel). O planejador, o painel e o site não leem mais esse
+formato: o site avisa e não publica a pessoa até ela migrar.
+
+```bash
+python3 scripts/migrar_pessoa.py --concursos-dir <…/CONCURSOS> --pessoa <APELIDO>            # simula
+python3 scripts/migrar_pessoa.py --concursos-dir <…/CONCURSOS> --pessoa <APELIDO> --aplicar
+```
+
+Divide o perfil pelo dono de cada resposta, move check-ins, planos e painel para
+`_PESSOAS/{PESSOA}/` (iguais, conferidos por hash; o único link trocado é o `checkin:` do
+plano, contado no JSON) e deixa os simulados no cargo. Tudo o que muda vai antes para o
+backup fora do vault. Recusa, sem gravar: a pasta da pessoa já existe, a mesma pergunta
+pessoal respondida diferente em dois cargos, planos em mais de uma pasta. Mostre a
+simulação ao dono e aplique com o ok dele; depois, `painel.py --aplicar`.
+
 ## O que esta skill não faz
+
+- Não planeja quem estuda mais de um cargo ao mesmo tempo (a fase 5b do ADR de 08/12/2026):
+  o check-in e o plano recusam (`varios_cargos`), porque planejar um cargo só contaria o
+  tempo do dia duas vezes. A pasta própria da pessoa é o primeiro passo para isso.
 
 - Não lê nem marca as caixas das notas de conteúdo (assuntos, mapas, `99-Status.md`): elas
   são de uma pessoa só, e o progresso de cada pessoa é dela (ver `CONVENCOES.md`).

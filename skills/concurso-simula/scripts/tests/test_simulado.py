@@ -152,13 +152,13 @@ def test_prova_feita_inteira_pelo_plano_nao_volta():
     prova que a pessoa fez inteira, em PDF, já foi vista."""
     with cenario() as s:
         preparar(s)
-        original = montar_simulado.progresso.historico_da_cadeia
-        montar_simulado.progresso.historico_da_cadeia = lambda d, antes_de=None: (
+        original = montar_simulado.progresso.historico
+        montar_simulado.progresso.historico = lambda d, antes_de=None, planos=None: (
             [{"tipo": "simulado", "feito": True, "prova": f"{PROVA_A}.pdf", "data": "2026-12-01"}], [])
         try:
             rc, out = montar(s, "--materia", "lingua-portuguesa", "--aplicar")
         finally:
-            montar_simulado.progresso.historico_da_cadeia = original
+            montar_simulado.progresso.historico = original
         ids = ids_do_sim(s.c / CARGO / "10-ESTUDO" / PESSOA, "SIM-01")
         assert ids and all(PROVA_B in i for i in ids), ids
 
@@ -207,8 +207,8 @@ def test_o_gabarito_nao_fica_na_pasta_da_pessoa_e_a_folha_tem_uma_linha_por_ques
         assert all(l.split("::")[1].strip() == "" for l in linhas), "a folha nasce em branco"
         def tags(t: str) -> list[str]:
             return [l for l in t.split("---")[1].splitlines() if l.startswith("  - ")]
-        perfil = (pd / "perfil.md").read_text(encoding="utf-8")
-        assert tags(folha) == tags(cad) == tags(perfil), "as tags das notas da pessoa seguem o perfil"
+        perfil = (pd / "perfil-do-cargo.md").read_text(encoding="utf-8")
+        assert tags(folha) == tags(cad) == tags(perfil), "as tags das notas da pessoa seguem o perfil do cargo"
 
 
 # --------------------------------------------------------------------------- #

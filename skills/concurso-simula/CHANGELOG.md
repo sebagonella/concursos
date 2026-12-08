@@ -2,6 +2,14 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.3.2] - 2026-12-08
+
+### Alterado
+- O simulado exige a pessoa inscrita no cargo pelo `perfil-do-cargo.md` (o formato da
+  `concurso-planeja` 0.10.0), e as questões já vistas nos planos vêm da pasta da pessoa,
+  `_PESSOAS/{PESSOA}/`. O simulado, a folha e o resultado continuam na inscrição,
+  `{CARGO}/10-ESTUDO/{PESSOA}/simulados/`.
+
 ## [0.3.1] - 2026-12-07
 
 ### Corrigido

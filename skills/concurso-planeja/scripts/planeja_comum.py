@@ -6,9 +6,17 @@ pasta de uma pessoa, a escrita atômica e o backup FORA do vault.
 
 O estudo é por pessoa. As caixas de marcar do vault (as tarefas das notas de assunto e
 os itens dos mapas) são de uma pessoa só: no BB_2027_PREVISTO, duas pessoas estudam o
-mesmo cargo, e havia 5 caixas marcadas de 1.357 — sem dizer de quem. Por isso tudo o que
-é de uma pessoa mora em `{CARGO}/10-ESTUDO/{PESSOA}/`, e nada desta skill lê ou marca as
-caixas das notas de conteúdo.
+mesmo cargo, e havia 5 caixas marcadas de 1.357 — sem dizer de quem. Por isso nada desta
+skill lê ou marca as caixas das notas de conteúdo.
+
+A pessoa tem DUAS pastas (ADR de 08/12/2026, "a pessoa tem pasta própria"):
+
+- a dela, `CONCURSOS/_PESSOAS/{PESSOA}/`: o perfil pessoal (rotina, horas, como estuda),
+  os check-ins, os planos e o painel. O tempo do dia é um só, qualquer que seja o número
+  de concursos — por isso o plano mora aqui, e não num cargo;
+- a inscrição, `{CONCURSO}/{CARGO}/10-ESTUDO/{PESSOA}/`: o perfil do cargo (o nível em
+  cada matéria, a banca, a meta) e os simulados. A pasta existir é a pessoa estar
+  inscrita naquele cargo.
 """
 from __future__ import annotations
 
@@ -24,7 +32,10 @@ from datetime import date
 from pathlib import Path
 
 PASTA_ESTUDO = "10-ESTUDO"
-ARQ_PERFIL = "perfil.md"
+PASTA_PESSOAS = "_PESSOAS"
+ARQ_PERFIL = "perfil.md"                    # na pasta da pessoa
+ARQ_PERFIL_CARGO = "perfil-do-cargo.md"     # na inscrição
+TIPO_PERFIL, TIPO_PERFIL_CARGO = "perfil-de-estudo", "perfil-do-cargo"
 RAIZ_PADRAO_DO_BACKUP = Path.home() / ".local" / "share" / "concursos" / "backup"
 RE_SLUG = re.compile(r"^[A-Z0-9][A-Z0-9-]*$")
 # tags que não são do concurso nem do cargo: não entram na leitura da vizinhança
@@ -149,8 +160,70 @@ def slug_pessoa(texto: str) -> str:
     return re.sub(r"-{2,}", "-", s)
 
 
-def pasta_da_pessoa(concurso_dir: Path, cargo: str, pessoa: str) -> Path:
+def pasta_da_inscricao(concurso_dir: Path, cargo: str, pessoa: str) -> Path:
+    """A pasta da pessoa num cargo: o perfil do cargo e os simulados."""
     return concurso_dir / cargo / PASTA_ESTUDO / pessoa
+
+
+def pasta_da_pessoa(concursos_dir: Path, pessoa: str) -> Path:
+    """A pasta da pessoa, fora de qualquer concurso: perfil, check-ins, planos, painel."""
+    return concursos_dir / PASTA_PESSOAS / pessoa
+
+
+def e_pasta_da_pessoa(p: Path) -> bool:
+    return p.parent.name == PASTA_PESSOAS
+
+
+def inscricoes(pessoa_dir: Path, so_vivas: bool = True) -> list[dict]:
+    """[{concurso_dir, cargo, dir}] — os cargos em que a pessoa tem perfil do cargo.
+
+    Só os da versão viva de cada concurso: a inscrição de uma versão substituída fica
+    como registro (o estudo feito lá é lido pela cadeia), e a viva nasce na reconciliação.
+    """
+    raiz, pessoa = pessoa_dir.parent.parent, pessoa_dir.name
+    saida = []
+    for conc in sorted(raiz.iterdir()) if raiz.is_dir() else []:
+        if not conc.is_dir() or conc.name.startswith((".", "_")) or not (conc / ".meta.json").is_file():
+            continue
+        if so_vivas and substituido_por(conc):
+            continue
+        for perfil_cargo in sorted(conc.glob(f"*/{PASTA_ESTUDO}/{pessoa}/{ARQ_PERFIL_CARGO}")):
+            saida.append({"concurso_dir": conc, "cargo": perfil_cargo.parents[2].name,
+                          "dir": perfil_cargo.parent})
+    return saida
+
+
+def inscricao_unica(pessoa_dir: Path) -> dict:
+    """A inscrição da pessoa, ou recusa. Mais de uma é o plano de vários cargos (fase 5b
+    do ADR), que ainda não existe: planejar só um deles contaria o tempo do dia duas
+    vezes, e é exatamente o que a pasta própria veio impedir."""
+    todas = inscricoes(pessoa_dir)
+    if not todas:
+        raise ErroPlaneja("sem_inscricao",
+                          f"{pessoa_dir.name} não tem perfil do cargo em nenhum concurso vivo "
+                          f"({{CONCURSO}}/{{CARGO}}/{PASTA_ESTUDO}/{pessoa_dir.name}/"
+                          f"{ARQ_PERFIL_CARGO}) — cadastre com iniciar_pessoa.py")
+    if len(todas) > 1:
+        raise ErroPlaneja("varios_cargos",
+                          f"{pessoa_dir.name} está inscrita em {len(todas)} cargos ("
+                          + ", ".join(f"{i['concurso_dir'].name}/{i['cargo']}" for i in todas)
+                          + "): o plano que reparte o tempo entre eles ainda não existe")
+    return todas[0]
+
+
+def cadeia_da_inscricao(inscricao_dir: Path) -> list[tuple[str, Path]]:
+    """[(versão, pasta da inscrição)] desta versão do concurso e das anteriores
+    (`reconciliado_de`), as mais antigas primeiro. A pasta pode não existir."""
+    concurso_dir, cargo, pessoa = (inscricao_dir.parents[2], inscricao_dir.parents[1].name,
+                                   inscricao_dir.name)
+    cadeia, vistos = [], {concurso_dir.name}
+    anterior = ler_meta(concurso_dir).get("reconciliado_de")
+    while isinstance(anterior, str) and anterior and anterior not in vistos:
+        vistos.add(anterior)
+        cadeia.insert(0, concurso_dir.parent / anterior)
+        anterior = ler_meta(concurso_dir.parent / anterior).get("reconciliado_de")
+    return [(v.name, pasta_da_inscricao(v, cargo, pessoa)) for v in cadeia] + \
+        [(concurso_dir.name, inscricao_dir)]
 
 
 # --------------------------------------------------------------------------- #

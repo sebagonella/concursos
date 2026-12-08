@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""painel.py — o painel de estudo de UMA pessoa: `{CARGO}/10-ESTUDO/{PESSOA}/00-PAINEL.md`.
+"""painel.py — o painel de estudo de UMA pessoa: `_PESSOAS/{PESSOA}/00-PAINEL.md`.
 
 O painel é DERIVADO: tudo nele sai dos planos da pessoa (o que foi planejado e o que foi
 marcado ou dado como feito no check-in, pelo id — progresso.py), dos check-ins (o tempo
@@ -55,8 +55,9 @@ import perfil as pf                                         # noqa: E402
 import progresso                                            # noqa: E402
 import simulados as sm                                      # noqa: E402
 from planeja_comum import (                                 # noqa: E402
-    ARQ_PERFIL, PASTA_ESTUDO, ErroPlaneja, backup_dir_padrao, caminho_legivel, gravar_atomico,
-    guardar_backup, ler_meta, nome_do_cargo, partes, recusa_do_backup_dir, tags_do_frontmatter,
+    ARQ_PERFIL, ARQ_PERFIL_CARGO, ErroPlaneja, backup_dir_padrao, caminho_legivel,
+    gravar_atomico, guardar_backup, inscricao_unica, ler_meta, nome_do_cargo, partes,
+    recusa_do_backup_dir, tags_do_frontmatter,
 )
 
 SAIDA_OK, SAIDA_RECUSADO = 0, 2
@@ -99,12 +100,9 @@ def _situacao(it: dict, hoje: date, feminino: bool = False) -> str:
     return f"agendad{o}" if date.fromisoformat(it["data"]) >= hoje else f"não feit{o}"
 
 
-def _declarado(pessoa_dir: Path, concurso_dir: Path, cargo: str, pessoa: str, versao: str,
-               plano: str) -> dict[str, int] | None:
+def _declarado(pessoa_dir: Path, plano: str) -> dict[str, int] | None:
     """O tempo que a pessoa disse ter em cada dia, no check-in do período."""
-    base = pessoa_dir if versao == concurso_dir.name \
-        else concurso_dir.parent / versao / cargo / PASTA_ESTUDO / pessoa
-    md = base / ck.PASTA_CHECKINS / f"{plano}.md"
+    md = pessoa_dir / ck.PASTA_CHECKINS / f"{plano}.md"
     try:
         dias = ck.ler(md.read_text(encoding="utf-8"))["dias"]
     except OSError:
@@ -130,9 +128,10 @@ def _por_dia(its: list[dict], declarado: dict[str, int] | None) -> list[dict]:
 # --------------------------------------------------------------------------- #
 def montar(pessoa_dir: Path, hoje: date) -> dict:
     concurso_dir, cargo, pessoa = ck.validar_pessoa_dir(pessoa_dir)
+    insc = inscricao_unica(pessoa_dir)
     meta = ler_meta(concurso_dir)
-    texto_pf = (pessoa_dir / ARQ_PERFIL).read_text(encoding="utf-8")
-    perfil = pf.ler(texto_pf)
+    texto_pc = (insc["dir"] / ARQ_PERFIL_CARGO).read_text(encoding="utf-8")
+    perfil = pf.ler_juntos((pessoa_dir / ARQ_PERFIL).read_text(encoding="utf-8"), texto_pc)
     hist, avisos = progresso.historico_da_cadeia(pessoa_dir)
     matriz = conteudo.matriz_do_cargo(meta, cargo)
     materias = (matriz or {}).get("materias") or []
@@ -143,7 +142,7 @@ def montar(pessoa_dir: Path, hoje: date) -> dict:
     periodos: list[dict] = []
     for chave in dict.fromkeys((it["versao"], it["plano"]) for it in hist):
         its = [it for it in hist if (it["versao"], it["plano"]) == chave]
-        decl = _declarado(pessoa_dir, concurso_dir, cargo, pessoa, *chave)
+        decl = _declarado(pessoa_dir, chave[1])
         periodos.append({
             "versao": chave[0], "plano": chave[1],
             "declarado": None if decl is None else sum(decl.values()),
@@ -182,7 +181,7 @@ def montar(pessoa_dir: Path, hoje: date) -> dict:
 
     simulados = [it for it in hist if it.get("tipo") == "simulado"]
     discursivas = [it for it in hist if it.get("tipo") == "discursiva"]
-    sims = sm.da_cadeia(pessoa_dir)
+    sims = sm.da_cadeia(insc["dir"])
     desempenho = desempenho_nos_simulados(concurso_dir, sims)
 
     lacunas: list[str] = []
@@ -220,7 +219,7 @@ def montar(pessoa_dir: Path, hoje: date) -> dict:
 
     comeco = min([date.fromisoformat(it["data"]) for it in hist] + [hoje])
     fase, avisos_fase = fs.fase_do_periodo(meta, comeco, hoje, hoje)
-    frente_pf, _ = partes(texto_pf)
+    frente_pf, _ = partes(texto_pc)       # as tags do concurso e do cargo
     return {"concurso_dir": concurso_dir, "cargo": cargo, "pessoa": pessoa, "meta": meta,
             "hoje": hoje, "matriz": matriz, "periodos": periodos, "por_materia": por_materia,
             "simulados": simulados, "sims": sims, "desempenho": desempenho,
@@ -489,7 +488,7 @@ def editado_a_mao(texto: str) -> bool:
 # --------------------------------------------------------------------------- #
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("pessoa_dir", help="{CARGO}/10-ESTUDO/{PESSOA}")
+    ap.add_argument("pessoa_dir", help="_PESSOAS/{PESSOA}")
     ap.add_argument("--aplicar", action="store_true", help="grava (sem ela, só simula)")
     ap.add_argument("--forcar", action="store_true",
                     help="refaz o painel editado à mão (backup fora do vault)")

@@ -2,8 +2,6 @@
 tipo: perfil-de-estudo
 status: pendente
 pessoa: {PESSOA}
-concurso: {CONCURSO}
-cargo: {CARGO}
 questionario_versao: {QUESTIONARIO_VERSAO}
 data: {DATA}
 data_atualizacao: {DATA_ATUALIZACAO}
@@ -13,15 +11,14 @@ tags:
 
 # Perfil de estudo — {PESSOA}
 
-> {ORGAO} · {CARGO_NOME}
-
-Este é o ponto de partida do seu plano de estudo. Ele é respondido **uma vez** e revisto
-quando algo mudar (rotina, meta, uma matéria que ficou fácil). O plano de cada semana é
-montado a partir daqui e do *check-in* curto que vem com ele.
+Este é o ponto de partida do seu plano de estudo, e vale para todo concurso que você
+estudar: a rotina, o tempo, o jeito de estudar. Ele é respondido **uma vez** e revisto
+quando algo mudar. O que é de cada concurso (o seu nível nas matérias dele, a banca, a
+meta) fica no *perfil do cargo*, na pasta do cargo. O plano de cada período é montado a
+partir dos dois e do *check-in* curto que vem com ele.
 
 **Como responder:** escreva a resposta logo depois do `::`, na mesma linha. Não apague as
-linhas com `::` nem os comentários da tabela de matérias: é por eles que o planejador lê
-as respostas. Prefere responder por mensagem? Peça o questionário em texto — as perguntas e
-a numeração são as mesmas.
+linhas com `::`: é por elas que o planejador lê as respostas. Prefere responder por
+mensagem? Peça o questionário em texto — as perguntas e a numeração são as mesmas.
 
 {PERGUNTAS}

@@ -1,6 +1,6 @@
 ---
 name: concurso-simula
-version: 0.3.1
+version: 0.3.2
 description: >
   Use quando o usuário quiser transformar as PROVAS ANTERIORES de um concurso que já tem
   pasta no vault (caderno em PDF + gabarito oficial, em `05-HISTORICO-CONCURSO/provas-anteriores/`)
@@ -152,7 +152,7 @@ python3 scripts/montar_simulado.py --concurso-dir <CONCURSO> --cargo <CARGO> --p
   [--materia <id> ...] [--questoes N] [--semente N]
 ```
 
-Pré-condições: a pessoa cadastrada (`10-ESTUDO/{PESSOA}/perfil.md`, da concurso-planeja),
+Pré-condições: a pessoa inscrita no cargo (`10-ESTUDO/{PESSOA}/perfil-do-cargo.md`, da concurso-planeja),
 a matriz da prova do cargo no `.meta.json` e questões de treino no banco. Sem `--materia`,
 o simulado segue a matriz inteira (`escopo: completo`) com o tempo da prova; com ela, só
 as matérias pedidas, com o tempo proporcional.
@@ -265,4 +265,4 @@ O site conhece a pasta e não a publica.
   concurso-prep (histórico e sinergia), com o ok do dono.
 - Não escreve questão inédita.
 - Não põe nada de pessoa no banco: o banco é do concurso; o simulado e o resultado de cada
-  pessoa ficam na pasta dela (`10-ESTUDO/{PESSOA}/`).
+  pessoa ficam na inscrição dela no cargo (`10-ESTUDO/{PESSOA}/`).

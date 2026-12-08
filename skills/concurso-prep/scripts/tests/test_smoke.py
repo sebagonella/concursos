@@ -2459,10 +2459,11 @@ def test_reconciliar_aponta_o_perfil_de_cada_pessoa_e_para_quando_levado():
     quando o perfil já existe na nova."""
     with tempfile.TemporaryDirectory() as d:
         ant, nova = _par_para_reconciliar(Path(d) / "c")
-        for pessoa in ("PESSOA-A", "PESSOA-B"):
-            pp = ant / "CARGO-X" / "10-ESTUDO" / pessoa / "perfil.md"
+        # PESSOA-A no formato da planeja 0.10.0 (perfil do cargo); PESSOA-B no antigo
+        for pessoa, arq in (("PESSOA-A", "perfil-do-cargo.md"), ("PESSOA-B", "perfil.md")):
+            pp = ant / "CARGO-X" / "10-ESTUDO" / pessoa / arq
             pp.parent.mkdir(parents=True)
-            pp.write_text("---\ntipo: perfil-de-estudo\n---\n\nhoras_semana:: 5-10\n", encoding="utf-8")
+            pp.write_text("---\ntipo: perfil-do-cargo\n---\n\nmeta:: passar\n", encoding="utf-8")
         (nova / "CARGO-X").mkdir(parents=True, exist_ok=True)
         r, j = _reconciliar("--anterior", ant, "--nova", nova)
         assert r.returncode == 0, r.stdout + r.stderr
@@ -2471,9 +2472,10 @@ def test_reconciliar_aponta_o_perfil_de_cada_pessoa_e_para_quando_levado():
         cmds = pl[0]["comando"].split("\n")
         assert len(cmds) == 2 and all("iniciar_pessoa.py" in c and "--cargo CARGO-X" in c
                                       and f"--concurso-dir {nova.resolve()}" in c for c in cmds), cmds
-        assert f"--copiar-respostas-de {ant.resolve()}/CARGO-X/10-ESTUDO/PESSOA-A/perfil.md" in cmds[0], cmds
+        assert f"--copiar-respostas-de {ant.resolve()}/CARGO-X/10-ESTUDO/PESSOA-A/perfil-do-cargo.md" in cmds[0], cmds
+        assert f"--copiar-respostas-de {ant.resolve()}/CARGO-X/10-ESTUDO/PESSOA-B/perfil.md" in cmds[1], cmds
 
-        levado = nova / "CARGO-X" / "10-ESTUDO" / "PESSOA-A" / "perfil.md"
+        levado = nova / "CARGO-X" / "10-ESTUDO" / "PESSOA-A" / "perfil-do-cargo.md"
         levado.parent.mkdir(parents=True)
         levado.write_text("x", encoding="utf-8")
         r, j = _reconciliar("--anterior", ant, "--nova", nova)

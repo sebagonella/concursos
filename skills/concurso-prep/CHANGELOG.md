@@ -5,6 +5,13 @@ Todas as mudanças notáveis da skill `concurso-prep` são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.22.2] - 2026-12-08
+
+### Alterado
+- A reconciliação lista as pessoas pela inscrição no cargo (`perfil-do-cargo.md`, da
+  `concurso-planeja` 0.10.0, ou o `perfil.md` do formato antigo) e o comando de cada uma
+  copia o perfil do cargo; o relatório diz que a pasta da pessoa, em `_PESSOAS/`, não muda.
+
 ## [1.22.1] - 2026-12-08
 
 ### Corrigido

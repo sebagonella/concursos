@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.33.0] - 2026-12-08
+
+### Alterado
+- A página de estudo lê o formato novo da `concurso-planeja` 0.10.0: o perfil, os planos e
+  o painel da pessoa em `_PESSOAS/{PESSOA}/`, e os simulados na inscrição do cargo
+  (`{CARGO}/10-ESTUDO/{PESSOA}/`, com o `perfil-do-cargo.md`). Cada cargo mostra os planos
+  dele (o `cargo` do `.json` do plano). O endereço da página não muda.
+- A pasta ainda no formato antigo (o perfil e os planos no cargo) não é publicada: o build
+  avisa em `avisos` e diz o `migrar_pessoa.py` da planeja.
+
 ## [0.32.1] - 2026-12-07
 
 ### Corrigido

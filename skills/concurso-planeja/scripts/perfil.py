@@ -5,9 +5,12 @@ O perfil é a entrada do planejador, e a entrada de automação é contrato, nã
 perguntas moram AQUI, num lugar só (`CAMPOS`), e delas saem as três formas do
 questionário:
 
-    a nota do vault       `{CARGO}/10-ESTUDO/{PESSOA}/perfil.md`, uma resposta por linha
-                          `campo:: valor` (o formato de campo do Obsidian) e uma tabela de
-                          matérias com o id de cada uma num comentário
+    as notas do vault     `_PESSOAS/{PESSOA}/perfil.md` (o que é da pessoa) e
+                          `{CARGO}/10-ESTUDO/{PESSOA}/perfil-do-cargo.md` (o nível nas
+                          matérias, a banca, a meta), uma resposta por linha `campo:: valor`
+                          (o formato de campo do Obsidian) e, na do cargo, uma tabela de
+                          matérias com o id de cada uma num comentário. Cada pergunta tem
+                          um dono (`Campo.dono`), e é ele que diz em que nota ela mora
     o texto para mensagem `perfil.py questionario`: as mesmas perguntas, sem marcação, para
                           quem responde fora do Obsidian
     a leitura             `perfil.py ler`: as respostas normalizadas e as pendências
@@ -18,9 +21,12 @@ adivinhado.
 
 Subcomandos:
     questionario --concurso-dir D --cargo C        texto para mandar por mensagem
-                                                   (--json: número → campo, para transcrever)
-    ler PERFIL.md                                  JSON com respostas e pendências
-    preencher PERFIL.md --respostas R.json         simula; --aplicar grava; --forcar troca
+                                                   (--json: número → campo, para transcrever;
+                                                   --so cargo: só as perguntas do cargo)
+    ler PERFIL.md | _PESSOAS/X                     JSON com respostas e pendências (a pasta:
+                                                   as duas notas juntas)
+    preencher PERFIL.md | _PESSOAS/X --respostas R.json
+                                                   simula; --aplicar grava; --forcar troca
                                                    resposta já dada (backup fora do vault)
 
 Saída de `ler` e `preencher`: um JSON no stdout. Código 0 = feito (ou nada a fazer);
@@ -40,13 +46,17 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from planeja_comum import (                                 # noqa: E402
-    ErroPlaneja, backup_dir_padrao, caminho_legivel, discursiva_presente, duracao_da_prova,
-    gravar_atomico, guardar_backup, ler_meta, materias_do_cargo, partes, recusa_do_backup_dir,
+    ARQ_PERFIL, ARQ_PERFIL_CARGO, TIPO_PERFIL_CARGO, ErroPlaneja, backup_dir_padrao,
+    caminho_legivel, discursiva_presente, duracao_da_prova, e_pasta_da_pessoa, gravar_atomico,
+    guardar_backup, inscricao_unica, ler_meta, materias_do_cargo, partes, recusa_do_backup_dir,
     sem_acento,
 )
 
 SAIDA_OK, SAIDA_DIVERGIU, SAIDA_RECUSADO = 0, 1, 2
-QUESTIONARIO_VERSAO = 2
+# 3: o perfil se divide entre a pasta da pessoa e a inscrição no cargo (a numeração de
+# cada nota recomeça)
+QUESTIONARIO_VERSAO = 3
+PESSOA, CARGO = "pessoa", "cargo"
 STATUS_A_RESPONDER, STATUS_RESPONDIDO = "pendente", "ativo"
 RE_CAMPO = re.compile(r"^(?P<id>[a-z][a-z_]*)::[ \t]*(?P<valor>.*?)[ \t]*$")
 RE_LINHA_MATERIA = re.compile(
@@ -76,13 +86,16 @@ class Campo:
     # grava a opção na forma canônica ("sim", não "claro"): quem lê a linha fora desta
     # skill (o site) compara com a palavra, sem a lista de sinônimos que mora aqui
     canonico: bool = False
+    # de quem é a resposta: da pessoa (vale para todo concurso que ela estudar) ou do
+    # cargo (o nível nas matérias dele, a banca, a meta naquele concurso)
+    dono: str = "pessoa"
 
 
 @dataclass(frozen=True)
 class Secao:
     titulo: str
     campos: tuple[Campo, ...] = field(default_factory=tuple)
-    materias: bool = False          # a seção da tabela de matérias
+    materias: bool = False          # a seção da tabela de matérias (do cargo)
 
 
 SIM_NAO = (Opcao("sim", "sim", ("s", "yes", "claro", "uso", "tenho", "topo")),
@@ -119,8 +132,8 @@ SECOES: tuple[Secao, ...] = (
     )),
     Secao("Experiência", (
         Campo("concursos_anteriores", "Já fez concurso? Qual, de que banca, como foi?", "texto",
-              ajuda="escreva \"nunca\" se não fez"),
-        Campo("conhece_banca", "Já fez alguma prova da {BANCA}?", "simnao", SIM_NAO),
+              ajuda="escreva \"nunca\" se não fez", dono=CARGO),
+        Campo("conhece_banca", "Já fez alguma prova da {BANCA}?", "simnao", SIM_NAO, dono=CARGO),
         Campo("formacao_experiencia",
               "Sua formação e a experiência que ajuda neste cargo "
               "(ex.: vendas, banco, atendimento, TI).", "texto"),
@@ -165,7 +178,7 @@ SECOES: tuple[Secao, ...] = (
         Campo("meta", "Qual é a sua meta?", "opcao", (
             Opcao("passar-nesta", "passar nesta edição", ("passar", "aprovacao", "nesta")),
             Opcao("ganhar-base", "ganhar base para a próxima", ("base", "proxima", "treinar")),
-        )),
+        ), dono=CARGO),
         Campo("observacoes", "O que atrapalha ou ajuda o seu estudo? (sono, cansaço, "
               "ansiedade…)", "texto", obrigatorio=False, ajuda="opcional"),
     )),
@@ -183,8 +196,32 @@ SECOES: tuple[Secao, ...] = (
 )
 
 
-def campos(com_discursiva: bool = True) -> list[Campo]:
-    return [c for s in SECOES for c in s.campos if com_discursiva or not c.so_com_discursiva]
+def campos(com_discursiva: bool = True, dono: str | None = None) -> list[Campo]:
+    return [c for s in SECOES for c in s.campos
+            if (com_discursiva or not c.so_com_discursiva) and dono in (None, c.dono)]
+
+
+def _secoes(dono: str | None) -> list[Secao]:
+    """As seções com o que é do `dono` (None: todas, a ordem de sempre)."""
+    saida = []
+    for s in SECOES:
+        if s.materias:
+            if dono in (None, CARGO):
+                saida.append(s)
+            continue
+        cs = tuple(c for c in s.campos if dono in (None, c.dono))
+        if cs:
+            saida.append(Secao(s.titulo, cs))
+    return saida
+
+
+def dono_do_texto(texto: str) -> str | None:
+    """De quem é a nota: CARGO (perfil do cargo), PESSOA (perfil da pessoa) ou None — a
+    nota de antes da divisão, com tudo (questionário até a versão 2)."""
+    frente, _ = partes(texto)
+    if _frontmatter_valor(frente, "tipo") == TIPO_PERFIL_CARGO:
+        return CARGO
+    return None if _frontmatter_valor(frente, "cargo") else PESSOA
 
 
 CAMPO_POR_ID = {c.id: c for c in campos()}
@@ -212,13 +249,13 @@ def _opcoes_legiveis(c: Campo, com_valor: bool) -> str:
     return " · ".join(o.rotulo for o in c.opcoes)
 
 
-def corpo_md(meta: dict, cargo: str) -> str:
+def corpo_md(meta: dict, cargo: str, dono: str | None = None) -> str:
     """As perguntas na forma da nota do vault. Regra de layout mora no gerador."""
     ctx = _contexto(meta)
     com_disc = discursiva_presente(meta, cargo)
     linhas: list[str] = []
     n = 0
-    for s in SECOES:
+    for s in _secoes(dono):
         if s.materias:
             linhas += [f"## {s.titulo}", "",
                        "Para cada matéria: o seu **nível hoje** (0 nunca vi · 1 vi há tempo · "
@@ -279,16 +316,18 @@ def _acrescentar_campo(linhas: list[str], c: Campo, valor: str) -> None:
     linhas[i:i] = [""] + bloco[:-1] + ([] if i < len(linhas) else [""])
 
 
-def texto_para_mensagem(meta: dict, cargo: str) -> str:
+def texto_para_mensagem(meta: dict, cargo: str, dono: str | None = None) -> str:
     """O mesmo questionário, sem marcação: para mandar por mensagem a quem não usa o
-    Obsidian. A numeração é a mesma da nota — a resposta volta como "4: 10 a 15"."""
+    Obsidian. A numeração é a do `roteiro` — a resposta volta como "4: 10 a 15". Com
+    `dono=CARGO`, só o que é do cargo: quem já tem o perfil pessoal (de outro concurso)
+    não responde a rotina de novo."""
     ctx = _contexto(meta)
     com_disc = discursiva_presente(meta, cargo)
     orgao = meta.get("orgao_sigla") or meta.get("orgao") or ""
     out = [f"Questionário de estudo — {orgao} · {cargo}".strip(), "",
            "Responda cada pergunta com o número na frente (ex.: \"3: de 10 a 15 h\").", ""]
     n = 0
-    for s in SECOES:
+    for s in _secoes(dono):
         out.append(s.titulo.upper())
         if s.materias:
             out.append("Para cada matéria, diga o seu nível hoje (0 nunca vi · 1 vi há tempo · "
@@ -310,21 +349,23 @@ def texto_para_mensagem(meta: dict, cargo: str) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
-def roteiro(meta: dict, cargo: str) -> dict:
+def roteiro(meta: dict, cargo: str, dono: str | None = None) -> dict:
     """A numeração da mensagem, em dado: qual campo é a pergunta N e quais opções ela
     aceita. É o que o agente usa para transcrever a resposta que chegou por mensagem —
     a numeração muda com o cargo (sem discursiva, as perguntas dela somem)."""
     ctx = _contexto(meta)
     com_disc = discursiva_presente(meta, cargo)
     perguntas, n = [], 0
-    for c in campos(com_disc):
+    for c in campos(com_disc, dono):
         n += 1
         perguntas.append({"n": n, "campo": c.id, "pergunta": _pergunta(c, ctx), "tipo": c.tipo,
+                          "dono": c.dono,
                           "obrigatorio": c.obrigatorio,
                           "opcoes": ([{"valor": o.valor, "rotulo": o.rotulo} for o in c.opcoes]
                                      if c.tipo in ("opcao", "opcoes", "simnao") else [])})
     return {"cargo": cargo, "questionario_versao": QUESTIONARIO_VERSAO, "perguntas": perguntas,
-            "materias": materias_do_cargo(meta, cargo), "niveis": NIVEIS}
+            "materias": materias_do_cargo(meta, cargo) if dono in (None, CARGO) else [],
+            "niveis": NIVEIS}
 
 
 # --------------------------------------------------------------------------- #
@@ -515,17 +556,54 @@ def ler(texto: str) -> dict:
         if p2:
             pendencias.append({"materia": mid, "problema": p2})
 
+    dono = dono_do_texto(texto)
     return {
         "pessoa": _frontmatter_valor(frente, "pessoa"),
         "concurso": _frontmatter_valor(frente, "concurso"),
         "cargo": _frontmatter_valor(frente, "cargo"),
         "questionario_versao": _frontmatter_valor(frente, "questionario_versao"),
         "status": _frontmatter_valor(frente, "status"),
+        "dono": dono,
         "respostas": respostas,
         "materias": saida_materias,
         "pendencias": pendencias,
-        "completo": not pendencias and bool(saida_materias),
+        # o perfil da pessoa não tem tabela de matérias: ela é do cargo
+        "completo": not pendencias and (dono == PESSOA or bool(saida_materias)),
     }
+
+
+def ler_juntos(texto_pessoa: str, texto_cargo: str) -> dict:
+    """O perfil da pessoa e o do cargo lidos como um só — o formato de `ler`, que é o que
+    o planejador consome. Cada pendência diz de que nota é (`nota`)."""
+    a, b = ler(texto_pessoa), ler(texto_cargo)
+    return {
+        "pessoa": b["pessoa"] or a["pessoa"], "concurso": b["concurso"], "cargo": b["cargo"],
+        "questionario_versao": a["questionario_versao"], "status": a["status"],
+        "status_do_cargo": b["status"], "dono": None,
+        "respostas": {**a["respostas"], **b["respostas"]},
+        "materias": b["materias"],
+        "pendencias": [dict(x, nota=ARQ_PERFIL) for x in a["pendencias"]]
+        + [dict(x, nota=ARQ_PERFIL_CARGO) for x in b["pendencias"]],
+        "completo": a["completo"] and b["completo"],
+    }
+
+
+def ler_da_pessoa(pessoa_dir: Path, inscricao: dict | None = None) -> dict:
+    """O perfil inteiro de uma pessoa: o dela e o da inscrição (a única, se não for dada)."""
+    insc = inscricao or inscricao_unica(pessoa_dir)
+    return ler_juntos((pessoa_dir / ARQ_PERFIL).read_text(encoding="utf-8"),
+                      (insc["dir"] / ARQ_PERFIL_CARGO).read_text(encoding="utf-8"))
+
+
+def dividir_respostas(respostas: dict) -> dict[str, dict]:
+    """{PESSOA: respostas, CARGO: respostas} — cada resposta para a nota dona dela. Campo
+    desconhecido vai para a pessoa, onde a validação o recusa com o nome."""
+    saida = {PESSOA: {"campos": {}, "materias": {}}, CARGO: {"campos": {}, "materias": {}}}
+    for cid, v in (respostas.get("campos") or {}).items():
+        c = CAMPO_POR_ID.get(cid)
+        saida[c.dono if c else PESSOA]["campos"][cid] = v
+    saida[CARGO]["materias"] = dict(respostas.get("materias") or {})
+    return saida
 
 
 def respostas_brutas(texto: str) -> dict:
@@ -560,9 +638,15 @@ def _valor_escrito(c: Campo, valor) -> str:
     return str(valor).strip()
 
 
-def planejar_preenchimento(texto: str, respostas: dict, forcar: bool) -> tuple[str, list[dict]]:
+def planejar_preenchimento(texto: str, respostas: dict, forcar: bool,
+                           com_discursiva: bool = False) -> tuple[str, list[dict]]:
     """(texto novo, operações). Não grava. Recusa (ErroPlaneja) resposta inválida, campo
-    que o perfil não tem e matéria que a tabela não tem — antes de mudar uma linha."""
+    que o perfil não tem e matéria que a tabela não tem — antes de mudar uma linha.
+
+    Pergunta que a nota não tem é acrescentada se for desta nota (do mesmo dono). A da
+    discursiva só com `com_discursiva`: a ausência dela pode ser o cargo sem discursiva,
+    e isso não se adivinha — quem chama sabe pelo `.meta.json` do cargo."""
+    dono = dono_do_texto(texto)
     frente, corpo = partes(texto)
     try:
         referencia = date.fromisoformat(_frontmatter_valor(frente, "data")[:10])
@@ -592,8 +676,12 @@ def planejar_preenchimento(texto: str, respostas: dict, forcar: bool) -> tuple[s
             # tem a linha, e ela é acrescentada. A da discursiva, não — a ausência dela
             # pode ser o cargo sem discursiva, e isso não se adivinha.
             c = CAMPO_POR_ID.get(cid)
-            if c is None or c.so_com_discursiva:
+            if c is None or (c.so_com_discursiva and not com_discursiva):
                 erros.append(f"campo {cid!r} não existe neste perfil")
+                continue
+            if dono is not None and c.dono != dono:
+                erros.append(f"campo {cid!r} é do perfil "
+                             f"{'do cargo' if c.dono == CARGO else 'da pessoa'}, não desta nota")
                 continue
             a_acrescentar.append(cid)
         _, problema = normalizar(CAMPO_POR_ID[cid], _valor_escrito(CAMPO_POR_ID[cid], valor), referencia)
@@ -682,61 +770,112 @@ def _cmd_questionario(a) -> int:
               file=sys.stderr)
         return SAIDA_RECUSADO
     if a.json:
-        print(json.dumps(roteiro(meta, a.cargo), ensure_ascii=False, indent=2))
+        print(json.dumps(roteiro(meta, a.cargo, a.so), ensure_ascii=False, indent=2))
     else:
-        sys.stdout.write(texto_para_mensagem(meta, a.cargo))
+        sys.stdout.write(texto_para_mensagem(meta, a.cargo, a.so))
     return SAIDA_OK
 
 
 def _cmd_ler(a) -> int:
-    p = Path(a.perfil).expanduser()
+    p = Path(a.perfil).expanduser().resolve()
     try:
-        texto = p.read_text(encoding="utf-8")
+        if p.is_dir():
+            if not e_pasta_da_pessoa(p):
+                raise ErroPlaneja("pessoa_invalida", f"{p} não é a pasta de uma pessoa (_PESSOAS/{{PESSOA}}/)")
+            lido = ler_da_pessoa(p)
+        else:
+            lido = ler(p.read_text(encoding="utf-8"))
     except OSError as e:
         print(json.dumps({"erro": "perfil_ilegivel", "mensagem": str(e)}, ensure_ascii=False))
         return SAIDA_RECUSADO
-    print(json.dumps(ler(texto), ensure_ascii=False, indent=2))
+    except ErroPlaneja as e:
+        print(json.dumps(e.como_json(), ensure_ascii=False))
+        return SAIDA_RECUSADO
+    print(json.dumps(lido, ensure_ascii=False, indent=2))
     return SAIDA_OK
+
+
+def _concursos_de(nota: Path) -> Path:
+    """A pasta CONCURSOS de uma nota de perfil — a base do backup."""
+    return nota.parents[2] if e_pasta_da_pessoa(nota.parent) else nota.parents[4]
+
+
+def _alvos(p: Path, respostas: dict) -> list[tuple[Path, dict, bool]]:
+    """[(nota, respostas dela, com_discursiva)]. Uma nota: tudo vai para ela. A pasta da
+    pessoa: cada resposta para a nota dona dela — a da pessoa e a da inscrição única."""
+    if not p.is_dir():
+        return [(p, respostas, False)]
+    if not e_pasta_da_pessoa(p):
+        raise ErroPlaneja("pessoa_invalida", f"{p} não é a pasta de uma pessoa (_PESSOAS/{{PESSOA}}/)")
+    insc = inscricao_unica(p)
+    disc = discursiva_presente(ler_meta(insc["concurso_dir"]), insc["cargo"])
+    partes_ = dividir_respostas(respostas)
+    return [(p / ARQ_PERFIL, partes_[PESSOA], disc),
+            (insc["dir"] / ARQ_PERFIL_CARGO, partes_[CARGO], disc)]
 
 
 def _cmd_preencher(a) -> int:
     p = Path(a.perfil).expanduser().resolve()
     saida: dict = {"perfil": caminho_legivel(p), "aplicado": False}
+    planos: list[tuple[Path, str, str, list[dict]]] = []
     try:
         try:
-            texto = p.read_text(encoding="utf-8")
             respostas = json.loads(Path(a.respostas).expanduser().read_text(encoding="utf-8"))
         except (OSError, ValueError) as e:
             raise ErroPlaneja("entrada_ilegivel", str(e)) from e
         if not isinstance(respostas, dict):
             raise ErroPlaneja("respostas_invalidas", "o JSON de respostas tem de ser um objeto")
-        novo, ops = planejar_preenchimento(texto, respostas, a.forcar)
+        # tudo planejado antes de gravar a primeira nota: uma recusa não deixa meio feito,
+        # e a recusa diz o que há de errado nas duas notas, não só na primeira
+        invalidas = []
+        for nota, resp, disc in _alvos(p, respostas):
+            try:
+                texto = nota.read_text(encoding="utf-8")
+            except OSError as e:
+                raise ErroPlaneja("entrada_ilegivel", str(e)) from e
+            try:
+                novo, ops = planejar_preenchimento(texto, resp, a.forcar, com_discursiva=disc)
+            except ErroPlaneja as e:
+                if e.codigo != "respostas_invalidas":
+                    raise
+                invalidas.append(str(e))
+                continue
+            planos.append((nota, texto, novo, ops))
+        if invalidas:
+            raise ErroPlaneja("respostas_invalidas", "; ".join(invalidas))
+        ops = [dict(op, nota=caminho_legivel(n)) if len(planos) > 1 else op
+               for n, _, _, os_ in planos for op in os_]
         saida["operacoes"] = ops
-        concurso = p.parents[3] if len(p.parents) > 3 else p.parent
         backup_dir = (Path(a.backup_dir).expanduser() if a.backup_dir
                       else backup_dir_padrao("perfil-de-estudo"))
         if any(op["troca_resposta"] for op in ops):
-            problema = recusa_do_backup_dir(concurso, backup_dir)
+            problema = recusa_do_backup_dir(_concursos_de(planos[0][0]), backup_dir)
             if problema:
                 raise ErroPlaneja("backup_dir_recusado", f"--backup-dir {problema}")
-        if a.aplicar and novo != texto:
-            if any(op["troca_resposta"] for op in ops):
-                saida["backup"] = guardar_backup(p, concurso.parent, backup_dir.resolve())
-                saida["backup"]["backup"] = caminho_legivel(Path(saida["backup"]["backup"]))
-            gravar_atomico(p, novo)
-            saida["aplicado"] = True
+        if a.aplicar:
+            for nota, texto, novo, os_ in planos:
+                if novo == texto:
+                    continue
+                if any(op["troca_resposta"] for op in os_):
+                    b = guardar_backup(nota, _concursos_de(nota), backup_dir.resolve())
+                    b["backup"] = caminho_legivel(Path(b["backup"]))
+                    saida.setdefault("backups", []).append(b)
+                gravar_atomico(nota, novo)
+                saida["aplicado"] = True
     except ErroPlaneja as e:
         saida.update(e.como_json())
         print(json.dumps(saida, ensure_ascii=False, indent=2))
         print(f"ERRO: {e}", file=sys.stderr)
         return SAIDA_RECUSADO
 
-    depois = ler(p.read_text(encoding="utf-8") if saida["aplicado"] else novo)
+    textos = [n.read_text(encoding="utf-8") if saida["aplicado"] else novo
+              for n, _, novo, _ in planos]
+    depois = ler_juntos(*textos) if len(textos) == 2 else ler(textos[0])
     saida["pendencias_depois"] = depois["pendencias"]
     saida["completo_depois"] = depois["completo"]
-    divergiu = []
-    if saida["aplicado"] and p.read_text(encoding="utf-8") != novo:
-        divergiu.append("o arquivo gravado não é o que a simulação previu")
+    divergiu = [f"{caminho_legivel(n)}: o arquivo gravado não é o que a simulação previu"
+                for n, texto, novo, _ in planos
+                if saida["aplicado"] and novo != texto and n.read_text(encoding="utf-8") != novo]
     if divergiu:
         saida["divergiu"] = divergiu
     print(json.dumps(saida, ensure_ascii=False, indent=2))
@@ -755,12 +894,17 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--cargo", required=True)
     q.add_argument("--json", action="store_true",
                    help="em vez do texto: número da pergunta → campo e opções (para transcrever)")
+    q.add_argument("--so", choices=(PESSOA, CARGO),
+                   help="só as perguntas da pessoa ou só as do cargo (quem já tem o perfil "
+                        "pessoal, de outro concurso, responde só as do cargo)")
     q.set_defaults(func=_cmd_questionario)
     l_ = sub.add_parser("ler", help="respostas normalizadas e pendências (JSON)")
-    l_.add_argument("perfil")
+    l_.add_argument("perfil", help="uma nota de perfil, ou a pasta da pessoa (_PESSOAS/X): "
+                                   "o perfil dela e o do cargo, juntos")
     l_.set_defaults(func=_cmd_ler)
     p = sub.add_parser("preencher", help="grava respostas de um JSON (simula por padrão)")
-    p.add_argument("perfil")
+    p.add_argument("perfil", help="uma nota de perfil, ou a pasta da pessoa (_PESSOAS/X): cada "
+                                  "resposta vai para a nota dona dela")
     p.add_argument("--respostas", required=True,
                    help='JSON: {"campos": {id: valor}, "materias": {id: {"nivel": n, "gosta": "sim"}}}')
     p.add_argument("--aplicar", action="store_true", help="grava (sem ela, só simula)")

@@ -23,7 +23,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from planeja_comum import PASTA_ESTUDO, ler_meta, sem_acento   # noqa: E402
+from planeja_comum import cadeia_da_inscricao, sem_acento     # noqa: E402
 
 PASTA = "simulados"
 PASTA_BANCO = "11-BANCO-QUESTOES"
@@ -95,20 +95,14 @@ def da_pasta(pessoa_dir: Path) -> list[dict]:
     return saida
 
 
-def da_cadeia(pessoa_dir: Path) -> list[dict]:
-    """Os simulados da pessoa nesta versão do concurso e nas anteriores (`reconciliado_de`),
-    os mais antigos primeiro. Cada um leva `versao`."""
-    concurso_dir, cargo, pessoa = pessoa_dir.parents[2], pessoa_dir.parents[1].name, pessoa_dir.name
-    cadeia, vistos = [concurso_dir], {concurso_dir.name}
-    anterior = ler_meta(concurso_dir).get("reconciliado_de")
-    while isinstance(anterior, str) and anterior and anterior not in vistos:
-        vistos.add(anterior)
-        cadeia.insert(0, concurso_dir.parent / anterior)
-        anterior = ler_meta(concurso_dir.parent / anterior).get("reconciliado_de")
+def da_cadeia(inscricao_dir: Path) -> list[dict]:
+    """Os simulados da pessoa num cargo, nesta versão do concurso e nas anteriores
+    (`reconciliado_de`), os mais antigos primeiro. Cada um leva `versao`. Os simulados
+    moram na inscrição (`{CARGO}/10-ESTUDO/{PESSOA}/`), não na pasta da pessoa: são da
+    prova daquele cargo."""
     saida = []
-    for versao in cadeia:
-        d = pessoa_dir if versao == concurso_dir else versao / cargo / PASTA_ESTUDO / pessoa
-        saida += [dict(s, versao=versao.name) for s in da_pasta(d)]
+    for versao, d in cadeia_da_inscricao(inscricao_dir):
+        saida += [dict(s, versao=versao) for s in da_pasta(d)]
     return saida
 
 
