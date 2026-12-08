@@ -40,8 +40,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from planeja_comum import (                                 # noqa: E402
     ARQ_PERFIL, ARQ_PERFIL_CARGO, PASTA_PESSOAS, ErroPlaneja, backup_dir_padrao,
-    caminho_legivel, e_pasta_da_pessoa, gravar_atomico, guardar_backup, inscricao_unica,
-    partes, recusa_do_backup_dir, sem_acento, tags_do_frontmatter,
+    caminho_legivel, e_pasta_da_pessoa, gravar_atomico, guardar_backup, inscricoes_da_pessoa,
+    nome_da_inscricao, partes, recusa_do_backup_dir, rotulos_das_inscricoes, sem_acento,
+    tags_do_frontmatter,
 )
 
 SAIDA_OK, SAIDA_DIVERGIU, SAIDA_RECUSADO = 0, 1, 2
@@ -51,8 +52,8 @@ DIAS_MAX = 28
 MINUTOS_MAX = 16 * 60
 STATUS_A_RESPONDER, STATUS_RESPONDIDO = "pendente", "respondido"
 DIA_SEMANA = ("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
-CAMPOS = ("feitos", "rever", "mudou")
-OPCIONAIS = ("rever", "mudou")
+CAMPOS = ("feitos", "rever", "divisao", "mudou")
+OPCIONAIS = ("rever", "divisao", "mudou")
 
 RE_CAMPO = re.compile(r"^(?P<id>[a-z][a-z_]*)::[ \t]*(?P<valor>.*?)[ \t]*$")
 RE_DIA = re.compile(r"^\|(?P<rotulo>[^|]*?)<!--\s*dia:(?P<data>\d{4}-\d{2}-\d{2})\s*-->[ \t]*"
@@ -119,22 +120,23 @@ def descricao_item(item: dict) -> str:
     return f"{rotulo_dia(d)} — {item.get('resumo') or item.get('tipo', '')}"
 
 
-def validar_pessoa_dir(pessoa_dir: Path) -> tuple[Path, str, str]:
-    """(pasta do concurso, cargo, pessoa) — o da inscrição única — ou recusa."""
+def validar_pessoa_dir(pessoa_dir: Path) -> list[dict]:
+    """As inscrições vivas da pessoa (ao menos uma), ou recusa."""
     if not e_pasta_da_pessoa(pessoa_dir) or not (pessoa_dir / ARQ_PERFIL).exists():
         raise ErroPlaneja("pessoa_invalida",
                           f"{pessoa_dir} não é a pasta de uma pessoa ({PASTA_PESSOAS}/{{PESSOA}}/ "
                           f"com {ARQ_PERFIL}) — cadastre com iniciar_pessoa.py (a pasta antiga, "
                           "no cargo, vai para lá com migrar_pessoa.py)")
-    insc = inscricao_unica(pessoa_dir)
-    return insc["concurso_dir"], insc["cargo"], pessoa_dir.name
+    return inscricoes_da_pessoa(pessoa_dir)
 
 
 # --------------------------------------------------------------------------- #
 # geração — uma fonte só para a nota e para a mensagem
 # --------------------------------------------------------------------------- #
-def perguntas(inicio: date, fim: date, itens_anteriores: list[dict]) -> list[dict]:
-    """As perguntas, na ordem e com a numeração que a nota e a mensagem compartilham."""
+def perguntas(inicio: date, fim: date, itens_anteriores: list[dict],
+              concursos: list[str] | None = None) -> list[dict]:
+    """As perguntas, na ordem e com a numeração que a nota e a mensagem compartilham.
+    `concursos` (os rótulos, com mais de um) acrescenta a divisão do tempo."""
     ps = [{"campo": "dias", "pergunta": "Quanto tempo você tem para estudar em cada dia?",
            "ajuda": "diga o tempo — ex.: 1h30, 50 min, 0 se não der — e, se quiser, o horário"}]
     if itens_anteriores:
@@ -142,6 +144,12 @@ def perguntas(inicio: date, fim: date, itens_anteriores: list[dict]) -> list[dic
                    "ajuda": "diga os números — ex.: 1, 2, 4-6 —, \"todos\" ou \"nenhum\""})
     ps.append({"campo": "rever", "pergunta": "Algum assunto ficou difícil e você quer rever?",
                "ajuda": "opcional"})
+    if concursos and len(concursos) > 1:
+        exemplo = ", ".join(f"{c} {p}%" for c, p in zip(concursos, _exemplo_de_divisao(len(concursos))))
+        ps.append({"campo": "divisao",
+                   "pergunta": "Quer dividir o tempo entre os concursos (" + ", ".join(concursos) + ")?",
+                   "ajuda": f"opcional — ex.: {exemplo}, somando 100; em branco, o plano divide "
+                            "pelo que falta estudar em cada prova e pela data dela"})
     ps.append({"campo": "mudou", "pergunta": "Mudou alguma coisa — rotina, data da prova, "
                                              "prioridade?", "ajuda": "opcional"})
     for i, p in enumerate(ps, 1):
@@ -149,13 +157,26 @@ def perguntas(inicio: date, fim: date, itens_anteriores: list[dict]) -> list[dic
     return ps
 
 
+def _exemplo_de_divisao(n: int) -> list[int]:
+    base = [100 // n] * n
+    base[0] += 100 - sum(base)
+    return base
+
+
+def concursos_da_nota(frente: str) -> list[str]:
+    """Os rótulos dos concursos que a nota do check-in pergunta na divisão (vazio: um só)."""
+    v = _fm(frente, "divisao_entre")
+    return [x.strip() for x in v.strip("[]").split(",") if x.strip()] if v else []
+
+
 def dias_do_periodo(inicio: date, fim: date) -> list[date]:
     return [inicio + timedelta(days=i) for i in range((fim - inicio).days + 1)]
 
 
-def corpo_md(inicio: date, fim: date, itens_anteriores: list[dict], nome_anterior: str) -> str:
+def corpo_md(inicio: date, fim: date, itens_anteriores: list[dict], nome_anterior: str,
+             concursos: list[str] | None = None) -> str:
     linhas: list[str] = []
-    for p in perguntas(inicio, fim, itens_anteriores):
+    for p in perguntas(inicio, fim, itens_anteriores, concursos):
         linhas += [f"## {p['n']}. {p['pergunta']}", ""]
         if p["campo"] == "dias":
             linhas += ["Escreva o **tempo** de cada dia (ex.: `1h30`, `50 min`, `0` se não der) "
@@ -176,10 +197,11 @@ def corpo_md(inicio: date, fim: date, itens_anteriores: list[dict], nome_anterio
     return "\n".join(linhas).rstrip("\n") + "\n"
 
 
-def texto_para_mensagem(inicio: date, fim: date, itens_anteriores: list[dict]) -> str:
+def texto_para_mensagem(inicio: date, fim: date, itens_anteriores: list[dict],
+                        concursos: list[str] | None = None) -> str:
     out = [f"Check-in de estudo — {inicio:%d/%m} a {fim:%d/%m}", "",
            "Responda com o número na frente (ex.: \"1: seg 1h30 das 20h; ter 0; ...\").", ""]
-    for p in perguntas(inicio, fim, itens_anteriores):
+    for p in perguntas(inicio, fim, itens_anteriores, concursos):
         out.append(f"{p['n']}. {p['pergunta']} ({p['ajuda']})")
         if p["campo"] == "dias":
             out += [f"   - {rotulo_dia(d)}:" for d in dias_do_periodo(inicio, fim)]
@@ -190,26 +212,40 @@ def texto_para_mensagem(inicio: date, fim: date, itens_anteriores: list[dict]) -
 
 
 def nota_nova(pessoa_dir: Path, inicio: date, fim: date, hoje: date) -> tuple[str, dict | None]:
-    concurso_dir, cargo, pessoa = validar_pessoa_dir(pessoa_dir)
+    inscs = validar_pessoa_dir(pessoa_dir)
+    pessoa = pessoa_dir.name
     anterior = plano_anterior(pessoa_dir, inicio)
     itens = anterior["itens"] if anterior else []
     # as tags do concurso e do cargo estão no perfil do cargo; o da pessoa não tem
-    frente_perfil, _ = partes((inscricao_unica(pessoa_dir)["dir"] / ARQ_PERFIL_CARGO)
-                              .read_text(encoding="utf-8"))
-    tags = tags_do_frontmatter(frente_perfil)
+    tags: list[str] = []
+    for insc in inscs:
+        frente_perfil, _ = partes((insc["dir"] / ARQ_PERFIL_CARGO).read_text(encoding="utf-8"))
+        tags += [t for t in tags_do_frontmatter(frente_perfil) if t not in tags]
+    if len(inscs) == 1:
+        concurso_dir, cargo = inscs[0]["concurso_dir"], inscs[0]["cargo"]
+        de_quem = [f"concurso: {concurso_dir.name}", f"cargo: {cargo}"]
+        versao_anterior = anterior and anterior["versao"] != concurso_dir.name
+        concursos: list[str] = []
+    else:
+        nomes = [nome_da_inscricao(i) for i in inscs]
+        rotulos = rotulos_das_inscricoes(inscs)
+        concursos = list(dict.fromkeys(r.split(" · ")[0] for r in rotulos.values()))
+        de_quem = [f"inscricoes: [{', '.join(nomes)}]", f"divisao_entre: [{', '.join(concursos)}]"]
+        versao_anterior = (anterior and anterior["versao"]
+                           and anterior["versao"] not in {i["concurso_dir"].name for i in inscs})
     frente = "\n".join([
         "---", "tipo: checkin-de-estudo", f"status: {STATUS_A_RESPONDER}", f"pessoa: {pessoa}",
-        f"concurso: {concurso_dir.name}", f"cargo: {cargo}", f"inicio: {inicio.isoformat()}",
+        *de_quem, f"inicio: {inicio.isoformat()}",
         f"fim: {fim.isoformat()}", f"plano_anterior: {anterior['nome'] if anterior else ''}",
-        *([f"plano_anterior_versao: {anterior['versao']}"]
-          if anterior and anterior["versao"] != concurso_dir.name else []),
+        *([f"plano_anterior_versao: {anterior['versao']}"] if versao_anterior else []),
         f"checkin_versao: {CHECKIN_VERSAO}", f"data: {hoje.isoformat()}",
         f"data_atualizacao: {hoje.isoformat()}", "tags:", *[f"  - {t}" for t in tags], "---", "", ""])
     corpo = "\n".join([
         f"# Check-in — {pessoa} — {inicio:%d/%m} a {fim:%d/%m}", "",
         "O plano deste período é montado a partir daqui e do seu perfil. Escreva a resposta "
         "depois do `::` (ou na tabela), sem apagar os comentários: é por eles que o "
-        "planejador lê.", "", corpo_md(inicio, fim, itens, anterior["nome"] if anterior else "")])
+        "planejador lê.", "", corpo_md(inicio, fim, itens, anterior["nome"] if anterior else "",
+                                       concursos)])
     return frente + corpo, anterior
 
 
@@ -324,6 +360,7 @@ def ler(texto: str) -> dict:
         "dias": saida_dias, "feitos": feitos_ids,
         "feitos_respondido": bool(brutos.get("feitos", "").strip()),
         "rever": brutos.get("rever", "").strip(), "mudou": brutos.get("mudou", "").strip(),
+        "divisao": brutos.get("divisao", "").strip(),
         "pendencias": pendencias, "completo": not pendencias,
     }
 
@@ -481,7 +518,8 @@ def _cmd_mensagem(a) -> int:
     except (OSError, ValueError) as e:
         print(f"ERRO: {p}: {e}", file=sys.stderr)
         return SAIDA_RECUSADO
-    sys.stdout.write(texto_para_mensagem(inicio, fim, _itens_da_nota(p, frente)))
+    sys.stdout.write(texto_para_mensagem(inicio, fim, _itens_da_nota(p, frente),
+                                         concursos_da_nota(frente)))
     return SAIDA_OK
 
 

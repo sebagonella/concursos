@@ -4275,6 +4275,34 @@ def _trocar_escolha(perfil: Path, valor: str) -> None:
     perfil.write_text(texto, encoding="utf-8")
 
 
+def test_plano_de_varios_cargos_mostra_em_cada_cargo_so_o_dele():
+    """O plano e o painel de quem estuda dois concursos são um só, na pasta da pessoa
+    (concurso-planeja 0.11.0). O site de cada concurso mostra os itens daquele cargo e
+    diz onde está o resto: o item do outro concurso traz links para o conteúdo de lá, e
+    resolvidos aqui pelo nome do arquivo (`01-lingua-portuguesa`) abririam o mapa DESTE
+    concurso."""
+    if falta_para_o_estudo():
+        return
+    from fixture_concurso import _modulos_do_estudo
+    painel, tp, _ = _modulos_do_estudo()
+    import test_varios_cargos as tv                         # noqa: E402
+    with tv.dois_concursos(publicar_no_site="sim") as (raiz, c, outro, pessoa):
+        i, f = "2026-12-07", "2026-12-13"
+        ck = tp.novo_checkin(raiz, pessoa, i, f, tv._dias(i, 7, "2h"))
+        assert tp.planejar_(ck, "--aplicar")[0] == 0
+        assert tp.rodar(painel, pessoa, "--hoje", DATA_DO_BUILD, "--aplicar")[0] == 0
+        out = raiz / "site"
+        _construir_em(c, out)
+        h = (out / ESTUDO / "pessoa-a" / "index.html").read_text(encoding="utf-8")
+        texto = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h))
+        assert "junta mais de um cargo" in texto, texto[:600]
+        assert "— BB · " in texto and "— OUT · " not in texto, "item do outro concurso na página"
+        assert outro.name not in h, "link para a pasta do outro concurso"
+        # o painel leva a seção deste cargo, não a do outro
+        assert not re.search(r"<h[1-6][^>]*>[^<]*OUT · ", h), "seção do outro cargo no painel"
+        assert re.search(r"<h[1-6][^>]*>[^<]*BB · ", h), "a seção deste cargo sumiu do painel"
+
+
 def test_evolucao_da_pessoa_em_graficos_do_painel():
     """A seção Evolução desenha o que a planeja gravou no `00-PAINEL.json` v2, sem refazer
     conta: o tempo de cada dia do plano, a nota de cada simulado corrigido, o acerto por

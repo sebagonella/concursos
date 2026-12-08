@@ -588,9 +588,11 @@ def ler_juntos(texto_pessoa: str, texto_cargo: str) -> dict:
     }
 
 
-def ler_da_pessoa(pessoa_dir: Path, inscricao: dict | None = None) -> dict:
-    """O perfil inteiro de uma pessoa: o dela e o da inscrição (a única, se não for dada)."""
-    insc = inscricao or inscricao_unica(pessoa_dir)
+def ler_da_pessoa(pessoa_dir: Path, inscricao: dict | None = None,
+                  escolha: str | None = None) -> dict:
+    """O perfil inteiro de uma pessoa: o dela e o da inscrição (a dada, a que `escolha`
+    nomeia — `CONCURSO/CARGO` — ou a única)."""
+    insc = inscricao or inscricao_unica(pessoa_dir, escolha)
     return ler_juntos((pessoa_dir / ARQ_PERFIL).read_text(encoding="utf-8"),
                       (insc["dir"] / ARQ_PERFIL_CARGO).read_text(encoding="utf-8"))
 
@@ -782,7 +784,7 @@ def _cmd_ler(a) -> int:
         if p.is_dir():
             if not e_pasta_da_pessoa(p):
                 raise ErroPlaneja("pessoa_invalida", f"{p} não é a pasta de uma pessoa (_PESSOAS/{{PESSOA}}/)")
-            lido = ler_da_pessoa(p)
+            lido = ler_da_pessoa(p, escolha=a.inscricao)
         else:
             lido = ler(p.read_text(encoding="utf-8"))
     except OSError as e:
@@ -800,14 +802,15 @@ def _concursos_de(nota: Path) -> Path:
     return nota.parents[2] if e_pasta_da_pessoa(nota.parent) else nota.parents[4]
 
 
-def _alvos(p: Path, respostas: dict) -> list[tuple[Path, dict, bool]]:
+def _alvos(p: Path, respostas: dict, escolha: str | None = None) -> list[tuple[Path, dict, bool]]:
     """[(nota, respostas dela, com_discursiva)]. Uma nota: tudo vai para ela. A pasta da
-    pessoa: cada resposta para a nota dona dela — a da pessoa e a da inscrição única."""
+    pessoa: cada resposta para a nota dona dela — a da pessoa e a da inscrição (a única,
+    ou a que `escolha` nomeia: com dois cargos, adivinhar gravaria no cargo errado)."""
     if not p.is_dir():
         return [(p, respostas, False)]
     if not e_pasta_da_pessoa(p):
         raise ErroPlaneja("pessoa_invalida", f"{p} não é a pasta de uma pessoa (_PESSOAS/{{PESSOA}}/)")
-    insc = inscricao_unica(p)
+    insc = inscricao_unica(p, escolha)
     disc = discursiva_presente(ler_meta(insc["concurso_dir"]), insc["cargo"])
     partes_ = dividir_respostas(respostas)
     return [(p / ARQ_PERFIL, partes_[PESSOA], disc),
@@ -828,7 +831,7 @@ def _cmd_preencher(a) -> int:
         # tudo planejado antes de gravar a primeira nota: uma recusa não deixa meio feito,
         # e a recusa diz o que há de errado nas duas notas, não só na primeira
         invalidas = []
-        for nota, resp, disc in _alvos(p, respostas):
+        for nota, resp, disc in _alvos(p, respostas, a.inscricao):
             try:
                 texto = nota.read_text(encoding="utf-8")
             except OSError as e:
@@ -901,6 +904,7 @@ def main(argv: list[str] | None = None) -> int:
     l_ = sub.add_parser("ler", help="respostas normalizadas e pendências (JSON)")
     l_.add_argument("perfil", help="uma nota de perfil, ou a pasta da pessoa (_PESSOAS/X): "
                                    "o perfil dela e o do cargo, juntos")
+    l_.add_argument("--inscricao", help="CONCURSO/CARGO, com a pasta da pessoa inscrita em mais de um")
     l_.set_defaults(func=_cmd_ler)
     p = sub.add_parser("preencher", help="grava respostas de um JSON (simula por padrão)")
     p.add_argument("perfil", help="uma nota de perfil, ou a pasta da pessoa (_PESSOAS/X): cada "
@@ -911,6 +915,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--forcar", action="store_true",
                    help="troca resposta já dada (a versão anterior vai para o backup)")
     p.add_argument("--backup-dir", help="padrão: ~/.local/share/concursos/backup/<data>-perfil-de-estudo")
+    p.add_argument("--inscricao", help="CONCURSO/CARGO, com a pasta da pessoa inscrita em mais de um: "
+                                       "o perfil do cargo que recebe as respostas do cargo")
     p.set_defaults(func=_cmd_preencher)
     a = ap.parse_args(argv)
     return a.func(a)

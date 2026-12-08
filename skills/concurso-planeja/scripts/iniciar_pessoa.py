@@ -143,9 +143,10 @@ def main(argv: list[str] | None = None) -> int:
                   if (i["concurso_dir"], i["cargo"]) != (concurso, a.cargo)]
         if outras:
             saida["avisos"].append(
-                f"{pessoa} já está inscrita em {', '.join(outras)}: o plano que reparte o tempo "
-                "entre vários cargos ainda não existe, e o planejar.py recusa (varios_cargos) "
-                "até lá")
+                f"{pessoa} já está inscrita em {', '.join(outras)}: o check-in e o plano passam a "
+                "juntar os cargos e repartir o tempo entre eles. Responda só as perguntas do "
+                "cargo (perfil.py questionario --so cargo) e grave na inscrição nova "
+                "(perfil.py preencher <pasta da pessoa> --inscricao CONCURSO/CARGO)")
 
         vizinhanca = tags_da_vizinhanca(cargo_dir)
         if not any(t.startswith("concurso/") for t in vizinhanca):

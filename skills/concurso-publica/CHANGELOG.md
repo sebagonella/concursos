@@ -2,6 +2,18 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.33.1] - 2026-12-08
+
+### Corrigido
+- O plano e o painel de quem estuda mais de um cargo (concurso-planeja 0.11.0) são um só,
+  na pasta da pessoa. A página de estudo de cada cargo passa a mostrar só os itens do
+  plano daquele cargo (e a revisão pedida, que não é de cargo nenhum), com uma linha
+  dizendo quantos ficaram de fora e de quais concursos; do painel, o tempo e a seção do
+  cargo, e as barras e os simulados da inscrição dele (`inscricoes` do `00-PAINEL.json`).
+  Sem isso, o item do outro concurso iria para a página com links que, resolvidos pelo
+  nome do arquivo, abririam o mapa deste concurso. Teste:
+  `test_plano_de_varios_cargos_mostra_em_cada_cargo_so_o_dele`.
+
 ## [0.33.0] - 2026-12-08
 
 ### Alterado

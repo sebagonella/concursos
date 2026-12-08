@@ -38,7 +38,8 @@ import checkin as ck                                        # noqa: E402
 import continuidade                                         # noqa: E402
 import simulados as sm                                      # noqa: E402
 from planeja_comum import (                                 # noqa: E402
-    cadeia_da_inscricao, inscricao_unica, pasta_da_inscricao,
+    cadeia_da_inscricao, inscricao_unica, inscricoes, ler_meta, materias_do_cargo,
+    pasta_da_inscricao,
 )
 
 RE_ITEM_DO_PLANO = re.compile(
@@ -89,14 +90,18 @@ def historico(pessoa_dir: Path, antes_de: date | None = None,
     for p in planos if planos is not None else ck.planos_da_pessoa(pessoa_dir):
         if antes_de is not None and p["inicio"] >= antes_de:
             continue
-        insc = pasta_da_inscricao(concursos_dir / p["concurso"], p["cargo"], pessoa_dir.name)
-        if insc not in corrigidos_de:
-            corrigidos_de[insc] = {s["id"]: s for s in sm.da_pasta(insc) if s["resultado"] is not None}
-        corrigidos = corrigidos_de[insc]
         marcas = marcas_do_plano(p["md"])
         if not p["md"].exists():
             avisos.append(f"planos/{p['nome']}.md não existe: as caixas dele não podem ser lidas")
         for it in p["itens"]:
+            # o plano de vários cargos diz em cada item de que concurso e cargo ele é; o de
+            # um cargo só, no topo
+            versao, cargo = it.get("concurso") or p["concurso"], it.get("cargo") or p["cargo"]
+            insc = pasta_da_inscricao(concursos_dir / versao, cargo, pessoa_dir.name)
+            if insc not in corrigidos_de:
+                corrigidos_de[insc] = {s["id"]: s for s in sm.da_pasta(insc)
+                                       if s["resultado"] is not None}
+            corrigidos = corrigidos_de[insc]
             m = marcas.get(it["id"])
             if m is None and p["md"].exists() and it["id"] not in pelo_checkin:
                 avisos.append(f"planos/{p['nome']}: o item {it['id']} sumiu do .md "
@@ -111,29 +116,54 @@ def historico(pessoa_dir: Path, antes_de: date | None = None,
                 feito_em = date.fromisoformat(quando) if quando else date.fromisoformat(it["data"])
             except ValueError:
                 feito_em = date.fromisoformat(it["data"])
-            itens.append(dict(it, plano=p["nome"], versao=p["concurso"], feito=feito,
-                              feito_em=feito_em if feito else None))
+            itens.append(dict(it, plano=p["nome"], versao=versao, cargo_do_item=cargo,
+                              feito=feito, feito_em=feito_em if feito else None))
     return itens, avisos
 
 
-def historico_da_cadeia(pessoa_dir: Path, antes_de: date | None = None
-                        ) -> tuple[list[dict], list[str]]:
-    """O histórico da pessoa na inscrição viva: os planos da versão viva do concurso e das
-    anteriores (`reconciliado_de`), os mais antigos primeiro, com o das anteriores na
-    língua da viva. Cada item leva `versao` (o concurso do plano)."""
-    insc = inscricao_unica(pessoa_dir)
+def historico_da_cadeia(pessoa_dir: Path, antes_de: date | None = None,
+                        insc: dict | None = None) -> tuple[list[dict], list[str]]:
+    """O histórico da pessoa numa inscrição viva (a única, se não for dada): os planos da
+    versão viva do concurso e das anteriores (`reconciliado_de`), os mais antigos
+    primeiro, com o das anteriores na língua da viva. Cada item leva `versao` (o
+    concurso do item) e `cargo_do_item`.
+
+    O estudo e a revisão contam de qualquer cargo do MESMO concurso: o `materia_id` é
+    único no `.meta.json`, então a unidade de uma matéria do `_COMUM` tem a mesma chave
+    nos cargos, e foi estudada uma vez só. Simulado, correção e discursiva são do cargo.
+    Entre concursos nada se compartilha (a equivalência é a fase 5c)."""
+    insc = insc or inscricao_unica(pessoa_dir)
     concurso_dir, cargo = insc["concurso_dir"], insc["cargo"]
     atual = concurso_dir.name
     versoes = [v for v, _ in cadeia_da_inscricao(insc["dir"])]
+    # o que é de alguma inscrição viva da pessoa não é "de fora": no plano de vários
+    # cargos, os itens do outro concurso são esperados
+    conhecidos = {(v, i["cargo"]) for i in inscricoes(pessoa_dir)
+                  for v, _ in cadeia_da_inscricao(i["dir"])}
     planos, avisos = [], []
     for p in ck.planos_da_pessoa(pessoa_dir):
-        if p["concurso"] in versoes and p["cargo"] == cargo:
+        pares = {(it.get("concurso") or p["concurso"], it.get("cargo") or p["cargo"])
+                 for it in p["itens"]} or {(p["concurso"], p["cargo"])}
+        do_concurso = any(v in versoes for v, _ in pares)
+        if do_concurso:
             planos.append(p)
+        if any(par in conhecidos for par in pares):
+            continue
+        if do_concurso:
+            avisos.append(f"planos/{p['nome']} é de {p['concurso'] or '?'}/{p['cargo'] or '?'}, "
+                          f"cargo em que a pessoa não está inscrita: só o estudo e as revisões "
+                          f"dele contam em {atual}/{cargo} (o concurso é o mesmo)")
         else:
             avisos.append(f"planos/{p['nome']} é de {p['concurso'] or '?'}/{p['cargo'] or '?'}, "
                           f"fora da inscrição {atual}/{cargo}: fica de fora do histórico")
     its_todos, avs = historico(pessoa_dir, antes_de, planos)
     avisos += avs
+    # de outro cargo do mesmo concurso, só o estudo das matérias que este cargo também
+    # tem: a do outro cargo não é deste, e lida aqui viraria "unidade que sumiu"
+    mids = {m["materia_id"] for m in materias_do_cargo(ler_meta(concurso_dir), cargo)}
+    its_todos = [i for i in its_todos if i["versao"] in versoes
+                 and (i["cargo_do_item"] == cargo
+                      or (i.get("tipo") in ("estudo", "revisao") and i.get("materia_id") in mids))]
     equivalencias = (continuidade.ler(concurso_dir, cargo) or {}).get("de") or {}
     itens = []
     for versao in versoes:

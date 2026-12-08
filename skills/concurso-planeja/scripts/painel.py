@@ -56,8 +56,9 @@ import progresso                                            # noqa: E402
 import simulados as sm                                      # noqa: E402
 from planeja_comum import (                                 # noqa: E402
     ARQ_PERFIL, ARQ_PERFIL_CARGO, ErroPlaneja, backup_dir_padrao, caminho_legivel,
-    gravar_atomico, guardar_backup, inscricao_unica, ler_meta, nome_do_cargo, partes,
-    recusa_do_backup_dir, tags_do_frontmatter,
+    discursiva_presente, gravar_atomico, guardar_backup, ler_meta, nome_da_inscricao,
+    nome_do_cargo, partes,
+    recusa_do_backup_dir, rotulos_das_inscricoes, tags_do_frontmatter,
 )
 
 SAIDA_OK, SAIDA_RECUSADO = 0, 2
@@ -127,18 +128,42 @@ def _por_dia(its: list[dict], declarado: dict[str, int] | None) -> list[dict]:
 # cálculo
 # --------------------------------------------------------------------------- #
 def montar(pessoa_dir: Path, hoje: date) -> dict:
-    concurso_dir, cargo, pessoa = ck.validar_pessoa_dir(pessoa_dir)
-    insc = inscricao_unica(pessoa_dir)
-    meta = ler_meta(concurso_dir)
-    texto_pc = (insc["dir"] / ARQ_PERFIL_CARGO).read_text(encoding="utf-8")
-    perfil = pf.ler_juntos((pessoa_dir / ARQ_PERFIL).read_text(encoding="utf-8"), texto_pc)
-    hist, avisos = progresso.historico_da_cadeia(pessoa_dir)
-    matriz = conteudo.matriz_do_cargo(meta, cargo)
-    materias = (matriz or {}).get("materias") or []
-    uns, av = conteudo.unidades(concurso_dir, cargo, materias) if materias else ({}, [])
-    avisos += av
+    """O painel da pessoa. Com uma inscrição, o de sempre; com várias (fase 5b), o tempo
+    uma vez só — o dia é um — e matérias, simulados e discursiva de cada inscrição."""
+    inscs = ck.validar_pessoa_dir(pessoa_dir)
+    if len(inscs) == 1:
+        return _montar_um(pessoa_dir, inscs[0], hoje)
+    rotulos = rotulos_das_inscricoes(inscs)
+    partes_ = []
+    for insc in inscs:
+        x = _montar_um(pessoa_dir, insc, hoje)
+        x["rotulo"] = rotulos[nome_da_inscricao(insc)]
+        partes_.append(x)
+    # o tempo é da pessoa: cada item uma vez, de qualquer inscrição
+    vistos, hist = set(), []
+    for x in partes_:
+        for it in x["hist"]:
+            if (it["plano"], it["id"]) not in vistos:
+                vistos.add((it["plano"], it["id"]))
+                hist.append(it)
+    hist.sort(key=lambda it: (it["plano"], it["data"], int(it["id"].rsplit(".", 1)[1])))
+    periodos = _periodos(pessoa_dir, hist)
+    lacunas: list[str] = []
+    for x in partes_:
+        lacunas += [f"{x['rotulo']}: {l}" for l in x["_lacunas"]["materias"]]
+    lacunas += _lacunas_do_tempo(hist, periodos, hoje)
+    for x in partes_:
+        lacunas += [f"{x['rotulo']}: {l}" for l in x["_lacunas"]["simulados"]]
+    avisos, tags = [], []
+    for x in partes_:
+        avisos += [a for a in x["avisos"] if a not in avisos]
+        tags += [t for t in x["tags"] if t not in tags]
+    return {"varios": True, "pessoa": pessoa_dir.name, "hoje": hoje, "inscricoes": partes_,
+            "concurso_dir": partes_[0]["concurso_dir"], "periodos": periodos, "lacunas": lacunas,
+            "fase": None, "avisos": avisos, "tags": tags}
 
-    # tempo, por plano
+
+def _periodos(pessoa_dir: Path, hist: list[dict]) -> list[dict]:
     periodos: list[dict] = []
     for chave in dict.fromkeys((it["versao"], it["plano"]) for it in hist):
         its = [it for it in hist if (it["versao"], it["plano"]) == chave]
@@ -153,6 +178,59 @@ def montar(pessoa_dir: Path, hoje: date) -> dict:
             "feitos": [it["id"] for it in its if it["feito"]],
             "fim": max(it["data"] for it in its)})
     periodos.sort(key=lambda p: p["plano"])
+    # no plano de vários cargos, os itens de um plano têm versões diferentes: um período
+    if len({p["plano"] for p in periodos}) < len(periodos):
+        juntos: dict[str, dict] = {}
+        for per in periodos:
+            j = juntos.get(per["plano"])
+            if j is None:
+                juntos[per["plano"]] = dict(per, versao="")
+                continue
+            for k in ("planejado", "feito", "itens", "itens_feitos"):
+                j[k] += per[k]
+            j["feitos"] = j["feitos"] + per["feitos"]
+            j["fim"] = max(j["fim"], per["fim"])
+            j["por_dia"] = _por_dia([it for it in hist if it["plano"] == per["plano"]],
+                                    _declarado(pessoa_dir, per["plano"]))
+        periodos = sorted(juntos.values(), key=lambda p: p["plano"])
+    return periodos
+
+
+def _lacunas_do_tempo(hist: list[dict], periodos: list[dict], hoje: date) -> list[str]:
+    lacunas: list[str] = []
+    if not hist:
+        return lacunas
+    ult = periodos[-1]
+    em_curso = date.fromisoformat(ult["fim"]) >= hoje
+    p_ini, p_fim = ult["plano"].split("--")
+    txt = (f"plano mais recente ({_dm(p_ini)} a {_dm(p_fim)}): {ult['itens_feitos']} de "
+           f"{ult['itens']} itens feitos")
+    if not em_curso and ult["itens_feitos"] < ult["itens"]:
+        txt += " — o que ficou sem marcar volta no próximo plano, de onde parou"
+    elif em_curso:
+        txt += " (em curso)"
+    lacunas.append(txt)
+    rev_nao = [it for it in hist if it.get("tipo") == "revisao" and not it["feito"]
+               and date.fromisoformat(it["data"]) < hoje]
+    if rev_nao:
+        lacunas.append(f"{len(rev_nao)} revisão(ões) planejada(s) e não feita(s): a atrasada "
+                       "é absorvida pela etapa seguinte, nunca acumula")
+    return lacunas
+
+
+def _montar_um(pessoa_dir: Path, insc: dict, hoje: date) -> dict:
+    concurso_dir, cargo, pessoa = insc["concurso_dir"], insc["cargo"], pessoa_dir.name
+    meta = ler_meta(concurso_dir)
+    texto_pc = (insc["dir"] / ARQ_PERFIL_CARGO).read_text(encoding="utf-8")
+    perfil = pf.ler_juntos((pessoa_dir / ARQ_PERFIL).read_text(encoding="utf-8"), texto_pc)
+    hist, avisos = progresso.historico_da_cadeia(pessoa_dir, insc=insc)
+    matriz = conteudo.matriz_do_cargo(meta, cargo)
+    materias = (matriz or {}).get("materias") or []
+    uns, av = conteudo.unidades(concurso_dir, cargo, materias) if materias else ({}, [])
+    avisos += av
+
+    # tempo, por plano
+    periodos = _periodos(pessoa_dir, hist)
 
     # por matéria, na língua do conteúdo de hoje (as mesmas regras do planejar.py)
     chaves = {u["chave"] for d in uns.values() for u in d["unidades"]}
@@ -179,51 +257,41 @@ def montar(pessoa_dir: Path, hoje: date) -> dict:
             "unidades": len(unidades),
             "ultimo_estudo": max((it["feito_em"] for it in estudos), default=None)})
 
+    # simulado e discursiva são do cargo; o estudo de outro cargo do mesmo concurso entra
+    # no histórico desta inscrição, mas o simulado dele não
     simulados = [it for it in hist if it.get("tipo") == "simulado"]
     discursivas = [it for it in hist if it.get("tipo") == "discursiva"]
     sims = sm.da_cadeia(insc["dir"])
     desempenho = desempenho_nos_simulados(concurso_dir, sims)
 
-    lacunas: list[str] = []
+    lac = {"materias": [], "simulados": []}
     if hist:
         sem = [m["materia"] for m in por_materia if not m["sessoes_feitas"]]
         if sem:
-            lacunas.append("matérias da prova sem nenhuma sessão de estudo feita: "
-                           + ", ".join(sem))
-        ult = periodos[-1]
-        em_curso = date.fromisoformat(ult["fim"]) >= hoje
-        p_ini, p_fim = ult["plano"].split("--")
-        txt = (f"plano mais recente ({_dm(p_ini)} a {_dm(p_fim)}): {ult['itens_feitos']} de "
-               f"{ult['itens']} itens feitos")
-        if not em_curso and ult["itens_feitos"] < ult["itens"]:
-            txt += " — o que ficou sem marcar volta no próximo plano, de onde parou"
-        elif em_curso:
-            txt += " (em curso)"
-        lacunas.append(txt)
-        rev_nao = [it for it in hist if it.get("tipo") == "revisao" and not it["feito"]
-                   and date.fromisoformat(it["data"]) < hoje]
-        if rev_nao:
-            lacunas.append(f"{len(rev_nao)} revisão(ões) planejada(s) e não feita(s): a atrasada "
-                           "é absorvida pela etapa seguinte, nunca acumula")
+            lac["materias"].append("matérias da prova sem nenhuma sessão de estudo feita: "
+                                   + ", ".join(sem))
     for x in sims:
         if x["resultado"] is None:
             quando = f" em {x['criado_em']:%d/%m}" if x["criado_em"] else ""
-            lacunas.append(f"{x['id']} montado{quando} e ainda não corrigido (concurso-simula)")
+            lac["simulados"].append(f"{x['id']} montado{quando} e ainda não corrigido (concurso-simula)")
             continue
         if x["sem_causa"]:
-            lacunas.append(f"{x['id']}: {len(x['sem_causa'])} erro(s) ou branco(s) sem a causa anotada "
-                           "no resultado — é ela que diz se o remédio é estudar, ler ou treinar prova")
+            lac["simulados"].append(
+                f"{x['id']}: {len(x['sem_causa'])} erro(s) ou branco(s) sem a causa anotada "
+                "no resultado — é ela que diz se o remédio é estudar, ler ou treinar prova")
         for c in x["causas_invalidas"]:
-            lacunas.append(f"{x['id']}, questão {c['questao']}: \"{c['texto']}\" não é uma das causas "
-                           f"({', '.join(sm.CAUSAS)})")
+            lac["simulados"].append(f"{x['id']}, questão {c['questao']}: \"{c['texto']}\" não é uma "
+                                    f"das causas ({', '.join(sm.CAUSAS)})")
+    lacunas = lac["materias"] + _lacunas_do_tempo(hist, periodos, hoje) + lac["simulados"]
 
     comeco = min([date.fromisoformat(it["data"]) for it in hist] + [hoje])
     fase, avisos_fase = fs.fase_do_periodo(meta, comeco, hoje, hoje)
     frente_pf, _ = partes(texto_pc)       # as tags do concurso e do cargo
-    return {"concurso_dir": concurso_dir, "cargo": cargo, "pessoa": pessoa, "meta": meta,
-            "hoje": hoje, "matriz": matriz, "periodos": periodos, "por_materia": por_materia,
-            "simulados": simulados, "sims": sims, "desempenho": desempenho,
-            "discursivas": discursivas, "lacunas": lacunas,
+    return {"varios": False, "concurso_dir": concurso_dir, "cargo": cargo, "pessoa": pessoa,
+            "meta": meta, "hoje": hoje, "matriz": matriz, "periodos": periodos,
+            "por_materia": por_materia, "simulados": simulados, "sims": sims,
+            "desempenho": desempenho, "discursivas": discursivas, "lacunas": lacunas,
+            "_lacunas": lac, "hist": hist,
             "fase": fase, "avisos": avisos + avisos_fase, "tags": tags_do_frontmatter(frente_pf)}
 
 
@@ -288,18 +356,51 @@ def _prova(meta: dict, hoje: date, fase: dict | None) -> str:
     return txt
 
 
+AVISO_GERADO = ("Gerado pelo `painel.py` a partir dos planos e dos check-ins, a cada plano novo. Não "
+                "edite: o que for escrito aqui à mão faz o próximo painel parar e pedir confirmação.")
+
+
 def corpo_md(p: dict) -> str:
+    if p.get("varios"):
+        return _corpo_varios(p)
     hoje = p["hoje"]
     orgao = p["meta"].get("orgao_sigla") or p["concurso_dir"].name
     out = [f"# Painel de estudo — {p['pessoa']}", "",
            f"> {orgao} · {nome_do_cargo(p['meta'], p['cargo'])} · "
            f"{_prova(p['meta'], hoje, p['fase'])} · atualizado em {hoje:%d/%m/%Y}", "",
-           "Gerado pelo `painel.py` a partir dos planos e dos check-ins, a cada plano novo. Não "
-           "edite: o que for escrito aqui à mão faz o próximo painel parar e pedir confirmação.",
-           ""]
+           AVISO_GERADO, ""]
     if not p["periodos"]:
         out += ["Ainda não há plano: o painel se enche a partir do primeiro.", ""]
-    out += ["## Tempo", ""]
+    out += _tempo_md(p, p["concurso_dir"].name)
+    out += _secoes_do_cargo(p, "##")
+    if p["lacunas"]:
+        out += ["## Lacunas", ""] + [f"- {l}" for l in p["lacunas"]] + [""]
+    return "\n".join(out).rstrip("\n") + "\n"
+
+
+def _corpo_varios(p: dict) -> str:
+    hoje = p["hoje"]
+    out = [f"# Painel de estudo — {p['pessoa']}", "",
+           f"> {len(p['inscricoes'])} cargos · atualizado em {hoje:%d/%m/%Y}", ">"]
+    for x in p["inscricoes"]:
+        out.append(f"> - {x['rotulo']} · {nome_do_cargo(x['meta'], x['cargo'])} · "
+                   f"{_prova(x['meta'], hoje, x['fase'])}")
+    out += ["", AVISO_GERADO, ""]
+    if not p["periodos"]:
+        out += ["Ainda não há plano: o painel se enche a partir do primeiro.", ""]
+    out += _tempo_md(p, None)
+    for x in p["inscricoes"]:
+        out += [f"## {x['rotulo']} · {nome_do_cargo(x['meta'], x['cargo'])}", ""]
+        out += _secoes_do_cargo(x, "###")
+    if p["lacunas"]:
+        out += ["## Lacunas", ""] + [f"- {l}" for l in p["lacunas"]] + [""]
+    return "\n".join(out).rstrip("\n") + "\n"
+
+
+def _tempo_md(p: dict, concurso: str | None) -> list[str]:
+    """A tabela do tempo. `concurso` é o da inscrição única: o período de outra versão
+    leva o nome dela; no painel de vários cargos (None), o período é um só."""
+    out = ["## Tempo", ""]
     if p["periodos"]:
         out += ["| Período | Declarado no check-in | Planejado | Feito | Feito do planejado |",
                 "|---|---|---|---|---|"]
@@ -307,7 +408,7 @@ def corpo_md(p: dict) -> str:
         for per in p["periodos"]:
             ini, fim = per["plano"].split("--")
             rot = f"{_dm(ini)} a {_dm(fim)}"
-            if per["versao"] != p["concurso_dir"].name:
+            if concurso is not None and per["versao"] != concurso:
                 rot += f" ({per['versao']})"
             dec = per["declarado"]
             t_dec += dec or 0
@@ -320,7 +421,13 @@ def corpo_md(p: dict) -> str:
                 f"{_pct(t_fei, t_pla)} |", ""]
     else:
         out += ["Nenhum período planejado.", ""]
-    out += ["## Por matéria", ""]
+    return out
+
+
+def _secoes_do_cargo(p: dict, h: str) -> list[str]:
+    """Matérias, simulados e discursiva de UMA inscrição, com títulos de nível `h`."""
+    hoje = p["hoje"]
+    out = [f"{h} Por matéria", ""]
     if p["matriz"] is None:
         out += ["Sem a matriz da prova do cargo no `.meta.json`: grave com a concurso-prep "
                 "(`matriz_prova.py`).", ""]
@@ -334,27 +441,27 @@ def corpo_md(p: dict) -> str:
                        f"{m['sessoes_feitas']} | {m['unidades_estudadas']} de {m['unidades']} | "
                        f"{m['revisoes_feitas']} | {ult} |")
         out.append("")
-    out += ["## Simulados", ""]
-    out += _simulados_md(p)
+    out += [f"{h} Simulados", ""]
+    out += _simulados_md(p, h + "#")
     if p["simulados"]:
-        out += ["### Nos planos", "", "| Planejado para | Simulado | Situação |", "|---|---|---|"]
+        out += [f"{h}# Nos planos", "", "| Planejado para | Simulado | Situação |", "|---|---|---|"]
         for it in p["simulados"]:
             qual = it.get("simulado") or it.get("prova") or "a montar"
             out.append(f"| {_dm(it['data'])} | {qual} | {_situacao(it, hoje)} |")
         out.append("")
     elif not p["sims"]:
         out += ["Nenhum simulado planejado ainda.", ""]
-    out += ["## Discursiva", ""]
+    out += [f"{h} Discursiva", ""]
     if p["discursivas"]:
         out += ["| Planejada para | Tema | Situação |", "|---|---|---|"]
         for it in p["discursivas"]:
             out.append(f"| {_dm(it['data'])} | {it.get('tema') or '—'} | {_situacao(it, hoje, True)} |")
         out.append("")
-    else:
+    elif discursiva_presente(p["meta"], p["cargo"]) or not p.get("rotulo"):
         out += ["Nenhuma discursiva planejada ainda.", ""]
-    if p["lacunas"]:
-        out += ["## Lacunas", ""] + [f"- {l}" for l in p["lacunas"]] + [""]
-    return "\n".join(out).rstrip("\n") + "\n"
+    else:
+        out += ["O cargo não tem prova discursiva.", ""]
+    return out
 
 
 def _sim_nao(r: dict) -> str:
@@ -363,7 +470,7 @@ def _sim_nao(r: dict) -> str:
     return txt + (" (indicativo)" if v is not None and r.get("indicativo") else "")
 
 
-def _simulados_md(p: dict) -> list[str]:
+def _simulados_md(p: dict, h: str = "###") -> list[str]:
     sims, d = p["sims"], p["desempenho"]
     if not sims:
         return []
@@ -388,7 +495,7 @@ def _simulados_md(p: dict) -> list[str]:
     out.append("")
     if not d["corrigidos"]:
         return out
-    out += ["### Por matéria, nos simulados", "", "| Matéria | Questões | Acertos | No último |",
+    out += [f"{h} Por matéria, nos simulados", "", "| Matéria | Questões | Acertos | No último |",
             "|---|---|---|---|"]
     for m in d["materias"]:
         ult = f"{fmt_num(m['ultimo'])}%" if m["ultimo"] is not None else "—"
@@ -397,7 +504,7 @@ def _simulados_md(p: dict) -> list[str]:
     out.append("")
     if d["topicos"]:
         mais = d["topicos_a_rever"] - len(d["topicos"])
-        out += ["### Tópicos a rever", "",
+        out += [f"{h} Tópicos a rever", "",
                 "Os tópicos do mapa com mais erros e brancos nos simulados"
                 + (f" (os {len(d['topicos'])} primeiros de {d['topicos_a_rever']})" if mais > 0 else "")
                 + ".", "", "| Matéria | Tópico | Erros e brancos | Questões | Em |", "|---|---|---|---|---|"]
@@ -413,7 +520,7 @@ def _simulados_md(p: dict) -> list[str]:
     cs = d["causas"]
     total = sum(cs.values()) + d["sem_causa"]
     if total:
-        out += ["### Causas dos erros", "",
+        out += [f"{h} Causas dos erros", "",
                 " · ".join(f"{k}: {v}" for k, v in cs.items()) + f" · sem causa: {d['sem_causa']}", "",
                 "Conteúdo pede estudo do tópico; interpretação, ler o enunciado com mais cuidado; "
                 "distração e tempo, treino de prova.", ""]
@@ -422,8 +529,12 @@ def _simulados_md(p: dict) -> list[str]:
 
 def nota(p: dict) -> str:
     corpo = corpo_md(p)
-    frente = ["---", f"tipo: {TIPO_NOTA}", f"pessoa: {p['pessoa']}",
-              f"concurso: {p['concurso_dir'].name}", f"cargo: {p['cargo']}",
+    if p.get("varios"):
+        de_quem = ["inscricoes: [" + ", ".join(f"{x['concurso_dir'].name}/{x['cargo']}"
+                                                for x in p["inscricoes"]) + "]"]
+    else:
+        de_quem = [f"concurso: {p['concurso_dir'].name}", f"cargo: {p['cargo']}"]
+    frente = ["---", f"tipo: {TIPO_NOTA}", f"pessoa: {p['pessoa']}", *de_quem,
               f"data: {p['hoje'].isoformat()}", "gerado_por: painel.py",
               f"conteudo_sha256: {_sha_corpo(corpo)}", "tags:",
               *[f"  - {t}" for t in p["tags"]], "---", "", ""]
@@ -448,9 +559,47 @@ def _simulado_em_dado(x: dict) -> dict:
             "causas": causas, "sem_causa": len(x["sem_causa"])}
 
 
+def _por_materia_em_dado(p: dict) -> list[dict] | None:
+    def _iso(d):
+        return d.isoformat() if d else None
+    return None if p["matriz"] is None else [
+        {"materia_id": m["materia_id"], "materia": m["materia"], "pontos": m["pontos"],
+         "nivel": m["nivel"], "unidades": m["unidades"],
+         "unidades_estudadas": m["unidades_estudadas"],
+         "sessoes_feitas": m["sessoes_feitas"], "revisoes_feitas": m["revisoes_feitas"],
+         "ultimo_estudo": _iso(m["ultimo_estudo"])}
+        for m in p["por_materia"]]
+
+
+def _periodos_em_dado(p: dict) -> list[dict]:
+    return [{"plano": per["plano"], "versao": per["versao"],
+             "inicio": per["plano"].split("--")[0], "fim": per["plano"].split("--")[1],
+             "declarado_min": per["declarado"], "planejado_min": per["planejado"],
+             "feito_min": per["feito"], "itens": per["itens"],
+             "itens_feitos": per["itens_feitos"], "feitos": per["feitos"],
+             "por_dia": per["por_dia"]}
+            for per in p["periodos"]]
+
+
 def dados(p: dict) -> dict:
     """Os números do painel, em dado: o contrato que a página de estudo do site lê. Só o
-    que a nota já mostra — nada do perfil além do nível que ela também traz."""
+    que a nota já mostra — nada do perfil além do nível que ela também traz.
+
+    Com vários cargos, `concurso`, `cargo`, `simulados` e `por_materia` do topo ficam
+    vazios: o tempo (`periodos`) é da pessoa, e o resto vem em `inscricoes`, um por cargo
+    — o site da inscrição pega o dela."""
+    if p.get("varios"):
+        return {
+            "tipo": TIPO_DADOS, "versao": DADOS_VERSAO, "gerado_por": "painel.py",
+            "pessoa": p["pessoa"], "concurso": None, "cargo": None,
+            "data": p["hoje"].isoformat(),
+            "periodos": _periodos_em_dado(p), "simulados": [], "por_materia": None,
+            "inscricoes": [{"concurso": x["concurso_dir"].name, "cargo": x["cargo"],
+                            "rotulo": x["rotulo"],
+                            "simulados": [_simulado_em_dado(s) for s in x["sims"] if s["resultado"]],
+                            "por_materia": _por_materia_em_dado(x)}
+                           for x in p["inscricoes"]],
+        }
     def _iso(d):
         return d.isoformat() if d else None
     return {
@@ -505,8 +654,14 @@ def main(argv: list[str] | None = None) -> int:
         p = montar(pessoa_dir, hoje)
         destino = pessoa_dir / ARQ_PAINEL
         conteudo_novo = nota(p)
-        saida.update({"pessoa": p["pessoa"], "concurso": p["concurso_dir"].name,
-                      "cargo": p["cargo"], "painel": caminho_legivel(destino)})
+        if p.get("varios"):
+            saida.update({"pessoa": p["pessoa"],
+                          "inscricoes": [f"{x['concurso_dir'].name}/{x['cargo']}"
+                                         for x in p["inscricoes"]],
+                          "painel": caminho_legivel(destino)})
+        else:
+            saida.update({"pessoa": p["pessoa"], "concurso": p["concurso_dir"].name,
+                          "cargo": p["cargo"], "painel": caminho_legivel(destino)})
         if not destino.exists():
             saida["status"] = "CRIAR"
         else:

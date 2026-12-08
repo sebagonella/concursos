@@ -193,22 +193,59 @@ def inscricoes(pessoa_dir: Path, so_vivas: bool = True) -> list[dict]:
     return saida
 
 
-def inscricao_unica(pessoa_dir: Path) -> dict:
-    """A inscrição da pessoa, ou recusa. Mais de uma é o plano de vários cargos (fase 5b
-    do ADR), que ainda não existe: planejar só um deles contaria o tempo do dia duas
-    vezes, e é exatamente o que a pasta própria veio impedir."""
+def inscricoes_da_pessoa(pessoa_dir: Path) -> list[dict]:
+    """As inscrições vivas da pessoa (ao menos uma), ou recusa. O check-in, o plano e o
+    painel são da pessoa e juntam todas: o tempo do dia é um só, qualquer que seja o
+    número de cargos (ADR de 08/12/2026, fase 5b)."""
     todas = inscricoes(pessoa_dir)
     if not todas:
         raise ErroPlaneja("sem_inscricao",
                           f"{pessoa_dir.name} não tem perfil do cargo em nenhum concurso vivo "
                           f"({{CONCURSO}}/{{CARGO}}/{PASTA_ESTUDO}/{pessoa_dir.name}/"
                           f"{ARQ_PERFIL_CARGO}) — cadastre com iniciar_pessoa.py")
+    return todas
+
+
+def nome_da_inscricao(insc: dict) -> str:
+    return f"{insc['concurso_dir'].name}/{insc['cargo']}"
+
+
+def inscricao_unica(pessoa_dir: Path, escolha: str | None = None) -> dict:
+    """UMA inscrição da pessoa: a única, ou a que `escolha` (`CONCURSO/CARGO`) nomeia.
+
+    Serve a quem trabalha num cargo só — o perfil do cargo. Com várias e sem escolha,
+    recusa dizendo quais há: escolher por ela seria gravar a resposta no cargo errado."""
+    todas = inscricoes_da_pessoa(pessoa_dir)
+    if escolha:
+        achadas = [i for i in todas if nome_da_inscricao(i) == escolha.strip().strip("/")]
+        if not achadas:
+            raise ErroPlaneja("inscricao_desconhecida",
+                              f"{pessoa_dir.name} não está inscrita em {escolha} — as inscrições "
+                              "vivas são: " + ", ".join(nome_da_inscricao(i) for i in todas))
+        return achadas[0]
     if len(todas) > 1:
         raise ErroPlaneja("varios_cargos",
                           f"{pessoa_dir.name} está inscrita em {len(todas)} cargos ("
-                          + ", ".join(f"{i['concurso_dir'].name}/{i['cargo']}" for i in todas)
-                          + "): o plano que reparte o tempo entre eles ainda não existe")
+                          + ", ".join(nome_da_inscricao(i) for i in todas)
+                          + "): diga qual com --inscricao CONCURSO/CARGO")
     return todas[0]
+
+
+def rotulos_das_inscricoes(inscs: list[dict]) -> dict[str, str]:
+    """{CONCURSO/CARGO: rótulo curto}. O do concurso é a sigla do órgão, que é como a
+    pessoa fala ("BB 70%, PRF 30%"), ou o nome da pasta se dois concursos têm a mesma
+    sigla; com dois cargos do mesmo concurso, o rótulo do concurso e o cargo.
+
+    A parte antes de " · " é o rótulo do concurso: é por ele que a divisão do tempo no
+    check-in é lida."""
+    concursos = list(dict.fromkeys(i["concurso_dir"] for i in inscs))
+    sigla = {c: str(ler_meta(c).get("orgao_sigla") or c.name) for c in concursos}
+    conta = Counter(sigla.values())
+    do_concurso = {c: (sigla[c] if conta[sigla[c]] == 1 else c.name) for c in concursos}
+    cargos = Counter(i["concurso_dir"] for i in inscs)
+    return {nome_da_inscricao(i): (do_concurso[i["concurso_dir"]] if cargos[i["concurso_dir"]] == 1
+                                   else f"{do_concurso[i['concurso_dir']]} · {i['cargo']}")
+            for i in inscs}
 
 
 def cadeia_da_inscricao(inscricao_dir: Path) -> list[tuple[str, Path]]:

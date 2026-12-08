@@ -667,7 +667,8 @@ Escrito pela `concurso-planeja` em duas pastas (desde a 0.10.0; ADR de 08/12/202
 - `{CONCURSO}/{CARGO}/10-ESTUDO/{PESSOA}/` — a **inscrição** no cargo: `perfil-do-cargo.md`
   (o nível nas matérias dele, a banca, a meta) e `simulados/`. A nota existir é a pessoa
   estar inscrita; só contam as versões vivas. Inscrita em mais de um cargo, o check-in e o
-  plano recusam (`varios_cargos`) até existir o plano que reparte o tempo.
+  plano juntam todas as inscrições (desde a planeja 0.11.0; entre a 0.10.0 e ela, a pessoa
+  era recusada com `varios_cargos`).
 
 Até a 0.9.x tudo morava na inscrição; o `migrar_pessoa.py` leva essa pasta para o formato
 novo, e a `concurso-publica` avisa e não publica a pessoa que ainda está no formato antigo.
@@ -722,7 +723,10 @@ Frontmatter: `tipo: checkin-de-estudo`, `status` (`pendente` → `respondido`), 
 `concurso`, `cargo` (os da inscrição), `inicio`, `fim`, `plano_anterior` (o nome do plano cujos itens ele
 lista, ou vazio), `plano_anterior_versao` (só quando o plano é de uma versão anterior do
 concurso: o concurso dele, desde a planeja 0.8.0), `checkin_versao`, `data`, `data_atualizacao`,
-`tags`. No corpo, o contrato:
+`tags`. Com mais de uma inscrição (0.11.0), `concurso` e `cargo` dão lugar a `inscricoes`
+(`CONCURSO/CARGO` de cada uma) e a `divisao_entre` (os rótulos dos concursos que a pergunta
+`divisao::` aceita: a sigla do órgão, ou o nome da pasta quando duas siglas se repetem). No
+corpo, o contrato:
 
 - `| dia <!-- dia:AAAA-MM-DD --> | tempo | horário |` — uma linha por dia. O tempo é o que a
   pessoa escreveu (`1h30`, `50 min`, `0`); a leitura dá minutos, e o que não se entende é
@@ -730,6 +734,9 @@ concurso: o concurso dele, desde a planeja 0.8.0), `checkin_versao`, `data`, `da
 - `N. descrição <!-- item:AAAA-MM-DD.N -->` — a lista do plano anterior, numerada, com o id.
 - `feitos::` (os números da lista, `todos` ou `nenhum`; em branco = marcou no plano),
   `rever::` e `mudou::` (texto livre, opcionais).
+- `divisao::` (só com mais de um concurso; opcional) — `RÓTULO N%` para cada concurso de
+  `divisao_entre`, somando 100. Em branco, a divisão é automática; a que não fecha é
+  recusada (`divisao_invalida`).
 
 **O plano** (`planos/AAAA-MM-DD--AAAA-MM-DD.md` e `.json`, o mesmo período do check-in) é
 gravado pelo `planejar.py` e nunca regerado por cima de caixa marcada. O `.md` é o que a
@@ -748,10 +755,17 @@ o que é cada item, e é o que o próximo plano lê:
 | `prova` | (simulado) o nome do PDF da prova anterior usada, ou `null` |
 | `simulado` | (simulado, correção) o `SIM-NN` montado pela concurso-simula para o qual o item aponta, ou `null` (a montar, ou prova anterior em PDF); o `SIM-NN` que tem `resultado.json` faz o item contar como feito |
 | `tema_id`, `tema` | (discursiva) o id e o título do tema de `temas-provaveis.md`; ausentes quando o cargo não tem a nota |
+| `concurso`, `cargo` | só no plano de mais de uma inscrição: de qual delas é o item (a revisão pedida não tem) |
 
-Além dos itens: `planejador_versao` (3 desde a 0.4.0), `pessoa`, `concurso`, `cargo`,
-`inicio`, `fim`, `data`, `entradas` (o SHA-256 do perfil, do check-in e das orientações, e a
-data da matriz), `fase` e o `ciclo` e as `pendencias` do período.
+Além dos itens: `planejador_versao` (4 desde a 0.11.0; 3 desde a 0.4.0), `pessoa`,
+`concurso`, `cargo`, `inicio`, `fim`, `data`, `entradas` (o SHA-256 do perfil, do check-in e
+das orientações, e a data da matriz), `fase` e o `ciclo` e as `pendencias` do período.
+
+No plano de **mais de uma inscrição**, `concurso`, `cargo` e `fase` são `null`, e vêm
+`inscricoes[]` (`{concurso, cargo, rotulo, fatia, minutos_neste_plano, fase,
+matriz_gravada_em}`) e `divisao` (`automatica` ou `declarada`); cada entrada do `ciclo` leva
+`concurso` e `cargo`. A unidade é `(concurso, unidade)`: no mesmo concurso, a do `_COMUM`
+conta nos dois cargos; entre concursos, a mesma chave são duas unidades.
 
 `fase` é `null` sem `datas_chave.prova_data`, ou `{nome, numero, de, inicio, fim, faixa,
 prova, faltam_dias, muda_em?}`: a fase do primeiro dia do período, com as faixas de
@@ -783,6 +797,7 @@ em `CONFLITO`, não é tocado.
 | `periodos[]` | `{plano, versao, inicio, fim, declarado_min, planejado_min, feito_min, itens, itens_feitos, feitos[], por_dia[]}` — `feitos` são os ids dos itens feitos (a união abaixo) |
 | `periodos[].por_dia[]` (v2) | `{data, declarado_min, planejado_min, feito_min}`, todo dia do check-in e do plano; o feito conta no dia para o qual o item foi planejado (o check-in por mensagem diz o que foi feito, não quando); `declarado_min` é `null` sem o check-in |
 | `por_materia[]` | `{materia_id, materia, pontos, nivel, unidades, unidades_estudadas, sessoes_feitas, revisoes_feitas, ultimo_estudo}`; `null` sem a matriz da prova |
+| `inscricoes[]` | só com mais de uma inscrição (planeja 0.11.0): `{concurso, cargo, rotulo, por_materia, simulados}` de cada uma; aí `concurso`, `cargo` e `por_materia` do topo são `null` e `simulados` é `[]`. O tempo (`periodos`) é um só |
 | `simulados[]` (v2) | os **corrigidos**, do mais antigo ao mais novo: `{id, versao, escopo, indicativo, feito_em, total: {questoes, acertos, erros, brancos, pontos, maximo, percentual}, passaria, materias[]: {materia_id, materia, questoes, acertos, percentual}, causas: {conteudo, interpretacao, distracao, tempo}, sem_causa}`; lista vazia quando nenhum foi corrigido |
 
 ### A página de estudo no site
@@ -796,7 +811,9 @@ período, simulados, barras por matéria e painel) e `…/estudo/{apelido}/sim-n
 caderno,folha}/`. O plano é o do período que contém a data do build (`--hoje`; sem um em
 curso, o último que já começou). A caixa de um item aparece marcada se está marcada no
 `.md` **ou** se o id está em `feitos[]` do período no `00-PAINEL.json` — o site não
-recalcula o progresso. As páginas não têm campo de entrada e pedem `noindex`; perfil,
+recalcula o progresso. Com o plano de mais de uma inscrição, a página de cada cargo leva só
+os itens daquele cargo e uma linha dizendo onde está o resto, e do painel o tempo e a seção
+`## RÓTULO · …` dela (publica 0.33.1). As páginas não têm campo de entrada e pedem `noindex`; perfil,
 check-ins, os `.json` e o banco de questões nunca chegam ao site.
 
 **O atalho** (desde a publica 0.31.0): o manifesto de cada concurso (`.concurso.json`, que o
