@@ -5,6 +5,16 @@ Todas as mudanças notáveis da skill `concurso-prep` são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.22.1] - 2026-12-08
+
+### Corrigido
+- `reconciliar.py` listava o aprofundamento como pendência **sem ferramenta**
+  (`comando: null`, "ainda não há script de transporte"). Desde a `concurso-aprofunda`
+  0.22.0 há: a pendência traz o `continuidade.py` (concurso-planeja) de cada cargo e o
+  `transportar_aprofundamento.py`, e some quando cada aprofundamento da anterior já
+  existe na pasta nova. O texto do `00-DIFF` acompanha. Reproduzido em teste no código
+  antigo.
+
 ## [1.22.0] - 2026-12-07
 
 ### Adicionado

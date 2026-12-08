@@ -2429,6 +2429,29 @@ def test_reconciliar_aponta_o_transporte_do_radar_e_para_de_apontar_quando_feito
             "radar já levado não é pendência"
 
 
+def test_reconciliar_aponta_o_transporte_do_aprofundamento_e_para_quando_feito():
+    """O transporte do aprofundamento passou a existir (`transportar_aprofundamento.py`,
+    da concurso-aprofunda, depois do `continuidade.py` da concurso-planeja): o relatório
+    diz os comandos, em vez de `comando: null`, e deixa de listar o que já foi levado."""
+    with tempfile.TemporaryDirectory() as d:
+        ant, nova = _par_para_reconciliar(Path(d) / "c")
+        aprof = Path("_COMUM/03-APROFUNDAMENTO/portugues/assuntos/crase/padrao--alfa")
+        (ant / aprof).mkdir(parents=True)
+        (ant / aprof / f"crase--padrao--alfa--{ant.name}.md").write_text("---\n---\n", encoding="utf-8")
+        r, j = _reconciliar("--anterior", ant, "--nova", nova)
+        assert r.returncode == 0, r.stdout + r.stderr
+        ap = [p for p in j["pendencias_de_outras_skills"] if p["skill"] == "concurso-aprofunda"]
+        assert len(ap) == 1, j["pendencias_de_outras_skills"]
+        cmd = ap[0]["comando"]
+        assert cmd and "transportar_aprofundamento.py" in cmd and "continuidade.py" in cmd, ap
+        assert f"--concurso-dir {nova.resolve()}" in cmd, cmd
+
+        (nova / aprof).mkdir(parents=True)
+        r, j = _reconciliar("--anterior", ant, "--nova", nova)
+        assert [p for p in j["pendencias_de_outras_skills"] if p["skill"] == "concurso-aprofunda"] == [], \
+            "aprofundamento já levado não é pendência"
+
+
 def test_reconciliar_aponta_o_perfil_de_cada_pessoa_e_para_quando_levado():
     """O estudo por pessoa (`{CARGO}/10-ESTUDO/{PESSOA}/`, da concurso-planeja) fica na
     anterior; até a 1.19.1 o relatório nem o mencionava, e o perfil de quem estudava a

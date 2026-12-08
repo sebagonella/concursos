@@ -133,6 +133,10 @@ python scripts/migrar_recursos_notebooklm.py --concurso-dir <.../CONCURSOS/SEDES
 # --permitir-permutacao, --manter-status, --raiz-links; --copiar-midias não tem
 # mais efeito)
 python scripts/ampliar_aprofundamento.py --help
+
+# Edital saiu: levar o aprofundamento para a versão oficial (depois do
+# continuidade.py da concurso-planeja, um por cargo; simula por padrão)
+python scripts/transportar_aprofundamento.py --concurso-dir <.../CONCURSOS/BB_2027>
 ```
 
 Todos os scripts têm `--help`. O `aprofundamento_id.py` e o `recursos_notebooklm.py`
@@ -164,7 +168,7 @@ Google e quebra sem aviso. Sem a biblioteca, o pacote gerado aqui continua compl
 O histórico de versões vive no [CHANGELOG.md](CHANGELOG.md) — antes havia um roadmap
 aqui que repetia e contradizia o changelog.
 
-Versão atual: **0.21.0** — o pacote do NotebookLM deixa de trazer os `arquivo_*`: nada é baixado e ninguém mais os consome; a 0.20.x trouxe `migrar_recursos_notebooklm.py` (vault da 0.18.0 para o recurso por link) e o pacote de assunto com nome de mídia.
+Versão atual: **0.22.0** — `transportar_aprofundamento.py`: quando o edital sai, o aprofundamento vai da prevista para a oficial por cópia, com o concurso e o tópico de cada assunto trocados pela tabela de equivalência; a 0.21.0 tirou os `arquivo_*` do pacote do NotebookLM.
 `padrao--pestana` vira `padrao--pestana+rosenthal`, levando junto mídia, flashcards,
 wikilinks e o notebook já criado; e localização por fonte, com `localizacao_2:` para a
 segunda). Na 0.7.2: correção de documentação — o `SKILL.md` ainda afirmava que a

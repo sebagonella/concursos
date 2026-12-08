@@ -3,7 +3,7 @@
 Plano de estudo **por pessoa** para um concurso que já está no vault — a partir de um
 questionário de perfil que a própria pessoa responde.
 
-Versão atual: **0.9.0** — `continuidade.py`: depois do edital, casa os tópicos da prevista com os da oficial pelo literal do edital, e o estudo feito segue reconhecido mesmo com o título reescrito; par só provável espera decisão. Na 0.8.0, o estudo feito nunca some calado.
+Versão atual: **0.9.1** — a tabela do `continuidade.py` também leva o aprofundamento para a oficial (`transportar_aprofundamento.py`, da concurso-aprofunda). A 0.9.0 casou os tópicos da prevista com os da oficial pelo literal do edital, e o estudo feito segue reconhecido com o título reescrito.
 
 ## Por que existe
 

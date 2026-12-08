@@ -234,7 +234,10 @@ def camada_de_estudo(anterior: Path) -> dict:
         feitas = len(re.findall(r"^\s*- \[[xX]\]", t, re.M))
         marcadas += feitas
         total += feitas + len(re.findall(r"^\s*- \[ \]", t, re.M))
+    pastas_aprof = sorted(str(d.relative_to(anterior))
+                          for d in anterior.glob("*/03-APROFUNDAMENTO/*/assuntos/*/*") if d.is_dir())
     return {"aprofundamentos": sum(por_materia.values()),
+            "aprofundamentos_pastas": pastas_aprof,
             "aprofundamentos_por_materia": dict(sorted(por_materia.items())),
             "pacotes_notebooklm": len(pacotes), "pacotes_com_notebook": com_notebook,
             "baralhos": len(list(anterior.glob("*/03-APROFUNDAMENTO/**/flashcards-*.md"))),
@@ -253,14 +256,30 @@ def pendencias_de_outras_skills(estudo: dict, nova_nome: str, anterior: Path | N
     que ainda nao tem ferramenta: comando `null` = nao existe script para isso.
     `alvo` e' a pasta nova (pode ainda nao existir, no diagnostico)."""
     p = []
-    if estudo["aprofundamentos"]:
+    faltam_aprof = [r for r in estudo.get("aprofundamentos_pastas") or []
+                    if alvo is None or not (alvo / r).is_dir()]
+    if faltam_aprof:
+        skills = Path(__file__).resolve().parents[2]
+        cont = skills / "concurso-planeja" / "scripts" / "continuidade.py"
+        transp = skills / "concurso-aprofunda" / "scripts" / "transportar_aprofundamento.py"
+        destino = alvo if alvo is not None else "<pasta nova>"
+        cargos = (sorted(x.name for x in alvo.iterdir()
+                         if x.is_dir() and not x.name.startswith(("_", ".")))
+                  if alvo is not None and alvo.is_dir() else []) or ["<CARGO>"]
+        cmds = [f"python3 {cont if cont.is_file() else '<skill concurso-planeja>/scripts/continuidade.py'}"
+                f" --concurso-dir {destino} --cargo {c}" for c in cargos]
+        cmds.append(f"python3 {transp if transp.is_file() else '<skill concurso-aprofunda>/scripts/transportar_aprofundamento.py'}"
+                    f" --concurso-dir {destino}")
         p.append({"skill": "concurso-aprofunda",
-                  "o_que": f"levar {estudo['aprofundamentos']} aprofundamento(s) e "
-                           f"{estudo['baralhos']} baralho(s) para {nova_nome}, por cópia com "
-                           "troca do identificador do concurso",
-                  "comando": None,
-                  "motivo": "ainda não há script de transporte; até lá o material continua "
-                            "válido e legível na pasta anterior"})
+                  "o_que": f"levar {len(faltam_aprof)} aprofundamento(s) e os baralhos para "
+                           f"{nova_nome}, por cópia com troca do identificador do concurso e "
+                           "do tópico de cada assunto (`transportar_aprofundamento.py`); antes, "
+                           "a tabela de equivalência dos tópicos de cada cargo (`continuidade.py`, "
+                           "da concurso-planeja). As aferições ficam na anterior",
+                  "comando": "\n".join(cmds),
+                  "motivo": "um comando por cargo e depois o transporte, todos simulando por "
+                            "padrão (--aplicar grava); tópico com par só provável ou sem par "
+                            "vira pendência no JSON do transporte, e o assunto fica na anterior"})
     if estudo["pacotes_com_notebook"]:
         p.append({"skill": "concurso-notebooklm",
                   "o_que": f"{estudo['pacotes_com_notebook']} pacote(s) apontam para notebook "
@@ -571,7 +590,9 @@ def render_relatorio(anterior: Path, nova: Path, d: dict, estudo: dict,
     if estudo["aprofundamentos"]:
         por = ", ".join(f"{k} {v}" for k, v in estudo["aprofundamentos_por_materia"].items())
         a(f"- {estudo['aprofundamentos']} aprofundamento(s) e {estudo['baralhos']} baralho(s) "
-          f"continuam na versão anterior ({por}).")
+          f"continuam na versão anterior ({por}); levá-los para a nova é da "
+          "concurso-aprofunda (`transportar_aprofundamento.py`, depois da tabela de "
+          "equivalência dos tópicos).")
     else:
         a("- Não há aprofundamento na versão anterior.")
     a(f"- Caixas marcadas nos mapas e no status da anterior: {estudo['caixas_marcadas']} "

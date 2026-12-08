@@ -2,6 +2,24 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.22.0] - 2026-12-08
+
+### Adicionado
+- **`transportar_aprofundamento.py`: o aprofundamento vai para a versão oficial.** A
+  reconciliação cria a oficial ao lado da prevista e deixava o `03-APROFUNDAMENTO/` para
+  trás: na oficial, o plano replanejava do zero e o site saía sem o material (no ensaio
+  com o BB, 56 páginas em vez de 150). O script copia, com o concurso trocado no nome
+  dos arquivos, no `concurso:`, na tag do baralho e nos links para o que também foi
+  copiado, e o `topico_id`/`topico:` trocados pela tabela de equivalência que o
+  `continuidade.py` da `concurso-planeja` grava (só par `certo`). O pacote do NotebookLM
+  continua descrevendo o notebook que já existe, as aferições ficam na prevista, par
+  incerto vira pendência, nada na oficial é sobrescrito e a prevista é conferida por
+  hash. No ensaio com o BB: 56 aprofundamentos, 301 arquivos, os mesmos 379 links
+  resolvidos e as mesmas 96 unidades de estudo na planeja. Decisão no ADR de 2026-12-08.
+- `renomear_aprof.reescrever_wikilinks_entre_concursos()`: aponta para a cópia o link
+  cujo alvo foi copiado, leva para a versão nova o link por caminho para o que ela também
+  tem e escreve com a pasta do concurso o que ficaria ambíguo entre as duas versões.
+
 ## [0.21.0] - 2026-12-06
 
 ### Removido

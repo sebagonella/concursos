@@ -399,7 +399,7 @@ concurso-prep/
 
 ## 📜 Changelog
 
-Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.22.0** — `correcao_prova.py` grava, por cargo, a regra de correção da objetiva (penalidade por erro e mínimos que eliminam), conferida contra a matriz que o `matriz_prova.py` grava desde a 1.20.0; na 1.21.0, a reconciliação passou a listar o banco de questões da `concurso-simula`.
+Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.22.1** — a reconciliação aponta os comandos do transporte do aprofundamento (`continuidade.py` por cargo e `transportar_aprofundamento.py`); a 1.22.0 trouxe o `correcao_prova.py`, a regra de correção da objetiva por cargo.
 
 ---
 

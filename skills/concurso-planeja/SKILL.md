@@ -1,6 +1,6 @@
 ---
 name: concurso-planeja
-version: 0.9.0
+version: 0.9.1
 description: >
   Use quando o usuário quiser montar o PLANO DE ESTUDO de uma pessoa para um concurso que
   já tem pasta no vault — começando pelo cadastro de quem vai estudar e pelo questionário
@@ -298,6 +298,11 @@ Com o ok do usuário: `--decisoes decisoes.json --aplicar`. Grava
 `{CARGO}/10-ESTUDO/equivalencias.json` na versão viva, do cargo e não da pessoa; a decisão
 gravada se preserva nas execuções seguintes, e o arquivo anterior vai para o backup fora do
 vault. Sem o arquivo, o plano da oficial avisa e diz este comando.
+
+A mesma tabela leva o **aprofundamento** para a oficial: depois de gravá-la em cada cargo,
+o `transportar_aprofundamento.py` da `concurso-aprofunda` copia os assuntos com o tópico
+novo de cada um (par incerto fica na prevista, como pendência). Sem ele, na oficial todo
+tópico volta a ser "tópico inteiro".
 
 O primeiro check-in da oficial pergunta pelo **último plano da prevista**: a nota leva
 `plano_anterior_versao` com a pasta dele, e o `feitos::` respondido ali vale para os itens

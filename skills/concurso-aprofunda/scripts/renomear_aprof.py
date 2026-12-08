@@ -220,3 +220,62 @@ def reescrever_wikilinks_flashcards(texto: str, base_novo: str) -> str:
     """
     return re.sub(r"\[\[flashcards-[^\]|]*?(\|[^\]]*)?\]\]",
                   lambda m: f"[[flashcards-{base_novo}{m.group(1) or ''}]]", texto)
+
+
+def reescrever_wikilinks_entre_concursos(texto: str, stems: dict, anterior: str,
+                                         novo: str, existe_no_novo=None,
+                                         locais: dict | None = None) -> tuple[str, int]:
+    """Aponta para a cópia na versão nova os wikilinks cujo alvo foi copiado.
+
+    Usada no transporte do aprofundamento para a versão oficial: o arquivo copiado
+    muda de nome (`…--{ANTERIOR}` -> `…--{NOVO}`), e quem o cita, por stem solto ou
+    por caminho, tem de citar o nome novo. `stems` leva o stem antigo -> o novo de
+    TUDO o que foi copiado; o alvo que não está ali (uma aferição, uma lei baixada,
+    a nota de outra matéria) fica como está e continua apontando para a versão
+    anterior, que existe e não muda — salvo o link por caminho com a pasta do
+    concurso cujo alvo também existe no novo (`existe_no_novo(resto do caminho)`):
+    a lei baixada que a versão nova também tem passa a ser a dela.
+
+    Depois da cópia, o alvo existe nas DUAS versões, e o link que não diz o
+    concurso fica ambíguo no Obsidian: o caminho a partir da pasta do concurso
+    (`_COMUM/…/_fonte-notebooklm`) e o nome solto que não repete o concurso
+    (`[[00-INDICE-PORTUGUES]]`). Na cópia, o primeiro ganha a pasta do concurso na
+    frente; o segundo vira o caminho do arquivo da mesma matéria, que `locais` dá
+    (stem -> caminho a partir da pasta do concurso, sem extensão).
+
+    O caminho pode trazer a pasta do concurso (`{ANTERIOR}/_COMUM/…` ou
+    `30_AREAS/…/{ANTERIOR}/…`): esse segmento vira `{NOVO}`. Devolve (texto, trocas).
+    """
+    trocas = 0
+
+    def troca(m: re.Match) -> str:
+        nonlocal trocas
+        partes = m.group(1).split("/")
+        ultimo = partes[-1]
+        ext = ".md" if ultimo.endswith(".md") else ""
+        stem = ultimo[:-3] if ext else ultimo
+        if stem not in stems:
+            if anterior not in partes[:-1] or existe_no_novo is None:
+                return m.group(0)
+            i = partes.index(anterior)
+            if not existe_no_novo("/".join(partes[i + 1:])):
+                return m.group(0)
+            partes[i] = novo
+            trocas += 1
+            return "[[" + "/".join(partes)
+        stem_novo = stems[stem]
+        if anterior in partes[:-1]:
+            partes = [novo if p == anterior else p for p in partes[:-1]] + [stem_novo + ext]
+        elif len(partes) > 1:
+            partes = ([novo] if stem_novo == stem else []) + partes[:-1] + [stem_novo + ext]
+        elif stem_novo == stem:
+            if not locais or stem not in locais:
+                return m.group(0)
+            partes = [novo, locais[stem] + ext]
+        else:
+            partes = [stem_novo + ext]
+        trocas += 1
+        return "[[" + "/".join(partes)
+
+    # o alvo termina no primeiro `|`, `\|`, `#` ou `]]` — os finais de FINAIS_WIKILINK
+    return re.sub(r"\[\[([^\]|#\\\n]+)", troca, texto), trocas

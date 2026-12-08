@@ -76,6 +76,7 @@ mesmo nos dois lugares, então dá para saltar direto.
 - Flashcards se acrescentam, nunca se regeneram numa mescla
 - Slug derivado é sempre ecoado, não só quando suspeito
 - Nome de arquivo repete o identificador do aprofundamento
+- O aprofundamento vai para a versão oficial por cópia, e a anterior não muda
 - Mover material no vault reescreve wikilink
 - Flashcards do Obsidian
 - O arcabouço nunca sobrescreve conteúdo
