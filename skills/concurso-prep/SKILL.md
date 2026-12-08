@@ -1,6 +1,6 @@
 ---
 name: concurso-prep
-version: 1.22.0
+version: 1.22.1
 description: Use quando o usuário fornecer um edital de concurso público (PDF/DOCX/MD) e pedir para montar a estrutura de estudos completa, OU quando pedir para começar a estudar para um concurso ainda SEM edital/data (concurso previsto/esperado — usa o edital anterior como proxy), OU quando o edital oficial sair/for retificado e for preciso reconciliar/atualizar o que já foi gerado. Triggers comuns - "preparar concurso", "analisar edital", "montar cronograma de concurso", "estudar para concurso da {órgão}", "concurso previsto sem edital", "começar antes do edital", "edital saiu, atualizar", "edital foi retificado", "reconciliar edital". Gera no vault Obsidian estrutura completa - cronograma adaptativo (ou relativo sem datas no modo previsto), mapas por matéria, materiais de referência (leis baixadas em Markdown E PDF), histórico do órgão, provas anteriores e concursos com sinergia. Suporta multi-cargo (pasta única com subpastas por cargo), modo previsto (--modo previsto) e reconciliação/retificação (--reconciliar).
 ---
 
@@ -599,7 +599,10 @@ A.7 Apresentar as `pendencias_de_outras_skills`: aprofundamentos e baralhos
     ainda não existe script para aquilo — não improvise um. O radar tem: a pendência
     traz o comando do `radar_transportar.py` (simula por padrão; aplicar é escrita no
     vault, com o sim do usuário, na máquina onde o job diário roda). Até lá o radar
-    segue rodando na pasta prevista, e isso é o certo. O perfil de estudo também tem: um
+    segue rodando na pasta prevista, e isso é o certo. O aprofundamento também tem: um
+    `continuidade.py` (concurso-planeja) por cargo, que grava a tabela de equivalência dos
+    tópicos, e depois o `transportar_aprofundamento.py` (concurso-aprofunda), que copia os
+    assuntos com o tópico novo; as aferições ficam na prevista. O perfil de estudo também tem: um
     comando `iniciar_pessoa.py --copiar-respostas-de` por pessoa (confira o `--cargo` se
     o edital deu outro nome ao cargo). O banco de questões também: um `extrair_banco.py`
     por prova, e depois o `vincular.py` da concurso-simula sobre os mapas oficiais.

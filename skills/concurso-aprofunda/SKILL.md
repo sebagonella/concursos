@@ -1,6 +1,6 @@
 ---
 name: concurso-aprofunda
-version: 0.21.0
+version: 0.22.0
 description: Use quando o usuário já tem uma preparação de concurso montada no vault (pela skill concurso-prep) e quer APROFUNDAR uma matéria a partir de um material denso — tipicamente um livro de referência (PDF/EPUB) que está no vault. A skill localiza no livro cada assunto já mapeado daquela matéria (via sumário ou busca por densidade de termos), gera um arquivo .md por assunto no vault com resumo completo próprio + ponteiros de página + trechos-âncora curtos citados (Modelo 2, sem copiar a obra), e produz flashcards nativos (Obsidian + Anki). Prepara também o insumo para a Etapa NotebookLM (podcast, mapa mental), tratada separadamente. Suporta DOIS NÍVEIS de profundidade (padrao = resumo de revisão; detalhado = tratamento exaustivo com exemplos resolvidos e questões comentadas) e VÁRIOS APROFUNDAMENTOS por assunto (fontes diferentes convivem lado a lado). Triggers - "aprofundar português com o livro X", "pegar os assuntos do livro", "mapear o livro de referência", "gerar flashcards do assunto", "extrair assuntos do material para o vault", "aprofundar mais/mais detalhado esse assunto", "aprofundar com outro livro/outra fonte", "versão detalhada do assunto".
 ---
 
@@ -238,6 +238,39 @@ os `*.bak` / `*.bak.md`** da árvore do concurso para `backups-do-conteudo/`.
   `tarefas.nao_tocadas` (linha marcada ou com outro texto: listada, nunca mexida) e
   `wikilinks_pendentes` (links para a mídia que sai: listados, não reescritos).
 - `--so-backups` faz só o último passo, e serve a qualquer concurso.
+
+### Quando o edital sai: levar o aprofundamento para a versão oficial
+
+A reconciliação (`reconciliar.py`, da `concurso-prep`) cria a versão oficial **ao lado**
+da prevista e não renomeia nada: o `03-APROFUNDAMENTO/` fica na prevista. Levá-lo é
+`transportar_aprofundamento.py`, por **cópia** (ADR de 2026-12-08). Antes, a tabela de
+equivalência dos tópicos de cada cargo (`{CARGO}/10-ESTUDO/equivalencias.json`), gravada
+pelo `continuidade.py` da `concurso-planeja` — o comando está no `SKILL.md` dela, seção
+"Quando o edital sai", e no relatório do `reconciliar.py`. Sem a tabela, o transporte
+recusa e diz o comando.
+
+```bash
+# simula por padrão; leia o JSON (copiados, pendências), depois --aplicar
+python scripts/transportar_aprofundamento.py --concurso-dir <.../CONCURSOS/BB_2027>
+```
+
+- **Muda na cópia:** o concurso no nome dos arquivos, no `concurso:`, na tag do baralho e
+  nos wikilinks para o que também foi copiado; o `topico_id` e o `topico:` de cada
+  assunto, pela tabela (só par `certo`). O link por caminho para o que a oficial também
+  tem no mesmo lugar (a lei baixada) passa a ser o dela; o que não diz o concurso e
+  ficaria ambíguo com a prevista ganha a pasta do concurso.
+- **Fica igual:** o pacote do NotebookLM, salvo o `concurso:` — ele descreve o notebook
+  que já existe (`nome_notebook`, links, fontes e prompts com o nome de lá); o
+  `cards.json`, o `.csv` do Anki e o `_notebooklm-estado.json`. O histórico de revisão
+  do Spaced Repetition vai junto, dentro do baralho.
+- **Não vai:** as aferições (`00-AFERICAO-*`), que mediram o material da prevista.
+- **Vira pendência, sem cópia:** tópico com par só provável ou sem par, matéria que mudou
+  de id, assunto sem `topico_id`, assunto que já existe na oficial (nunca sobrescrito).
+  Decida o par no `continuidade.py --decisoes` e rode de novo: o que já foi copiado é
+  pulado.
+- **A prevista não muda:** com `--aplicar`, o script confere por hash que ela ficou byte
+  a byte igual (`anterior_intacta`). No Obsidian, os flashcards aparecem duas vezes —
+  o baralho da prevista fica congelado ao lado do novo.
 
 ## Escopo desta versão
 
@@ -629,11 +662,12 @@ Em `scripts/`:
 - `flashcards_gen.py` — geração nativa de flashcards (Obsidian + Anki). Passe `--aprofundamento`/`--nome-base` para o nome do arquivo casar com o wikilink do `.md`
 - `migrar_baralhos.py` — leva baralhos gravados até a 0.16 para o formato atual (`??`→`?`, tag `flashcards/<concurso>/<materia>`; `--unir-orfaos` cola a resposta cortada por linha em branco). Simula por padrão; `--aplicar` grava com backup
 - `ampliar_aprofundamento.py` — **acrescenta fonte(s) a um aprofundamento existente** (modos `ampliar`/`derivar`), renomeando pasta, arquivos e wikilinks e preservando o notebook já criado e os links dos recursos (dry-run por padrão)
-- `renomear_aprof.py` — máquina de renomeação compartilhada pelo migrador e pelo ampliador: quais arquivos viajam e como o wikilink é reescrito. **Não reimplemente**: há teste que trava a identidade das funções
+- `renomear_aprof.py` — máquina de renomeação compartilhada pelo migrador, pelo ampliador e pelo transporte: quais arquivos viajam e como o wikilink é reescrito. **Não reimplemente**: há teste que trava a identidade das funções
 - `migrar_aprofundamentos.py` — move material antigo para o padrão de pastas atual e reescreve os wikilinks (dry-run por padrão)
 - `propor_vinculos.py` → `aplicar_vinculos.py` — **conserta o vínculo de material legado**: o primeiro varre os aprofundamentos e propõe `materia_id`/`topico_id` para os que estão sem, num JSON para revisão humana; o segundo grava o que foi aprovado. Existem porque o link mapa↔assunto **nunca** é inferido por slug (casa em ~18% dos tópicos), e sem `topico_id` gravado a cobertura do site fica desconhecida — não zero
 - `migrar_fontes_notebook.py` — declara `fontes_notebook:` nos aprofundamentos já escritos (dry-run por padrão, `--completar` reexamina acrescentando sem nunca remover)
-- `tests/test_smoke.py` — smoke tests
+- `transportar_aprofundamento.py` — **leva o aprofundamento da versão anterior para a oficial**, por cópia, com o concurso e o tópico de cada assunto trocados pela tabela de equivalência da `concurso-planeja`; aferição não vai, par incerto vira pendência, a anterior é conferida por hash. Simula por padrão
+- `tests/test_smoke.py` — smoke tests; `tests/test_transportar.py` — o transporte, com o fixture dos geradores reais e a tabela do `continuidade.py` de verdade
 
 ### Consertar vínculo de material legado
 

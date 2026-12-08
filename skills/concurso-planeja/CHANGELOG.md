@@ -2,6 +2,13 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.9.1] - 2026-12-08
+
+### Alterado
+- "Quando o edital sai" diz que a tabela de equivalência (`equivalencias.json`) também é o
+  que o `transportar_aprofundamento.py` da `concurso-aprofunda` usa para levar o
+  aprofundamento para a oficial com o tópico novo de cada assunto.
+
 ## [0.9.0] - 2026-12-07
 
 ### Adicionado
