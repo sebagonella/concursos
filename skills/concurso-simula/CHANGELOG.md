@@ -2,6 +2,29 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.4.0] - 2026-12-08
+
+### Adicionado
+- `caderno_pdf.py`: o caderno do simulado em PDF, para mandar por mensagem ou imprimir —
+  quem não usa o Obsidian só via o caderno pelo site, que abre só na rede de casa. O PDF
+  leva a capa, as matérias, os textos-base, os enunciados, as alternativas e os recortes no
+  tamanho em que estão impressos na prova original. O texto-base vem do leitor linha a
+  linha, na coluna estreita da prova; no PDF ele vai por parágrafo, na largura da página,
+  com o número que a questão cita ("parágrafo 3") marcado, o título e a fonte à parte e a
+  palavra cortada no fim da linha emendada (o hífen do pronome e o de palavra composta que
+  o texto escreve inteira em outro lugar ficam). Se uma questão cita a linha, ou o texto
+  não tem parágrafos numerados, as linhas ficam como estão, com aviso. Na
+  última página, a folha de respostas para marcar e o formato da mensagem de volta
+  ("1A 2C 3- 4E"), que o `corrigir_simulado.py transcrever` entende. Grava
+  `SIM-NN/caderno.pdf`, ao lado do caderno; lê só o caderno e os recortes, nunca o banco
+  (o teste tira o banco e o PDF sai igual).
+- O hash do que gerou o PDF vai nos metadados dele: o mesmo caderno é `IGUAL`; outro é
+  `DESATUALIZADO` e o PDF fica como está; `--forcar` refaz, com backup fora do vault.
+- `reportlab` é opcional: sem ele, recusa `sem_reportlab` sem gravar. Fonte DejaVu Sans
+  quando a máquina tem; sem ela, Helvetica e `caracteres_sem_fonte` no JSON.
+- `tests/test_caderno_pdf.py` (7 testes; os que geram o PDF pedem o reportlab, que o CI
+  instala).
+
 ## [0.3.2] - 2026-12-08
 
 ### Alterado

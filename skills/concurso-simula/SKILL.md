@@ -1,6 +1,6 @@
 ---
 name: concurso-simula
-version: 0.3.2
+version: 0.4.0
 description: >
   Use quando o usuário quiser transformar as PROVAS ANTERIORES de um concurso que já tem
   pasta no vault (caderno em PDF + gabarito oficial, em `05-HISTORICO-CONCURSO/provas-anteriores/`)
@@ -168,7 +168,25 @@ Mostre ao dono e, com o ok, rode de novo com `--aplicar`: a pasta
 `folha-de-respostas.md`, `simulado.json` e `recortes/`. A mesma entrada dá o mesmo
 simulado (a semente sai do concurso, do cargo, da pessoa e do número).
 
-Quem não usa o Obsidian recebe o caderno e manda as letras por mensagem (passo 7). Quando o banco não tem mais questão inédita para a pessoa (`sem_questoes`, ou
+Quem não usa o Obsidian recebe o caderno **em PDF** e manda as letras por mensagem (passo 7):
+
+```bash
+python3 scripts/caderno_pdf.py --concurso-dir <CONCURSO> --cargo <CARGO> --pessoa <PESSOA> \
+  --simulado SIM-NN [--aplicar]
+```
+
+O PDF é o caderno como está no vault — os recortes no tamanho da prova original, o
+texto-base por parágrafo, na largura da página, com o número que a questão cita
+("parágrafo 3"), o título e a fonte à parte, as palavras cortadas no fim da linha
+emendadas (o hífen do pronome, "escapou-lhe", fica) — e, na última página, a folha de respostas para imprimir e o
+jeito de mandar as letras ("1A 2C 3- 4E"). Nasce ao lado do caderno, como `caderno.pdf`, e
+lê só o caderno e os recortes: nunca o banco, onde está o gabarito. Precisa do `reportlab`
+(dependência opcional; sem ele, `sem_reportlab` e nada é gravado). O JSON diz a `fonte`: sem
+a DejaVu, a Helvetica, e `caracteres_sem_fonte` lista o que ela não desenha — se a lista
+não estiver vazia, mande o caderno pelo site. Texto sem parágrafos numerados, ou de prova
+cuja questão cita a linha, vai com as linhas da prova, e o JSON avisa. PDF já gravado e do mesmo caderno é `IGUAL`;
+de outro (o caderno foi remontado), `DESATUALIZADO` e fica como está: `--forcar` refaz, com
+backup fora do vault. Mande o arquivo à pessoa você mesmo: a skill não envia mensagem. Quando o banco não tem mais questão inédita para a pessoa (`sem_questoes`, ou
 `restam_completos: 0`), o caminho é trazer mais provas (concurso-prep, com o ok do dono) —
 nunca repetir sem avisar, nunca inventar questão.
 
@@ -242,6 +260,7 @@ muda quando o título dele muda no edital.
     00-BANCO.md      o resumo (derivado; editado à mão é CONFLITO)
 {CONCURSO}/{CARGO}/10-ESTUDO/{PESSOA}/simulados/SIM-NN/
     caderno.md               as questões, sem gabarito
+    caderno.pdf              o mesmo caderno e a folha para imprimir, para mandar por mensagem
     folha-de-respostas.md    `NN::` por questão, para a pessoa preencher
     simulado.json            que questão do banco é cada número (sem gabarito)
     recortes/*.png           a prova original das questões que o leitor não garante
