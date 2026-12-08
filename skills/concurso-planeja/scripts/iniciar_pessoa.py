@@ -1,23 +1,31 @@
 #!/usr/bin/env python3
-"""iniciar_pessoa.py — cria a pasta de estudo de uma pessoa e o perfil dela, em branco.
+"""iniciar_pessoa.py — cadastra uma pessoa num cargo: a pasta dela e a inscrição, em branco.
 
-    {CONCURSO}/{CARGO}/10-ESTUDO/{PESSOA}/perfil.md
+    _PESSOAS/{PESSOA}/perfil.md                          o que é da pessoa (rotina, tempo,
+                                                         como estuda) — vale para todo
+                                                         concurso que ela estudar
+    {CONCURSO}/{CARGO}/10-ESTUDO/{PESSOA}/perfil-do-cargo.md
+                                                         o que é do cargo (o nível nas
+                                                         matérias, a banca, a meta)
 
-O perfil é o questionário que a pessoa responde uma vez e que alimenta o planejador. As
-matérias da tabela são as que o `.meta.json` atribui ao cargo (`materias[].cargos_ids`);
-as perguntas da discursiva só entram se o cargo tem discursiva. Tudo isso é decidido por
-`perfil.py`, que é onde as perguntas moram.
+Os dois são o questionário que a pessoa responde e que alimenta o planejador. As matérias
+da tabela são as que o `.meta.json` atribui ao cargo (`materias[].cargos_ids`); as
+perguntas da discursiva só entram se o cargo tem discursiva. Tudo isso é decidido por
+`perfil.py`, que é onde as perguntas moram (e de quem cada uma é).
 
 Regras:
-- **Uma pasta por pessoa.** O nome é um apelido em UPPERCASE, sem acento. O nome
-  derivado é sempre ecoado no JSON, mesmo quando igual ao informado.
-- **Perfil que já existe nunca é tocado** (`PULADO`, no JSON). Para mudar respostas, use
+- **Uma pasta por pessoa**, a mesma em todos os concursos. O nome é um apelido em
+  UPPERCASE, sem acento. O nome derivado é sempre ecoado no JSON, mesmo quando igual ao
+  informado.
+- **Nota que já existe nunca é tocada** (`PULADO`, no JSON): a pessoa que já tem o perfil
+  dela, de outro concurso, ganha só o perfil do cargo novo. Para mudar respostas, use
   `perfil.py preencher`.
 - **Só na versão viva do concurso.** Pasta substituída por outra (`reconciliado_de` de
   uma irmã) é recusada, com o nome da que vale.
-- `--copiar-respostas-de <perfil.md>` traz as respostas de outro perfil — o da versão
-  anterior do concurso, depois da reconciliação. Vai o texto como a pessoa escreveu; da
-  tabela, só as matérias que existem nas duas. O que não veio fica como pendência.
+- `--copiar-respostas-de <perfil>` traz as respostas de outro perfil do cargo — o da
+  versão anterior do concurso, depois da reconciliação. Vai o texto como a pessoa
+  escreveu; da tabela, só as matérias que existem nas duas. O que não veio fica como
+  pendência. O perfil da pessoa não é copiado: ele é um só.
 
 Simulação por padrão; `--aplicar` grava. Saída: um JSON no stdout. Código 0 = feito (ou
 nada a fazer); 1 = o resultado não é o que a simulação previu; 2 = recusado, nada gravado.
@@ -37,21 +45,24 @@ sys.path.insert(0, str(AQUI))
 
 import perfil                                               # noqa: E402
 from planeja_comum import (                                 # noqa: E402
-    ARQ_PERFIL, PASTA_ESTUDO, RE_SLUG, ErroPlaneja, caminho_legivel, cargos_do_concurso,
-    discursiva_presente, gravar_atomico, ler_meta, materias_do_cargo, nome_do_cargo,
-    pasta_da_pessoa,
-    slug_pessoa, substituido_por, tags_da_vizinhanca,
+    ARQ_PERFIL, ARQ_PERFIL_CARGO, PASTA_ESTUDO, RE_SLUG, ErroPlaneja, caminho_legivel,
+    cargos_do_concurso, discursiva_presente, gravar_atomico, inscricoes, ler_meta,
+    materias_do_cargo, nome_do_cargo, pasta_da_inscricao, pasta_da_pessoa, slug_pessoa,
+    substituido_por, tags_da_vizinhanca,
 )
 
 SAIDA_OK, SAIDA_DIVERGIU, SAIDA_RECUSADO = 0, 1, 2
-TEMPLATE = AQUI.parent / "assets" / "templates" / "perfil.md.tpl"
+TEMPLATES = AQUI.parent / "assets" / "templates"
+TEMPLATE = {perfil.PESSOA: TEMPLATES / "perfil.md.tpl",
+            perfil.CARGO: TEMPLATES / "perfil-do-cargo.md.tpl"}
 RE_MARCADOR = re.compile(r"\{[A-Z_]+\}")
 TAG_AREA, TAG_ESTUDO = "area/carreira", "concurso/estudo"
 
 
 def renderizar(meta: dict, concurso: str, cargo: str, pessoa: str, tags: list[str],
-               dia: date) -> str:
-    tpl = TEMPLATE.read_text(encoding="utf-8")
+               dia: date, dono: str = perfil.CARGO) -> str:
+    """A nota do `dono` (a da pessoa ou a do cargo), em branco."""
+    tpl = TEMPLATE[dono].read_text(encoding="utf-8")
     valores = {
         "PESSOA": pessoa, "CONCURSO": concurso, "CARGO": cargo,
         "QUESTIONARIO_VERSAO": str(perfil.QUESTIONARIO_VERSAO),
@@ -64,7 +75,7 @@ def renderizar(meta: dict, concurso: str, cargo: str, pessoa: str, tags: list[st
     for k, v in valores.items():
         texto = texto.replace("{" + k + "}", v)
     # as perguntas por último: o texto delas pode ter chaves que não são marcador
-    texto = texto.replace("{PERGUNTAS}", perfil.corpo_md(meta, cargo).rstrip("\n"))
+    texto = texto.replace("{PERGUNTAS}", perfil.corpo_md(meta, cargo, dono).rstrip("\n"))
     frente_e_cabeca = texto.split("\n## ", 1)[0]
     sobra = RE_MARCADOR.findall(frente_e_cabeca)
     if sobra:
@@ -117,72 +128,91 @@ def main(argv: list[str] | None = None) -> int:
             saida["avisos"].append(f"a pasta da pessoa será {pessoa} (informado: {a.pessoa!r})")
         dia = date.fromisoformat(a.data) if a.data else date.today()
 
-        destino = pasta_da_pessoa(concurso, a.cargo, pessoa) / ARQ_PERFIL
-        rel = destino.relative_to(concurso)
-        saida["perfil"] = str(rel)
+        pessoa_dir = pasta_da_pessoa(concurso.parent, pessoa)
+        destinos = {perfil.PESSOA: pessoa_dir / ARQ_PERFIL,
+                    perfil.CARGO: pasta_da_inscricao(concurso, a.cargo, pessoa) / ARQ_PERFIL_CARGO}
+        saida["perfil"] = str(destinos[perfil.PESSOA].relative_to(concurso.parent))
+        saida["perfil_do_cargo"] = str(destinos[perfil.CARGO].relative_to(concurso))
         saida["materias"] = [m["materia_id"] for m in materias]
         saida["discursiva"] = discursiva_presente(meta, a.cargo)
         irmas = sorted(p.name for p in (cargo_dir / PASTA_ESTUDO).iterdir()
                        if p.is_dir() and not p.name.startswith(".")) \
             if (cargo_dir / PASTA_ESTUDO).is_dir() else []
         saida["pessoas_no_cargo"] = irmas
-
-        if destino.exists():
-            saida["status"] = "PULADO"
-            saida["motivo"] = "o perfil já existe e nunca é regerado; para mudar respostas use perfil.py preencher"
-            print(json.dumps(saida, ensure_ascii=False, indent=2))
-            return SAIDA_OK
+        outras = [f"{i['concurso_dir'].name}/{i['cargo']}" for i in inscricoes(pessoa_dir)
+                  if (i["concurso_dir"], i["cargo"]) != (concurso, a.cargo)]
+        if outras:
+            saida["avisos"].append(
+                f"{pessoa} já está inscrita em {', '.join(outras)}: o plano que reparte o tempo "
+                "entre vários cargos ainda não existe, e o planejar.py recusa (varios_cargos) "
+                "até lá")
 
         vizinhanca = tags_da_vizinhanca(cargo_dir)
         if not any(t.startswith("concurso/") for t in vizinhanca):
-            saida["avisos"].append("nenhuma nota do cargo tem tag `concurso/…`: o perfil fica só com "
-                                   f"{TAG_AREA} e {TAG_ESTUDO}")
-        tags = [TAG_AREA, *vizinhanca, TAG_ESTUDO]
-        saida["tags"] = tags
-        conteudo = renderizar(meta, concurso.name, a.cargo, pessoa, tags, dia)
+            saida["avisos"].append("nenhuma nota do cargo tem tag `concurso/…`: o perfil do cargo "
+                                   f"fica só com {TAG_AREA} e {TAG_ESTUDO}")
+        tags = {perfil.PESSOA: [TAG_AREA, TAG_ESTUDO], perfil.CARGO: [TAG_AREA, *vizinhanca, TAG_ESTUDO]}
+        saida["tags"] = tags[perfil.CARGO]
 
-        if a.copiar_respostas_de:
+        conteudos: dict[str, str] = {}
+        saida["notas"] = {}
+        for dono, destino in destinos.items():
+            if destino.exists():
+                saida["notas"][dono] = {"status": "PULADO",
+                                        "motivo": "já existe e nunca é regerada; para mudar "
+                                                  "respostas use perfil.py preencher"}
+                continue
+            conteudos[dono] = renderizar(meta, concurso.name, a.cargo, pessoa, tags[dono], dia, dono)
+            saida["notas"][dono] = {"status": "A-FAZER"}
+
+        if a.copiar_respostas_de and perfil.CARGO in conteudos:
             origem = Path(a.copiar_respostas_de).expanduser().resolve()
             try:
                 brutas = perfil.respostas_brutas(origem.read_text(encoding="utf-8"))
             except OSError as e:
                 raise ErroPlaneja("origem_ilegivel", str(e)) from e
             ids_novos = {m["materia_id"] for m in materias}
-            com_disc = saida["discursiva"]
-            campos_novos = {c.id for c in perfil.campos(com_disc)}
+            campos_novos = {c.id for c in perfil.campos(saida["discursiva"], perfil.CARGO)}
             levar = {"campos": {k: v for k, v in brutas["campos"].items() if k in campos_novos},
                      "materias": {k: v for k, v in brutas["materias"].items() if k in ids_novos}}
-            conteudo, ops = perfil.planejar_preenchimento(conteudo, levar, forcar=False)
+            conteudos[perfil.CARGO], ops = perfil.planejar_preenchimento(
+                conteudos[perfil.CARGO], levar, forcar=False)
             saida["copiado_de"] = caminho_legivel(origem)
             saida["respostas_copiadas"] = sum(1 for op in ops if op["status"] == "A-FAZER")
             ficaram = sorted(set(brutas["materias"]) - ids_novos)
             if ficaram:
                 saida["avisos"].append("matérias do perfil de origem que este cargo não tem "
                                        f"(ficaram de fora): {', '.join(ficaram)}")
-            fora = sorted(set(brutas["campos"]) - campos_novos)
-            if fora:
-                saida["avisos"].append(f"respostas sem pergunta neste perfil: {', '.join(fora)}")
 
-        leitura = perfil.ler(conteudo)
-        saida["pendencias"] = len(leitura["pendencias"])
-        saida["completo"] = leitura["completo"]
+        if not conteudos:
+            saida["status"] = "PULADO"
+            saida["motivo"] = ("a pessoa já tem o perfil e o perfil deste cargo; para mudar "
+                               "respostas use perfil.py preencher")
+            print(json.dumps(saida, ensure_ascii=False, indent=2))
+            return SAIDA_OK
+        if perfil.CARGO in conteudos:
+            leitura = perfil.ler(conteudos[perfil.CARGO])
+            saida["pendencias"] = len(leitura["pendencias"])
         saida["status"] = "A-FAZER"
         if a.aplicar:
-            gravar_atomico(destino, conteudo)
+            for dono, conteudo in conteudos.items():
+                gravar_atomico(destinos[dono], conteudo)
+                saida["notas"][dono]["status"] = "FEITO"
             saida["aplicado"] = True
             saida["status"] = "FEITO"
+        so = "" if perfil.PESSOA in conteudos else " --so cargo"
         saida["proximo_passo"] = (
             f"mandar o questionário: python3 {caminho_legivel(AQUI / 'perfil.py')} questionario "
-            f"--concurso-dir {caminho_legivel(concurso)} --cargo {a.cargo}")
+            f"--concurso-dir {caminho_legivel(concurso)} --cargo {a.cargo}{so}")
     except ErroPlaneja as e:
         saida.update(e.como_json())
         print(json.dumps(saida, ensure_ascii=False, indent=2))
         print(f"ERRO: {e}", file=sys.stderr)
         return SAIDA_RECUSADO
 
-    divergiu = []
-    if saida["aplicado"] and destino.read_text(encoding="utf-8") != conteudo:
-        divergiu.append("o perfil gravado não é o que a simulação previu")
+    divergiu = [f"{destinos[d].name}: o arquivo gravado não é o que a simulação previu"
+                for d, c in conteudos.items()
+                if saida["aplicado"] and destinos[d].read_text(encoding="utf-8") != c]
     if divergiu:
         saida["divergiu"] = divergiu
     print(json.dumps(saida, ensure_ascii=False, indent=2))

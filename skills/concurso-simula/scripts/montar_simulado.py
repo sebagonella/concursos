@@ -59,8 +59,8 @@ from simula_comum import (                                  # noqa: E402
     tags_da_vizinhanca,
 )
 from planeja_comum import (                                 # noqa: E402  (planeja)
-    ARQ_PERFIL, PASTA_ESTUDO, duracao_da_prova, nome_do_cargo, pasta_da_pessoa,
-    substituido_por,
+    ARQ_PERFIL_CARGO, PASTA_ESTUDO, duracao_da_prova, nome_do_cargo, pasta_da_inscricao,
+    pasta_da_pessoa, substituido_por,
 )
 import progresso                                            # noqa: E402  (planeja)
 
@@ -113,8 +113,9 @@ def ja_vistas(concurso_dir: Path, cargo: str, pessoa: str) -> dict:
                 ids.add(q.get("id"))
                 if q.get("sha256"):
                     shas.add(q["sha256"])
-    pessoa_dir = pasta_da_pessoa(concurso_dir, cargo, pessoa)
-    itens, _ = progresso.historico_da_cadeia(pessoa_dir)
+    # os planos moram na pasta da pessoa; todo simulado feito conta, de qualquer versão
+    pessoa_dir = pasta_da_pessoa(concurso_dir.parent, pessoa)
+    itens, _ = progresso.historico(pessoa_dir) if pessoa_dir.is_dir() else ([], [])
     for it in itens:
         if it.get("tipo") == "simulado" and it.get("feito") and it.get("prova"):
             provas.add(it["prova"])
@@ -189,11 +190,11 @@ def montar(concurso_dir: Path, cargo: str, pessoa: str, materias: list[str] | No
     if matriz is None:
         raise ErroSimula("sem_matriz", f"o cargo {cargo} não tem matriz da prova no .meta.json "
                                        "(concurso-prep: matriz_prova.py)")
-    pessoa_dir = pasta_da_pessoa(concurso_dir, cargo, pessoa)
-    if not (pessoa_dir / ARQ_PERFIL).is_file():
+    pessoa_dir = pasta_da_inscricao(concurso_dir, cargo, pessoa)
+    if not (pessoa_dir / ARQ_PERFIL_CARGO).is_file():
         pasta = concurso_dir / cargo / PASTA_ESTUDO
         existem = sorted(d.name for d in pasta.iterdir() if d.is_dir()) if pasta.is_dir() else []
-        raise ErroSimula("pessoa_desconhecida", f"{pessoa} não tem perfil em {cargo}/{PASTA_ESTUDO}/ "
+        raise ErroSimula("pessoa_desconhecida", f"{pessoa} não tem perfil do cargo em {cargo}/{PASTA_ESTUDO}/ "
                                                 f"(pessoas: {', '.join(existem) or 'nenhuma'}; "
                                                 "concurso-planeja: iniciar_pessoa.py)")
     linhas = [m for m in matriz["materias"] if m.get("materia_id")]

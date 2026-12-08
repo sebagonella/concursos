@@ -399,7 +399,7 @@ concurso-prep/
 
 ## 📜 Changelog
 
-Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.22.1** — a reconciliação aponta os comandos do transporte do aprofundamento (`continuidade.py` por cargo e `transportar_aprofundamento.py`); a 1.22.0 trouxe o `correcao_prova.py`, a regra de correção da objetiva por cargo.
+Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.22.2** — a reconciliação lista as pessoas pela inscrição no cargo (planeja 0.10.0); na 1.22.1, os comandos do transporte do aprofundamento.
 
 ---
 

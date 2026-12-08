@@ -62,7 +62,7 @@ from simula_comum import (                                      # noqa: E402
     recusa_do_backup_dir, rel, tags_da_vizinhanca,
 )
 from planeja_comum import (                                     # noqa: E402  (planeja)
-    RE_SLUG, nome_do_cargo, pasta_da_pessoa, sem_acento, substituido_por, tags_do_frontmatter,
+    RE_SLUG, nome_do_cargo, pasta_da_inscricao, sem_acento, substituido_por, tags_do_frontmatter,
 )
 
 ARQ_RESULTADO_MD, ARQ_RESULTADO_JSON = "resultado.md", "resultado.json"
@@ -158,7 +158,7 @@ def localizar(concurso_dir: Path, cargo: str, pessoa: str, sim_id: str) -> dict:
             raise ErroSimula("nome_invalido", f"{rotulo} {valor!r}: nome de pasta em UPPERCASE")
     if not RE_SIM.match(sim_id or ""):
         raise ErroSimula("simulado_invalido", f"--simulado {sim_id!r}: use SIM-NN")
-    pessoa_dir = pasta_da_pessoa(concurso_dir, cargo, pessoa)
+    pessoa_dir = pasta_da_inscricao(concurso_dir, cargo, pessoa)
     sim_dir = pessoa_dir / PASTA_SIMULADOS / sim_id
     if not (sim_dir / ARQ_SIMULADO).is_file():
         pasta = pessoa_dir / PASTA_SIMULADOS

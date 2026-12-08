@@ -17,11 +17,12 @@ pelo id do comentário, nunca pela prosa da linha — a pessoa pode reescrever o
 A data em que foi feito é a do `✅ AAAA-MM-DD` que o plugin Tasks escreve ao marcar; sem
 ela, a data para a qual o item foi planejado. É dela que contam as revisões.
 
-Quando o edital sai, a pasta da pessoa fica na versão anterior (nada é movido) e o perfil
-nasce na nova. O histórico então segue a cadeia `reconciliado_de`, só lendo: a unidade
-estudada na prevista não volta ao plano. Se o edital reescreveu o título do tópico, a chave
-mudou: o `continuidade.py` grava o par de cada tópico (`10-ESTUDO/equivalencias.json` do
-cargo, na versão viva), e o histórico das versões anteriores é lido traduzido por ele.
+Os planos moram na pasta da pessoa (`_PESSOAS/{PESSOA}/planos/`), e cada um diz de que
+concurso é. Quando o edital sai, a inscrição da versão anterior fica onde está e o perfil
+do cargo nasce na nova; os planos continuam na mesma pasta. A unidade estudada na prevista
+não volta ao plano. Se o edital reescreveu o título do tópico, a chave mudou: o
+`continuidade.py` grava o par de cada tópico (`10-ESTUDO/equivalencias.json` do cargo, na
+versão viva), e o histórico das versões anteriores é lido traduzido por ele.
 """
 from __future__ import annotations
 
@@ -36,6 +37,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import checkin as ck                                        # noqa: E402
 import continuidade                                         # noqa: E402
 import simulados as sm                                      # noqa: E402
+from planeja_comum import (                                 # noqa: E402
+    cadeia_da_inscricao, inscricao_unica, pasta_da_inscricao,
+)
 
 RE_ITEM_DO_PLANO = re.compile(
     r"^\s*[-*]\s*\[(?P<x>[^\]])\].*?<!--\s*plano:(?P<id>\d{4}-\d{2}-\d{2}\.\d+)\s*-->(?P<cauda>.*)$")
@@ -59,20 +63,14 @@ def marcas_do_plano(md: Path) -> dict[str, dict]:
     return saida
 
 
-def feitos_por_checkin(pessoa_dir: Path, versao: str | None = None) -> dict[str, str]:
-    """{id do item: nome do check-in que o deu como feito}, dos planos desta pasta.
-
-    O check-in que fala de um plano de OUTRA versão do concurso (o primeiro da oficial,
-    sobre o último plano da prevista) leva `plano_anterior_versao`: os feitos dele são
-    daquela versão, não desta. Com `versao`, devolve só os que falam dela."""
+def feitos_por_checkin(pessoa_dir: Path) -> dict[str, str]:
+    """{id do item: nome do check-in que o deu como feito}. Os ids são únicos na pasta da
+    pessoa: o id é o dia, e dois planos nunca cobrem o mesmo dia."""
     saida = {}
     for md in sorted((pessoa_dir / ck.PASTA_CHECKINS).glob("*.md")):
         try:
             lido = ck.ler(md.read_text(encoding="utf-8"))
         except OSError:
-            continue
-        de_quem = lido.get("plano_anterior_versao") or None
-        if de_quem != versao:
             continue
         for i in lido["feitos"]:
             saida.setdefault(i, md.stem)
@@ -80,16 +78,21 @@ def feitos_por_checkin(pessoa_dir: Path, versao: str | None = None) -> dict[str,
 
 
 def historico(pessoa_dir: Path, antes_de: date | None = None,
-              feitos_de_fora: dict[str, str] | None = None) -> tuple[list[dict], list[str]]:
-    """Todos os itens dos planos que começam antes de `antes_de`, cada um com `feito`
-    e `feito_em` (date). Devolve também os avisos (plano sem `.md`, item sumido).
-    `feitos_de_fora`: o que o check-in de uma versão mais nova deu como feito aqui."""
-    pelo_checkin = dict(feitos_de_fora or {}) | feitos_por_checkin(pessoa_dir)
-    corrigidos = {s["id"]: s for s in sm.da_pasta(pessoa_dir) if s["resultado"] is not None}
+              planos: list[dict] | None = None) -> tuple[list[dict], list[str]]:
+    """Todos os itens dos planos que começam antes de `antes_de`, cada um com `feito`,
+    `feito_em` (date) e `versao` (o concurso do plano). Devolve também os avisos (plano
+    sem `.md`, item sumido). O simulado feito é lido na inscrição do plano."""
+    pelo_checkin = feitos_por_checkin(pessoa_dir)
+    concursos_dir = pessoa_dir.parent.parent
+    corrigidos_de: dict[Path, dict] = {}
     itens, avisos = [], []
-    for p in ck.planos_da_pessoa(pessoa_dir):
+    for p in planos if planos is not None else ck.planos_da_pessoa(pessoa_dir):
         if antes_de is not None and p["inicio"] >= antes_de:
             continue
+        insc = pasta_da_inscricao(concursos_dir / p["concurso"], p["cargo"], pessoa_dir.name)
+        if insc not in corrigidos_de:
+            corrigidos_de[insc] = {s["id"]: s for s in sm.da_pasta(insc) if s["resultado"] is not None}
+        corrigidos = corrigidos_de[insc]
         marcas = marcas_do_plano(p["md"])
         if not p["md"].exists():
             avisos.append(f"planos/{p['nome']}.md não existe: as caixas dele não podem ser lidas")
@@ -108,35 +111,38 @@ def historico(pessoa_dir: Path, antes_de: date | None = None,
                 feito_em = date.fromisoformat(quando) if quando else date.fromisoformat(it["data"])
             except ValueError:
                 feito_em = date.fromisoformat(it["data"])
-            itens.append(dict(it, plano=p["nome"], feito=feito,
+            itens.append(dict(it, plano=p["nome"], versao=p["concurso"], feito=feito,
                               feito_em=feito_em if feito else None))
     return itens, avisos
 
 
 def historico_da_cadeia(pessoa_dir: Path, antes_de: date | None = None
                         ) -> tuple[list[dict], list[str]]:
-    """O histórico da pessoa nesta versão do concurso e nas anteriores (`reconciliado_de`),
-    as mais antigas primeiro. Cada item leva `versao` (a pasta do concurso de onde veio)."""
-    cadeia = ck.cadeia_da_pessoa(pessoa_dir)
-    atual = cadeia[-1][0]
-    concurso_dir, cargo = pessoa_dir.parents[2], pessoa_dir.parents[1].name
+    """O histórico da pessoa na inscrição viva: os planos da versão viva do concurso e das
+    anteriores (`reconciliado_de`), os mais antigos primeiro, com o das anteriores na
+    língua da viva. Cada item leva `versao` (o concurso do plano)."""
+    insc = inscricao_unica(pessoa_dir)
+    concurso_dir, cargo = insc["concurso_dir"], insc["cargo"]
+    atual = concurso_dir.name
+    versoes = [v for v, _ in cadeia_da_inscricao(insc["dir"])]
+    planos, avisos = [], []
+    for p in ck.planos_da_pessoa(pessoa_dir):
+        if p["concurso"] in versoes and p["cargo"] == cargo:
+            planos.append(p)
+        else:
+            avisos.append(f"planos/{p['nome']} é de {p['concurso'] or '?'}/{p['cargo'] or '?'}, "
+                          f"fora da inscrição {atual}/{cargo}: fica de fora do histórico")
+    its_todos, avs = historico(pessoa_dir, antes_de, planos)
+    avisos += avs
     equivalencias = (continuidade.ler(concurso_dir, cargo) or {}).get("de") or {}
-    itens, avisos = [], []
-    for versao, d in cadeia:
-        if not d.is_dir():
-            continue
-        # o que os check-ins das versões seguintes deram como feito nesta
-        de_fora: dict[str, str] = {}
-        for _, depois in cadeia:
-            if depois != d and depois.is_dir():
-                de_fora |= feitos_por_checkin(depois, versao)
-        its, avs = historico(d, antes_de, de_fora)
-        avisos += [a if versao == atual else f"{versao}: {a}" for a in avs]
-        if versao != atual:
+    itens = []
+    for versao in versoes:
+        its = [i for i in its_todos if i["versao"] == versao]
+        if versao != atual and its:
             its, avs = _na_lingua_da_versao_viva(its, versao, equivalencias.get(versao),
-                                                 concurso_dir.name, cargo)
+                                                 atual, cargo)
             avisos += avs
-        itens += [dict(i, versao=versao) for i in its]
+        itens += its
     return itens, avisos
 
 

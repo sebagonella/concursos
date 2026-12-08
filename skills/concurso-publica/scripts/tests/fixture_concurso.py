@@ -634,7 +634,8 @@ def concurso_com_estudo(publicar: str | None = "sim", corrigir: bool = True,
     o painel com o `00-PAINEL.json`. `banco` copia o banco de questões da simula para o
     `_COMUM/11-BANCO-QUESTOES/` do concurso.
 
-    Devolve um objeto com `c` (a pasta do concurso), `pessoa`, `itens` (do plano),
+    Devolve um objeto com `c` (a pasta do concurso), `pessoa` (a pasta dela, em
+    `_PESSOAS/`), `inscricao` (a pasta dela no cargo: os simulados), `itens` (do plano),
     `marcado` (o id da caixa marcada) e `pela_mensagem` (o id dado como feito no
     check-in)."""
     assert falta_para_o_estudo() is None, falta_para_o_estudo()
@@ -657,8 +658,8 @@ def concurso_com_estudo(publicar: str | None = "sim", corrigir: bool = True,
         ts.sim_real(pessoa, corrigir=corrigir, banco_para=c if banco else None)
         rc, out = tp.rodar(painel, pessoa, "--hoje", DATA_DO_BUILD, "--aplicar")
         assert rc == 0 and out.get("aplicado_json"), out
-        yield types.SimpleNamespace(raiz=raiz, c=c, pessoa=pessoa, itens=its,
-                                    marcado=marcado, pela_mensagem=pela_mensagem)
+        yield types.SimpleNamespace(raiz=raiz, c=c, pessoa=pessoa, inscricao=tp.inscricao(c),
+                                    itens=its, marcado=marcado, pela_mensagem=pela_mensagem)
 
 
 # Nomes públicos, para quem importa de fora da suíte da skill.

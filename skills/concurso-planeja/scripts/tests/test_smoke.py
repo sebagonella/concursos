@@ -123,8 +123,19 @@ def iniciar(c: Path, pessoa="PESSOA-A", *extra) -> tuple[int, dict]:
                  "--data", "2026-12-06", *extra)
 
 
+def pessoa_de(c: Path, pessoa="PESSOA-A") -> Path:
+    """A pasta da pessoa: fora de qualquer concurso."""
+    return c.parent / "_PESSOAS" / pessoa
+
+
 def perfil_de(c: Path, pessoa="PESSOA-A") -> Path:
-    return c / CARGO / "10-ESTUDO" / pessoa / "perfil.md"
+    """O perfil da pessoa (rotina, tempo, como estuda)."""
+    return pessoa_de(c, pessoa) / "perfil.md"
+
+
+def perfil_cargo_de(c: Path, pessoa="PESSOA-A") -> Path:
+    """O perfil do cargo (nível nas matérias, banca, meta), na inscrição."""
+    return c / CARGO / "10-ESTUDO" / pessoa / "perfil-do-cargo.md"
 
 
 def respostas_completas() -> dict:
@@ -160,7 +171,11 @@ def test_perfil_nasce_com_as_materias_do_cargo_e_so_elas():
     with vault() as (_, c):
         rc, out = iniciar(c, "PESSOA-A", "--aplicar")
         checar(rc == 0 and out["status"] == "FEITO", "cria o perfil", out)
-        lido = perfil.ler(perfil_de(c).read_text(encoding="utf-8"))
+        checar(perfil_de(c).is_file() and perfil_cargo_de(c).is_file(),
+               "nascem as duas notas: a da pessoa e a do cargo", out)
+        checar("| Matemática" not in perfil_de(c).read_text(encoding="utf-8"),
+               "a tabela de matérias é do cargo, não da pessoa")
+        lido = perfil.ler(perfil_cargo_de(c).read_text(encoding="utf-8"))
         checar(list(lido["materias"]) == ["lingua-portuguesa", "matematica",
                                           "conhecimentos-bancarios", "vendas-e-negociacao"],
                "a tabela tem as matérias do Agente Comercial, na ordem do .meta.json — nem "
@@ -173,19 +188,27 @@ def test_simulacao_nao_grava_nada():
     with vault() as (_, c):
         rc, out = iniciar(c)
         checar(rc == 0 and out["status"] == "A-FAZER" and not out["aplicado"], "simula", out)
-        checar(not (c / CARGO / "10-ESTUDO").exists(), "nem a pasta 10-ESTUDO nasce na simulação")
+        checar(not (c / CARGO / "10-ESTUDO").exists() and not pessoa_de(c).exists(),
+               "nem a pasta 10-ESTUDO nem a da pessoa nascem na simulação")
 
 
 def test_perfil_existente_nunca_e_tocado():
     with vault() as (_, c):
         iniciar(c, "PESSOA-A", "--aplicar")
-        p = perfil_de(c)
-        p.write_text(p.read_text(encoding="utf-8") + "\nAnotação minha.\n", encoding="utf-8")
-        antes = p.read_bytes()
+        for p in (perfil_de(c), perfil_cargo_de(c)):
+            p.write_text(p.read_text(encoding="utf-8") + "\nAnotação minha.\n", encoding="utf-8")
+        antes = {p: p.read_bytes() for p in (perfil_de(c), perfil_cargo_de(c))}
         rc, out = iniciar(c, "PESSOA-A", "--aplicar")
         checar(rc == 0 and out["status"] == "PULADO" and "preencher" in out["motivo"],
                "o perfil que existe é PULADO, e o JSON diz o caminho para mudar respostas", out)
-        checar(p.read_bytes() == antes, "byte a byte igual")
+        checar(all(p.read_bytes() == b for p, b in antes.items()), "byte a byte igual")
+        # só o perfil do cargo some (a pessoa saiu e voltou): ele renasce, o dela fica
+        perfil_cargo_de(c).unlink()
+        rc, out = iniciar(c, "PESSOA-A", "--aplicar")
+        checar(rc == 0 and out["notas"] == {"pessoa": {"status": "PULADO", "motivo": out["notas"]["pessoa"]["motivo"]},
+                                            "cargo": {"status": "FEITO"}}
+               and perfil_de(c).read_bytes() == antes[perfil_de(c)],
+               "a nota que existe é pulada e a que falta nasce", out)
 
 
 def test_duas_pessoas_no_mesmo_cargo_tem_pastas_proprias():
@@ -194,8 +217,8 @@ def test_duas_pessoas_no_mesmo_cargo_tem_pastas_proprias():
         rc, out = iniciar(c, "PESSOA-B", "--aplicar")
         checar(rc == 0 and out["status"] == "FEITO", "a segunda pessoa também nasce", out)
         checar(out["pessoas_no_cargo"] == ["PESSOA-A"], "e o JSON mostra quem já estuda o cargo", out)
-        checar(perfil_de(c, "PESSOA-A").is_file() and perfil_de(c, "PESSOA-B").is_file(),
-               "um perfil por pessoa")
+        checar(all(f(c, x).is_file() for f in (perfil_de, perfil_cargo_de)
+                   for x in ("PESSOA-A", "PESSOA-B")), "um perfil (e um do cargo) por pessoa")
 
 
 def test_apelido_vira_pasta_e_e_sempre_ecoado():
@@ -217,10 +240,15 @@ def test_tags_vem_das_notas_do_cargo_nao_do_nome_da_pasta():
                                "concurso/estudo"],
                "a tag do concurso é a que as notas vizinhas usam (o nome da pasta daria "
                "concurso/bb-2027-previsto, que nenhuma nota tem)", out)
-        frente, _ = planeja_comum.partes(perfil_de(c).read_text(encoding="utf-8"))
+        frente, _ = planeja_comum.partes(perfil_cargo_de(c).read_text(encoding="utf-8"))
         checar("  - concurso/bb/previsto" in frente and "status: pendente" in frente
-               and "tipo: perfil-de-estudo" in frente and "data: 2026-12-06" in frente,
+               and "tipo: perfil-do-cargo" in frente and "data: 2026-12-06" in frente
+               and f"cargo: {CARGO}" in frente,
                "frontmatter do vault: tipo, status, data e tags", frente)
+        frente, _ = planeja_comum.partes(perfil_de(c).read_text(encoding="utf-8"))
+        checar("tipo: perfil-de-estudo" in frente and "concurso/" not in frente.replace("concurso/estudo", "")
+               and "cargo:" not in frente and "  - area/carreira" in frente,
+               "o perfil da pessoa não é de concurso nenhum: sem tag nem campo de concurso", frente)
 
 
 def test_recusa_concurso_substituido_sem_gravar():
@@ -233,7 +261,7 @@ def test_recusa_concurso_substituido_sem_gravar():
         rc, out = iniciar(c, "PESSOA-A", "--aplicar")
         checar(rc == 2 and out["erro"] == "concurso_substituido" and "BB_2027" in out["mensagem"],
                "a versão substituída é recusada, com o nome da que vale", out)
-        checar(not (c / CARGO / "10-ESTUDO").exists(), "nada gravado")
+        checar(not (c / CARGO / "10-ESTUDO").exists() and not pessoa_de(c).exists(), "nada gravado")
 
 
 def test_recusa_versao_leve_sem_pasta_do_cargo():
@@ -246,7 +274,7 @@ def test_recusa_versao_leve_sem_pasta_do_cargo():
                         "--pessoa", "PESSOA-A", "--aplicar")
         checar(rc == 2 and out["erro"] == "cargo_sem_pasta" and "versão leve" in out["mensagem"],
                "sem pasta de cargo, a recusa explica que o perfil nasce depois do edital", out)
-        checar(not any(anpd.rglob("perfil.md")), "nada gravado")
+        checar(not any(anpd.rglob("perfil*.md")) and not pessoa_de(c).exists(), "nada gravado")
 
 
 def test_recusa_cargo_que_o_edital_nao_tem():
@@ -279,7 +307,7 @@ def test_discursiva_so_entra_quando_o_cargo_tem():
 def test_copiar_respostas_de_outra_versao_leva_so_o_que_existe_nas_duas():
     with vault() as (_, c):
         iniciar(c, "PESSOA-A", "--aplicar")
-        preencher(perfil_de(c), respostas_completas(), "--aplicar")
+        preencher(pessoa_de(c), respostas_completas(), "--aplicar")
         oficial = c.parent / "BB_2027"
         (oficial / CARGO).mkdir(parents=True)
         m = meta_bb()
@@ -289,9 +317,12 @@ def test_copiar_respostas_de_outra_versao_leva_so_o_que_existe_nas_duas():
         m.update({"versao": "V2-OFICIAL", "reconciliado_de": CONCURSO})
         (oficial / ".meta.json").write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
         rc, out = rodar(iniciar_pessoa, "--concurso-dir", oficial, "--cargo", CARGO,
-                        "--pessoa", "PESSOA-A", "--copiar-respostas-de", perfil_de(c), "--aplicar")
-        checar(rc == 0 and out["status"] == "FEITO", "o perfil nasce na versão nova", out)
-        novo = perfil.ler(perfil_de(oficial).read_text(encoding="utf-8"))
+                        "--pessoa", "PESSOA-A", "--copiar-respostas-de", perfil_cargo_de(c),
+                        "--aplicar")
+        checar(rc == 0 and out["status"] == "FEITO" and out["notas"]["pessoa"]["status"] == "PULADO",
+               "o perfil do cargo nasce na versão nova; o da pessoa é o mesmo", out)
+        novo = perfil.ler_da_pessoa(pessoa_de(c))
+        checar(novo["concurso"] == "BB_2027", "e a inscrição que vale é a da oficial", novo)
         checar(novo["respostas"]["horas_semana"] == "5-10" and novo["respostas"]["meta"] == "passar-nesta",
                "as respostas gerais vieram", novo["respostas"])
         checar(novo["materias"]["vendas-e-negociacao"]["nivel"] == 3
@@ -299,9 +330,10 @@ def test_copiar_respostas_de_outra_versao_leva_so_o_que_existe_nas_duas():
                "da tabela, só a matéria que existe nas duas; a nova fica por responder", novo["materias"])
         checar(any("matematica" in a and "ficaram de fora" in a for a in out["avisos"]),
                "a matéria que o cargo novo não tem é avisada", out)
-        checar({"materia": "matematica-financeira", "problema": "nível sem resposta"} in novo["pendencias"],
+        checar({"materia": "matematica-financeira", "problema": "nível sem resposta",
+                "nota": "perfil-do-cargo.md"} in novo["pendencias"],
                "e vira pendência", novo["pendencias"])
-        checar(perfil_de(c).read_text(encoding="utf-8").count("vendas-e-negociacao") == 1,
+        checar(perfil_cargo_de(c).read_text(encoding="utf-8").count("vendas-e-negociacao") == 1,
                "o perfil da versão anterior não é tocado")
 
 
@@ -326,6 +358,19 @@ def test_perguntas_tem_uma_fonte_so():
     r = perfil.roteiro(m, CARGO)
     checar([(str(x["n"]), x["pergunta"]) for x in r["perguntas"]] == no_txt,
            "o roteiro em JSON tem a numeração da mensagem", r["perguntas"])
+    da_pessoa, do_cargo = perfil.corpo_md(m, CARGO, "pessoa"), perfil.corpo_md(m, CARGO, "cargo")
+    for c in perfil.campos(com_discursiva=True):
+        checar((da_pessoa.count(f"\n{c.id}:: "), do_cargo.count(f"\n{c.id}:: "))
+               == ((1, 0) if c.dono == "pessoa" else (0, 1)),
+               f"o campo {c.id} mora numa nota só, a do dono dele")
+    checar("<!-- materia:" in do_cargo and "<!-- materia:" not in da_pessoa,
+           "a tabela de matérias é do cargo")
+    so_cargo = perfil.roteiro(m, CARGO, "cargo")
+    checar([x["campo"] for x in so_cargo["perguntas"]] == ["concursos_anteriores", "conhece_banca", "meta"]
+           and so_cargo["materias"],
+           "quem já tem o perfil (de outro concurso) responde só o do cargo", so_cargo["perguntas"])
+    checar("Rotina".upper() not in perfil.texto_para_mensagem(m, CARGO, "cargo"),
+           "e a mensagem dela não pergunta a rotina de novo")
     sem = perfil.roteiro(meta_bb(discursiva=False), CARGO)
     checar(len(sem["perguntas"]) == len(r["perguntas"]) - 2
            and r["perguntas"][-1]["campo"] == sem["perguntas"][-1]["campo"] == "publicar_no_site",
@@ -336,9 +381,9 @@ def test_ler_normaliza_e_nao_adivinha():
     with vault() as (_, c):
         iniciar(c, "PESSOA-A", "--aplicar")
         p = perfil_de(c)
-        rc, out = preencher(p, respostas_completas(), "--aplicar")
-        checar(rc == 0 and out["aplicado"], "preenche", out)
-        lido = perfil.ler(p.read_text(encoding="utf-8"))
+        rc, out = preencher(pessoa_de(c), respostas_completas(), "--aplicar")
+        checar(rc == 0 and out["aplicado"] and out["completo_depois"], "preenche as duas notas", out)
+        lido = perfil.ler_da_pessoa(pessoa_de(c))
         r = lido["respostas"]
         checar(r["horas_semana"] == "5-10" and r["melhor_horario"] == ["noite", "manha"]
                and r["foco_minutos"] == "50" and r["como_aprende"] == ["videoaula", "questoes"]
@@ -377,59 +422,66 @@ def test_status_vira_ativo_so_quando_completo():
         iniciar(c, "PESSOA-A", "--aplicar")
         p = perfil_de(c)
         parcial = {"campos": {"nome_no_plano": "Pessoa A"}, "materias": {}}
-        rc, out = preencher(p, parcial, "--aplicar")
+        rc, out = preencher(pessoa_de(c), parcial, "--aplicar")
         checar(rc == 0 and not out["completo_depois"] and "status: pendente" in p.read_text(encoding="utf-8"),
                "parcial continua pendente", out)
-        rc, out = preencher(p, respostas_completas(), "--aplicar")
+        rc, out = preencher(pessoa_de(c), respostas_completas(), "--aplicar")
         checar(rc == 0 and out["completo_depois"], "completo", out)
         frente, _ = planeja_comum.partes(p.read_text(encoding="utf-8"))
         checar("status: ativo" in frente and "data_atualizacao: 2026-12-06 00:00" not in frente,
                "status vira ativo e a data de atualização anda", frente)
+        checar("status: ativo" in perfil_cargo_de(c).read_text(encoding="utf-8"),
+               "nas duas notas")
 
 
 def test_preencher_nao_troca_resposta_dada_sem_forcar():
     with vault() as (raiz, c):
         iniciar(c, "PESSOA-A", "--aplicar")
         p = perfil_de(c)
-        preencher(p, respostas_completas(), "--aplicar")
+        preencher(pessoa_de(c), respostas_completas(), "--aplicar")
         antes = p.read_bytes()
         outra = {"campos": {"horas_semana": "15 a 20", "meta": "passar nesta edição"}, "materias": {}}
-        rc, out = preencher(p, outra, "--aplicar")
+        rc, out = preencher(pessoa_de(c), outra, "--aplicar")
         st = {o["alvo"]: o["status"] for o in out["operacoes"]}
         checar(rc == 0 and st == {"horas_semana": "CONFLITO", "meta": "IGUAL"},
                "resposta diferente é CONFLITO; a mesma resposta é IGUAL", out)
         checar(p.read_bytes() == antes and not out["aplicado"], "e nada muda no arquivo")
 
         dentro = c.parent / "backup-aqui"
-        rc, out = preencher(p, outra, "--aplicar", "--forcar", "--backup-dir", dentro)
-        checar(rc == 2 and out["erro"] == "backup_dir_recusado" and "vault" in out["mensagem"],
+        rc, out = preencher(pessoa_de(c), outra, "--aplicar", "--forcar", "--backup-dir", dentro)
+        checar(rc == 2 and out["erro"] == "backup_dir_recusado"
+               and ("vault" in out["mensagem"] or "concurso" in out["mensagem"]),
                "backup dentro do vault é recusado", out)
         checar(p.read_bytes() == antes, "e nada é gravado")
 
         fora = raiz / "backup"
-        rc, out = preencher(p, outra, "--aplicar", "--forcar", "--backup-dir", fora)
+        rc, out = preencher(pessoa_de(c), outra, "--aplicar", "--forcar", "--backup-dir", fora)
         checar(rc == 0 and out["aplicado"] and "horas_semana:: 15-20" not in p.read_text(encoding="utf-8")
                and "horas_semana:: 15 a 20" in p.read_text(encoding="utf-8"),
                "--forcar troca", out)
         copias = list(fora.rglob("perfil.md"))
         checar(len(copias) == 1 and copias[0].read_bytes() == antes
-               and CONCURSO in copias[0].parts, "a versão anterior foi para o backup, fora do vault, "
-               "com o caminho a partir do concurso", copias)
+               and "_PESSOAS" in copias[0].parts, "a versão anterior foi para o backup, fora do vault, "
+               "com o caminho a partir de CONCURSOS", copias)
+        checar(not list(fora.rglob("perfil-do-cargo.md")), "a nota que não mudou não tem backup")
 
 
 def test_preencher_recusa_resposta_invalida_sem_gravar():
     with vault() as (_, c):
         iniciar(c, "PESSOA-A", "--aplicar")
-        p = perfil_de(c)
-        antes = p.read_bytes()
+        antes = {p: p.read_bytes() for p in (perfil_de(c), perfil_cargo_de(c))}
         ruim = {"campos": {"nome_no_plano": "Pessoa A", "horas_semana": "muitas",
                            "campo_que_nao_existe": "x"},
                 "materias": {"vendas-e-negociacao": {"nivel": 7}, "materia-fantasma": {"nivel": 1}}}
-        rc, out = preencher(p, ruim, "--aplicar")
+        rc, out = preencher(pessoa_de(c), ruim, "--aplicar")
         checar(rc == 2 and out["erro"] == "respostas_invalidas", "recusa", out)
         for trecho in ("horas_semana", "campo_que_nao_existe", "nível fora de 0 a 3", "materia-fantasma"):
             checar(trecho in out["mensagem"], f"a recusa cita {trecho!r}", out["mensagem"])
-        checar(p.read_bytes() == antes, "nem a resposta boa é gravada: tudo ou nada")
+        checar(all(p.read_bytes() == b for p, b in antes.items()),
+               "nem a resposta boa é gravada, em nota nenhuma: tudo ou nada")
+        rc, out = preencher(perfil_de(c), {"campos": {"meta": "passar"}, "materias": {}})
+        checar(rc == 2 and "do perfil do cargo" in out["mensagem"],
+               "resposta do cargo na nota da pessoa é recusada, dizendo onde ela mora", out)
 
 
 def test_o_que_a_pessoa_escreveu_fora_dos_campos_sobrevive():
@@ -439,7 +491,7 @@ def test_o_que_a_pessoa_escreveu_fora_dos_campos_sobrevive():
         texto = p.read_text(encoding="utf-8").replace(
             "## Meta", "> Lembrete meu: perguntar sobre a apostila.\n\n## Meta")
         p.write_text(texto, encoding="utf-8")
-        preencher(p, respostas_completas(), "--aplicar")
+        preencher(pessoa_de(c), respostas_completas(), "--aplicar")
         novo = p.read_text(encoding="utf-8")
         checar("> Lembrete meu: perguntar sobre a apostila." in novo,
                "o preenchimento só reescreve as linhas `campo::` e as da tabela")
@@ -451,9 +503,9 @@ def test_o_exemplo_de_respostas_do_readme_e_aceito():
     exemplo = json.loads((SCRIPTS.parent / "examples" / "respostas-exemplo.json").read_text(encoding="utf-8"))
     with vault() as (_, c):
         iniciar(c, "PESSOA-A", "--aplicar")
-        rc, out = preencher(perfil_de(c), exemplo, "--aplicar")
+        rc, out = preencher(pessoa_de(c), exemplo, "--aplicar")
         checar(rc == 0 and out["aplicado"], "o exemplo grava sem recusa", out)
-        r = perfil.ler(perfil_de(c).read_text(encoding="utf-8"))["respostas"]
+        r = perfil.ler_da_pessoa(pessoa_de(c))["respostas"]
         checar(all(r[k] is not None for k in exemplo["campos"]), "e todo campo do exemplo é lido", r)
 
 
@@ -477,8 +529,8 @@ def test_publicar_no_site_e_opcional_e_o_padrao_e_nao():
         p = perfil_de(c)
         checar("publicar_no_site:: \n" in p.read_text(encoding="utf-8"),
                "o perfil novo já traz a pergunta, em branco")
-        rc, out = preencher(p, respostas_completas(), "--aplicar")
-        lido = perfil.ler(p.read_text(encoding="utf-8"))
+        rc, out = preencher(pessoa_de(c), respostas_completas(), "--aplicar")
+        lido = perfil.ler_da_pessoa(pessoa_de(c))
         checar(rc == 0 and lido["completo"] and lido["respostas"]["publicar_no_site"] is None,
                "sem resposta, o perfil está completo e o valor é vazio (= não)", lido)
         texto = p.read_text(encoding="utf-8").replace("publicar_no_site:: ", "publicar_no_site:: talvez")
@@ -489,7 +541,8 @@ def test_publicar_no_site_e_opcional_e_o_padrao_e_nao():
         checar("SITE DE ESTUDO" in txt and "sem senha" in txt,
                "a pergunta vai também no texto da mensagem, dizendo que o site não tem senha")
         # o site compara com a palavra: o "claro" da mensagem é gravado como "sim"
-        rc, out = preencher(p, {"campos": {"publicar_no_site": "claro"}, "materias": {}}, "--aplicar")
+        rc, out = preencher(pessoa_de(c), {"campos": {"publicar_no_site": "claro"}, "materias": {}},
+                            "--aplicar")
         checar(rc == 0 and "publicar_no_site:: sim\n" in p.read_text(encoding="utf-8"),
                "a resposta é gravada na forma canônica", out)
 
@@ -502,7 +555,7 @@ def test_perfil_da_versao_anterior_ganha_a_linha_que_falta():
     with vault() as (_, c):
         iniciar(c, "PESSOA-A", "--aplicar")
         p = perfil_de(c)
-        preencher(p, respostas_completas(), "--aplicar")
+        preencher(pessoa_de(c), respostas_completas(), "--aplicar")
         texto = p.read_text(encoding="utf-8")
         v1 = texto[:texto.index("\n## Site de estudo")] + "\n"
         p.write_text(v1, encoding="utf-8")
@@ -521,7 +574,7 @@ def test_perfil_da_versao_anterior_ganha_a_linha_que_falta():
         _, corpo_novo = planeja_comum.partes(novo)
         checar(corpo_novo.startswith(corpo_v1.rstrip("\n")),
                "tudo o que a nota tinha fica igual; a pergunta entra no fim", corpo_novo[-400:])
-        checar(corpo_novo.endswith("\n## Site de estudo\n\n**20. Quer ver o seu plano, o painel e os "
+        checar(corpo_novo.endswith("\n## Site de estudo\n\n**17. Quer ver o seu plano, o painel e os "
                                    "simulados no site de estudo da casa? Ele abre em qualquer aparelho "
                                    "ligado à rede de casa, sem senha.**\nOpções: `sim` · `não` — "
                                    "opcional; sem resposta, nada seu vai para o site\n"
@@ -534,11 +587,11 @@ def test_perfil_da_versao_anterior_ganha_a_linha_que_falta():
         # a seção existe, mas sem a pergunta: entra no fim dela, antes da seção seguinte
         sem_linha = novo.replace("publicar_no_site:: sim\n", "").replace(
             "## Site de estudo\n", "## Site de estudo\n\nTexto meu.\n\n## Outra coisa minha\n")
-        sem_linha = sem_linha[:sem_linha.index("**20.")]
+        sem_linha = sem_linha[:sem_linha.index("**17.")]
         p.write_text(sem_linha, encoding="utf-8")
         rc, out = preencher(p, {"campos": {"publicar_no_site": "não"}, "materias": {}}, "--aplicar")
         corpo = p.read_text(encoding="utf-8")
-        checar(rc == 0 and "## Site de estudo\n\nTexto meu.\n\n**20." in corpo
+        checar(rc == 0 and "## Site de estudo\n\nTexto meu.\n\n**17." in corpo
                and "publicar_no_site:: não\n\n## Outra coisa minha" in corpo,
                "no fim da seção que já existe", corpo[-500:])
 

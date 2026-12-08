@@ -636,6 +636,8 @@ if falta_para_o_estudo():
     print(falta_para_o_estudo()); sys.exit(3)
 with concurso_com_estudo() as e:
     shutil.copytree(e.c, sys.argv[2])
+    # a pasta da pessoa (perfil, planos, painel) mora fora do concurso, em _PESSOAS/
+    shutil.copytree(e.pessoa, Path(sys.argv[2]).parent / "_PESSOAS" / e.pessoa.name)
 PY
 then
   rodar_deploy --concurso-dir "$GAMA" --so-build
@@ -648,7 +650,7 @@ then
   else
     fail "deploy_de_outro_concurso_reconstroi_a_pagina_de_estudo" "$(tail -20 "$TMP/saida.log")"
   fi
-  rm -rf "$GAMA" "$BUILD/bb_2027_previsto"
+  rm -rf "$GAMA" "$VAULT/_PESSOAS" "$BUILD/bb_2027_previsto"
 elif [[ $? -eq 3 ]]; then
   echo "  PULADO deploy_de_outro_concurso_reconstroi_a_pagina_de_estudo: $(cat "$TMP/estudo.log")"
 else

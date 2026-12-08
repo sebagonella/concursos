@@ -4287,7 +4287,7 @@ def test_evolucao_da_pessoa_em_graficos_do_painel():
     rel = "bb_2027_previsto/agente-comercial/estudo/pessoa-a/index.html"
     with concurso_com_estudo() as e:
         dados = json.loads((e.pessoa / "00-PAINEL.json").read_text(encoding="utf-8"))
-        res = json.loads(next(e.pessoa.rglob("resultado.json")).read_text(encoding="utf-8"))
+        res = json.loads(next(e.inscricao.rglob("resultado.json")).read_text(encoding="utf-8"))
         out = e.raiz / "site"
         r = _construir_em(e.c, out)
         h = (out / rel).read_text(encoding="utf-8")
@@ -4542,7 +4542,7 @@ def test_pagina_da_pessoa_com_plano_painel_e_simulado_corrigido():
         jsons = [p.name for p in out.rglob("*.json") if p.name != ".concurso.json"]
         assert not jsons, f"JSON da pessoa ou da simula no site: {jsons}"
 
-        recortes = sorted((e.pessoa / "simulados" / "SIM-01" / "recortes").glob("*.png"))
+        recortes = sorted((e.inscricao / "simulados" / "SIM-01" / "recortes").glob("*.png"))
         cad = (pessoa / "sim-01" / "caderno" / "index.html").read_text(encoding="utf-8")
         for png in recortes:
             assert (pessoa / "sim-01" / "recortes" / png.name).is_file(), png.name

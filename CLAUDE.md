@@ -13,7 +13,7 @@ Coleção de 8 skills que automatizam a preparação para concursos públicos br
 4. **`concurso-notebooklm`** (opcional sobre Etapa 2): executa pacotes via `notebooklm-py` (não-oficial; modo manual sempre completo).
 5. **`concurso-afere`** (Etapa 5): prova real + gabarito → mede cobertura por nível `padrao`/`detalhado` (script prepara, agente julga).
 6. **`concurso-radar`** (fora do fluxo de etapas, 1x ao dia sem interação): fontes de notícia e atos oficiais → linha do tempo e notas em `_COMUM/09-RADAR/` (coletor sem IA, agente classifica, gravador escreve; só informa, nunca reconcilia).
-7. **`concurso-planeja`** (por pessoa, sob demanda): questionário de perfil e check-in de cada período → `{CARGO}/10-ESTUDO/{PESSOA}/` (respostas na nota do vault ou por mensagem, transcritas com simulação) → plano do período calculado por script (ciclo pesado pela matriz da prova, revisões, simulado, discursiva com os temas prováveis do cargo) e painel da pessoa. Os temas (`07-DISCURSIVA/temas-provaveis.md`) trazem cada um a sua base. O progresso é de cada pessoa, nunca das caixas das notas de conteúdo.
+7. **`concurso-planeja`** (por pessoa, sob demanda): questionário de perfil e check-in de cada período → `_PESSOAS/{PESSOA}/` (perfil, check-ins, planos, painel), com uma inscrição por cargo em `{CARGO}/10-ESTUDO/{PESSOA}/` (nível nas matérias, simulados) (respostas na nota do vault ou por mensagem, transcritas com simulação) → plano do período calculado por script (ciclo pesado pela matriz da prova, revisões, simulado, discursiva com os temas prováveis do cargo) e painel da pessoa. Os temas (`07-DISCURSIVA/temas-provaveis.md`) trazem cada um a sua base. O progresso é de cada pessoa, nunca das caixas das notas de conteúdo.
 8. **`concurso-simula`** (sobre as provas anteriores, sob demanda): caderno + gabarito → banco de questões em `_COMUM/11-BANCO-QUESTOES/` (o caderno lido pela geometria do PDF, a resposta da tabela do caderno do exemplar, a matéria pela matriz da prova, um `uso` declarado por prova; o que o leitor não garante vai para conferência) e o vínculo de cada questão a um tópico do mapa (script prepara, agente julga) → simulado de cada pessoa em `{CARGO}/10-ESTUDO/{PESSOA}/simulados/SIM-NN/` (matriz do cargo, só treino e só o que ela não viu, recorte da prova onde o leitor não garante, sem gabarito na pasta dela) → correção pela regra da banca gravada no `.meta.json` (as letras da folha ou da mensagem transcrita; nota, mínimos, tópicos a rever e a causa de cada erro, escrita pela pessoa).
 
 ## Tabela de despacho (leia sob demanda antes de agir)
@@ -117,6 +117,7 @@ mesmo nos dois lugares, então dá para saltar direto.
 - Revisão atrasada é absorvida, nunca acumula
 - Tema de discursiva sem base não entra
 - A fase conta do primeiro plano e só existe com data de prova
+- A pessoa tem pasta própria, e o tempo do dia é um só
 - O estudo feito nunca some calado
 
 **`concurso-afere`** — [skills/concurso-afere/CONVENCOES.md](skills/concurso-afere/CONVENCOES.md)

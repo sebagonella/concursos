@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""site_estudo.py — o que o site mostra do estudo de cada pessoa (`{CARGO}/10-ESTUDO/`).
+"""site_estudo.py — o que o site mostra do estudo de cada pessoa.
+
+A pessoa tem duas pastas (concurso-planeja 0.10.0): a dela, `CONCURSOS/_PESSOAS/{PESSOA}/`
+(o perfil, os check-ins, os planos e o painel), e a inscrição em cada cargo,
+`{CARGO}/10-ESTUDO/{PESSOA}/` (o perfil do cargo e os simulados). O cargo publica quem tem
+inscrição nele; o plano e o painel vêm da pasta da pessoa, e os simulados, da inscrição.
 
 O estudo é por pessoa e é dado pessoal: o site da casa abre em qualquer aparelho da rede,
 sem senha. Por isso nada de uma pessoa é publicado sem um `sim` escrito por ela no perfil
@@ -34,6 +39,8 @@ from datetime import date
 from pathlib import Path
 
 PASTA_ESTUDO = "10-ESTUDO"
+PASTA_PESSOAS = "_PESSOAS"
+ARQ_PERFIL, ARQ_PERFIL_CARGO = "perfil.md", "perfil-do-cargo.md"
 RE_PUBLICAR = re.compile(r"^publicar_no_site::[ \t]*(?P<valor>.*?)[ \t]*$", re.M)
 RE_NOME = re.compile(r"^nome_no_plano::[ \t]*(?P<valor>.*?)[ \t]*$", re.M)
 RE_ITEM_DO_PLANO = re.compile(
@@ -99,7 +106,8 @@ def marcas_do_plano(md: Path) -> dict[str, bool]:
             for m in map(RE_ITEM_DO_PLANO.match, texto.splitlines()) if m}
 
 
-def _planos(pessoa_dir: Path) -> list[dict]:
+def _planos(pessoa_dir: Path, cargo: str | None = None) -> list[dict]:
+    """Os planos da pessoa; com `cargo`, só os daquele cargo (o plano diz de qual é)."""
     saida = []
     for js in sorted((pessoa_dir / "planos").glob("*.json")):
         m = RE_PERIODO.match(js.stem)
@@ -109,6 +117,8 @@ def _planos(pessoa_dir: Path) -> list[dict]:
             dados = json.loads(js.read_text(encoding="utf-8"))
             inicio, fim = date.fromisoformat(m.group(1)), date.fromisoformat(m.group(2))
         except (OSError, ValueError):
+            continue
+        if cargo and dados.get("cargo") and dados["cargo"] != cargo:
             continue
         saida.append({"nome": js.stem, "inicio": inicio, "fim": fim,
                       "md": js.with_suffix(".md"), "itens": dados.get("itens") or []})
@@ -163,10 +173,14 @@ def _dados_do_painel(pessoa_dir: Path) -> dict | None:
     return d if isinstance(d, dict) and d.get("tipo") == "painel-de-estudo-dados" else None
 
 
-def coletar_pessoa(pessoa_dir: Path, hoje: date, avisos: list[str], rotulo: str) -> dict | None:
+def coletar_pessoa(pessoa_dir: Path, hoje: date, avisos: list[str], rotulo: str,
+                   inscricao_dir: Path | None = None) -> dict | None:
     """Uma pessoa, se ela escolheu publicar; senão None (e um aviso, se a escolha não é
-    sim nem não)."""
-    perfil = pessoa_dir / "perfil.md"
+    sim nem não). O perfil, o plano e o painel vêm da pasta dela; os simulados, da
+    inscrição no cargo."""
+    inscricao_dir = inscricao_dir or pessoa_dir
+    cargo = inscricao_dir.parent.parent.name if inscricao_dir != pessoa_dir else None
+    perfil = pessoa_dir / ARQ_PERFIL
     try:
         texto_perfil = perfil.read_text(encoding="utf-8")
     except OSError:
@@ -193,7 +207,7 @@ def coletar_pessoa(pessoa_dir: Path, hoje: date, avisos: list[str], rotulo: str)
                       "concurso-planeja 0.7.0")
 
     plano = None
-    atual = plano_atual(_planos(pessoa_dir), hoje)
+    atual = plano_atual(_planos(pessoa_dir, cargo), hoje)
     if atual is not None and atual["md"].is_file():
         marcas = marcas_do_plano(atual["md"])
         do_painel = next((set(p.get("feitos") or []) for p in (dados or {}).get("periodos") or []
@@ -217,20 +231,35 @@ def coletar_pessoa(pessoa_dir: Path, hoje: date, avisos: list[str], rotulo: str)
         "pasta": pessoa_dir.name, "slug": _slug(pessoa_dir.name), "nome": nome,
         "dir": str(pessoa_dir),
         "painel": str(painel_md) if painel_md.is_file() else None,
-        "dados": dados, "plano": plano, "simulados": _simulados(pessoa_dir),
+        "dados": dados, "plano": plano, "simulados": _simulados(inscricao_dir),
     }
 
 
 def coletar_estudo(escopo_dir: Path, hoje: date) -> tuple[list[dict], list[str]]:
-    """As pessoas do escopo que escolheram publicar, e os avisos."""
+    """As pessoas inscritas no escopo (um cargo) que escolheram publicar, e os avisos."""
     raiz = escopo_dir / PASTA_ESTUDO
     pessoas: list[dict] = []
     avisos: list[str] = []
     if not raiz.is_dir():
         return pessoas, avisos
+    concursos_dir = escopo_dir.parent.parent
     for d in sorted(raiz.iterdir()):
-        if d.is_dir() and not d.name.startswith((".", "_")):
-            p = coletar_pessoa(d, hoje, avisos, f"{escopo_dir.name}/{PASTA_ESTUDO}/{d.name}")
-            if p:
-                pessoas.append(p)
+        if not d.is_dir() or d.name.startswith((".", "_")):
+            continue
+        rotulo = f"{escopo_dir.name}/{PASTA_ESTUDO}/{d.name}"
+        if not (d / ARQ_PERFIL_CARGO).is_file():
+            if (d / ARQ_PERFIL).is_file():
+                # a pasta de antes da concurso-planeja 0.10.0: tudo da pessoa no cargo
+                avisos.append(f"{rotulo}: pasta de estudo no formato antigo (o perfil e os planos "
+                              f"no cargo) — nada desta pessoa foi publicado até ela ir para "
+                              f"{PASTA_PESSOAS}/{d.name}/ com o migrar_pessoa.py da concurso-planeja")
+            continue
+        pessoa_dir = concursos_dir / PASTA_PESSOAS / d.name
+        if not (pessoa_dir / ARQ_PERFIL).is_file():
+            avisos.append(f"{rotulo}: tem perfil do cargo, mas {PASTA_PESSOAS}/{d.name}/{ARQ_PERFIL} "
+                          "não existe — nada desta pessoa foi publicado")
+            continue
+        p = coletar_pessoa(pessoa_dir, hoje, avisos, rotulo, inscricao_dir=d)
+        if p:
+            pessoas.append(p)
     return pessoas, avisos

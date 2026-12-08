@@ -63,10 +63,10 @@ def _edital_reescreve_o_topico(raiz: Path, c: Path, pessoa: Path, literal_novo: 
         texto = mapa_of.read_text(encoding="utf-8")
         mapa_of.write_text(texto.replace(f"- {LITERAL}\n", f"- {literal_novo}\n", 1), encoding="utf-8")
     rc, out = tp.rodar(tp.iniciar_pessoa, "--concurso-dir", oficial, "--cargo", tp.CARGO,
-                       "--pessoa", "PESSOA-A", "--copiar-respostas-de", pessoa / "perfil.md",
-                       "--aplicar")
+                       "--pessoa", "PESSOA-A", "--copiar-respostas-de",
+                       tp.inscricao(c) / "perfil-do-cargo.md", "--aplicar")
     assert rc == 0, out
-    nova = oficial / tp.CARGO / "10-ESTUDO" / "PESSOA-A"
+    nova = pessoa           # os planos da prevista e os da oficial moram na pasta da pessoa
     ck2 = tp.novo_checkin(raiz, nova, "2026-12-14", "2026-12-20",
                           {f"2026-12-{x}": "1h40" for x in range(14, 21)})
     nova_chave = f"{feito['materia_id']}/titulo-reescrito-pelo-edital"

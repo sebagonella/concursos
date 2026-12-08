@@ -42,11 +42,13 @@ concurso-afere ──> 00-AFERICAO-*.md ──> publica
 
 concurso-radar ──> _COMUM/09-RADAR/   ──> publica (seção Radar, só leitura)
 
-concurso-planeja ──> {CARGO}/10-ESTUDO/{PESSOA}/ ──> concurso-planeja (o planejador lê o
-                     perfil.md (respostas)           perfil, os check-ins e os planos da
-                     checkins/<período>.md           própria pessoa, nesta versão e nas
-                     planos/<período>.md + .json     anteriores); publica (a página de
+concurso-planeja ──> _PESSOAS/{PESSOA}/          ──> concurso-planeja (o planejador lê o
+                     perfil.md (o que é da pessoa)   perfil, os check-ins e os planos da
+                     checkins/<período>.md           própria pessoa, de todas as versões
+                     planos/<período>.md + .json     do concurso); publica (a página de
                      00-PAINEL.md + .json (derivado) estudo, só de quem escreveu
+                   + {CARGO}/10-ESTUDO/{PESSOA}/
+                     perfil-do-cargo.md (inscrição)
                                                      `publicar_no_site:: sim` no perfil:
                                                      plano do período, painel e simulados)
 concurso-planeja ──> {CARGO}/07-DISCURSIVA/temas-provaveis.md ──> concurso-planeja (um tema
@@ -142,7 +144,7 @@ lista, e pasta em que nada foi reconhecido, viram aviso.
 | `07-DISCURSIVA/` | `concurso-prep` | Guia da prova discursiva do cargo | **sim** — seção **Discursiva** |
 | `08-TITULOS.md` | `concurso-prep` | Avaliação de títulos do cargo, quando o edital prevê. Arquivo solto, não pasta | **sim** — seção **Títulos** |
 | `09-RADAR/` | `concurso-radar` | Notícias e atos oficiais do concurso (só no `_COMUM`) | **sim** — seção **Radar** |
-| `10-ESTUDO/` | `concurso-planeja` | Uma pasta por pessoa que estuda o cargo: perfil, planos e simulados dela ([Estudo por pessoa](#estudo-por-pessoa-10-estudo)) | **não** como seção — dado pessoal, fora da barra do cargo; vira a [página de estudo](#a-página-de-estudo-no-site) só de quem escreveu `publicar_no_site:: sim` no perfil |
+| `10-ESTUDO/` | `concurso-planeja` | Uma inscrição por pessoa que estuda o cargo: o perfil do cargo e os simulados dela (o perfil, os planos e o painel moram em `_PESSOAS/`) ([Estudo por pessoa](#estudo-por-pessoa-10-estudo)) | **não** como seção — dado pessoal, fora da barra do cargo; vira a [página de estudo](#a-página-de-estudo-no-site) só de quem escreveu `publicar_no_site:: sim` no perfil |
 | `11-BANCO-QUESTOES/` | `concurso-simula` | O banco de questões das provas anteriores: um JSON por prova e o resumo `00-BANCO.md` (só no `_COMUM`; [Banco de questões](#banco-de-questões-11-banco-questoes)) | **não** — lê-se no vault; a página de simulado ainda não existe |
 | `99-Status.md` | `concurso-prep` | Checklist global de progresso do cargo | **não** — é lido (os checkboxes entram na barra de tarefas do escopo), não vira página |
 
@@ -185,10 +187,11 @@ diferentes ganham slugs distintos — nome de arquivo repete entre subpastas.
 | `09-RADAR/radar.json` | à mão (ou `--configurar`) | Configuração: termos e fontes | não — configuração |
 | `09-RADAR/.radar-estado.json` · `.radar-classificado.json` · `.radar-ultimo-resultado.json` | `concurso-radar` | Estado do coletor, o último lote do agente e o último resultado do gravador | não — estado |
 | `10-ESTUDO/equivalencias.json` | `concurso-planeja` (`continuidade.py`, com simulação; quem decide o par provável é o agente ou a pessoa) | Na versão viva, o par de cada tópico de cada versão anterior: `de.<VERSÃO>.topicos["materia/topico"] = {para, confianca: certo\|provavel\|sem_par, criterio, origem?}`. Só o `certo` traduz o histórico. Lido **pelo arquivo** também pela `concurso-aprofunda` (`transportar_aprofundamento.py`), que troca o `topico_id` de cada assunto copiado para a oficial — sem importar código da planeja | **nunca** |
-| `10-ESTUDO/{PESSOA}/perfil.md` | `concurso-planeja` (`iniciar_pessoa.py` cria; `perfil.py preencher` grava as respostas) | O questionário de perfil de uma pessoa: respostas em linhas `campo:: valor` e a tabela de matérias | **nunca** — dado pessoal; só a linha `publicar_no_site::` é lida, para decidir se a pessoa tem página |
-| `10-ESTUDO/{PESSOA}/checkins/*.md` | `concurso-planeja` (`checkin.py`) | O tempo de cada dia e o que foi feito do plano anterior | **nunca** |
-| `10-ESTUDO/{PESSOA}/planos/<período>.md` · `.json` | `concurso-planeja` (`planejar.py`) | O plano do período e o que é cada item | com o `sim` da pessoa, o `.md` do período em curso vira a seção Plano da página dela; o `.json` é só lido |
-| `10-ESTUDO/{PESSOA}/00-PAINEL.md` · `00-PAINEL.json` | `concurso-planeja` (`painel.py`, refeito a cada plano) | O painel da pessoa, derivado dos planos e dos check-ins dela; o `.json` traz os mesmos números para a automação | com o `sim` da pessoa, a nota vira a seção Painel e o `.json` dá as barras; sem ele, não |
+| `10-ESTUDO/{PESSOA}/perfil-do-cargo.md` | `concurso-planeja` (`iniciar_pessoa.py` cria; `perfil.py preencher` grava as respostas do cargo) | A inscrição da pessoa no cargo: as respostas do cargo (banca, concursos anteriores, meta) e a tabela de matérias | **nunca** — dado pessoal; a nota existir é o que faz a pessoa ter página no cargo |
+| `_PESSOAS/{PESSOA}/perfil.md` | `concurso-planeja` (`iniciar_pessoa.py` cria; `perfil.py preencher` grava as respostas) | O perfil da pessoa: rotina, tempo, como estuda, simulados, discursiva, site, em linhas `campo:: valor` | **nunca** — dado pessoal; só a linha `publicar_no_site::` é lida, para decidir se a pessoa tem página |
+| `_PESSOAS/{PESSOA}/checkins/*.md` | `concurso-planeja` (`checkin.py`) | O tempo de cada dia e o que foi feito do plano anterior | **nunca** |
+| `_PESSOAS/{PESSOA}/planos/<período>.md` · `.json` | `concurso-planeja` (`planejar.py`) | O plano do período e o que é cada item; o `.json` diz o `concurso` e o `cargo` do plano | com o `sim` da pessoa, o `.md` do período em curso vira a seção Plano da página dela no cargo do plano; o `.json` é só lido |
+| `_PESSOAS/{PESSOA}/00-PAINEL.md` · `00-PAINEL.json` | `concurso-planeja` (`painel.py`, refeito a cada plano) | O painel da pessoa, derivado dos planos e dos check-ins dela; o `.json` traz os mesmos números para a automação | com o `sim` da pessoa, a nota vira a seção Painel e o `.json` dá as barras; sem ele, não |
 | `10-ESTUDO/{PESSOA}/simulados/SIM-NN/` | `concurso-simula` (`montar_simulado.py` cria; `corrigir_simulado.py` transcreve na folha e grava o resultado) | Um simulado da pessoa: caderno, folha de respostas, `simulado.json`, os recortes da prova original e, depois de corrigido, o resultado ([Simulado](#simulado-10-estudopessoasimulados)) | com o `sim` da pessoa, `caderno.md`, `folha-de-respostas.md` e `resultado.md` viram páginas e os recortes são copiados; os `.json`, nunca |
 
 Dentro de `03-APROFUNDAMENTO/` a regra é outra — não é seção, é a matéria:
@@ -222,6 +225,11 @@ Dentro de `03-APROFUNDAMENTO/` a regra é outra — não é seção, é a matér
 | **Arcabouço não preenchido** | `.md` que ainda tenha `{MARCADOR}` de template | listado em `descartados_placeholder` |
 
 ### Fora da pasta do concurso
+
+`CONCURSOS/_PESSOAS/{PESSOA}/` é da `concurso-planeja` (desde a 0.10.0): o perfil, os
+check-ins, os planos e o painel de uma pessoa, em qualquer concurso que ela estude
+([Estudo por pessoa](#estudo-por-pessoa-10-estudo)). O `_` no começo a tira da lista de
+concursos de toda skill que varre `CONCURSOS/`.
 
 `CONCURSOS/.logs/` é da `concurso-prep`: `execucao-{TIMESTAMP}.log` e, por concurso,
 `{ORGAO}_{ANO}/downloads-falhos.md`, `downloads-suspeitos.md` e `pendencias.md`. Fica
@@ -275,7 +283,7 @@ cada parte da pasta anterior é fixo:
 | mapas, cronograma, índices, sinergia, discursiva, títulos, `99-Status.md` | **regerado** do edital oficial pela skill, na pasta nova |
 | `03-APROFUNDAMENTO/` | **não é desta skill**: continua na anterior até a `concurso-aprofunda` levar (`transportar_aprofundamento.py`, por cópia, depois do `continuidade.py` de cada cargo; as aferições ficam na anterior); o relatório lista como pendência, com os comandos |
 | `09-RADAR/` | **não é desta skill**: continua na anterior — e rodando — até a `concurso-radar` levar (`radar_transportar.py`); o relatório traz o comando |
-| `{CARGO}/10-ESTUDO/` | **não é desta skill**: o perfil de cada pessoa fica na anterior; na nova ele nasce pela `concurso-planeja` (`iniciar_pessoa.py --copiar-respostas-de`), e o relatório lista as pessoas com o comando de cada uma |
+| `{CARGO}/10-ESTUDO/` | **não é desta skill**: a inscrição de cada pessoa fica na anterior; na nova o perfil do cargo nasce pela `concurso-planeja` (`iniciar_pessoa.py --copiar-respostas-de`), e o relatório lista as pessoas com o comando de cada uma. A pasta da pessoa (`_PESSOAS/`) não é de versão nenhuma e não muda |
 | `_COMUM/11-BANCO-QUESTOES/` | **não é desta skill**: fica na anterior; na nova ele nasce pela `concurso-simula` (`extrair_banco.py`, das provas copiadas, com o uso que cada uma tinha), e o vínculo aos tópicos é refeito sobre os mapas oficiais; o relatório traz um comando por prova |
 
 **`cargos_ids`, não `cargos`.** Rotear pelo nome do cargo cria pastas como
@@ -651,8 +659,20 @@ escrita; job interrompido encontra o item ainda pendente.
 
 ## Estudo por pessoa (`10-ESTUDO`)
 
-Escrito pela `concurso-planeja` em `{CONCURSO}/{CARGO}/10-ESTUDO/{PESSOA}/`, uma pasta por
-pessoa que estuda o cargo. Existe porque as caixas de marcar das notas de conteúdo são de
+Escrito pela `concurso-planeja` em duas pastas (desde a 0.10.0; ADR de 08/12/2026):
+
+- `CONCURSOS/_PESSOAS/{PESSOA}/` — o que é da pessoa em qualquer concurso: `perfil.md`,
+  `checkins/`, `planos/`, `00-PAINEL.md` e `.json`. O tempo do dia é um só, e por isso o
+  check-in e o plano também.
+- `{CONCURSO}/{CARGO}/10-ESTUDO/{PESSOA}/` — a **inscrição** no cargo: `perfil-do-cargo.md`
+  (o nível nas matérias dele, a banca, a meta) e `simulados/`. A nota existir é a pessoa
+  estar inscrita; só contam as versões vivas. Inscrita em mais de um cargo, o check-in e o
+  plano recusam (`varios_cargos`) até existir o plano que reparte o tempo.
+
+Até a 0.9.x tudo morava na inscrição; o `migrar_pessoa.py` leva essa pasta para o formato
+novo, e a `concurso-publica` avisa e não publica a pessoa que ainda está no formato antigo.
+
+Existe porque as caixas de marcar das notas de conteúdo são de
 uma pessoa só, e duas pessoas podem estudar o mesmo cargo: o progresso de cada uma mora
 na pasta dela, e **nenhuma skill lê ou soma** essas caixas fora dela (a `concurso-publica`
 só mostra a pasta de quem escolheu, numa página própria e fora da barra do cargo; ver a
@@ -661,22 +681,28 @@ só mostra a pasta de quem escolheu, numa página própria e fora da barra do ca
 
 `{PESSOA}` é um apelido em UPPERCASE (`^[A-Z0-9][A-Z0-9-]*$`). O nome real fica só no vault.
 
-**O perfil** (`perfil.md`) é o questionário respondido. O frontmatter:
+**O perfil** é o questionário respondido, em duas notas. Cada pergunta tem um dono
+(`Campo.dono`, no `perfil.py`) e mora na nota dele; a leitura junta as duas
+(`perfil.ler_juntos`). O frontmatter:
 
-| Campo | Valor |
-|---|---|
-| `tipo` | `perfil-de-estudo` |
-| `status` | `pendente` enquanto há pendência; `ativo` quando completo |
-| `pessoa`, `concurso`, `cargo` | o nome das três pastas |
-| `questionario_versao` | inteiro; muda quando uma pergunta muda de sentido |
-| `data`, `data_atualizacao`, `tags` | as do vault; as tags de concurso e de cargo são as das notas vizinhas, mais `area/carreira` e `concurso/estudo` |
+| Campo | `_PESSOAS/{PESSOA}/perfil.md` | `{CARGO}/10-ESTUDO/{PESSOA}/perfil-do-cargo.md` |
+|---|---|---|
+| `tipo` | `perfil-de-estudo` | `perfil-do-cargo` |
+| `status` | `pendente` enquanto há pendência; `ativo` quando completo | o mesmo, para a nota |
+| `pessoa`, `concurso`, `cargo` | só `pessoa` | as três pastas |
+| `questionario_versao` | inteiro; muda quando uma pergunta muda de sentido (3 desde a 0.10.0: cada nota numera as próprias perguntas) | o mesmo |
+| `data`, `data_atualizacao`, `tags` | as do vault, com `area/carreira` e `concurso/estudo` | as do vault; as tags de concurso e de cargo são as das notas vizinhas, mais `area/carreira` e `concurso/estudo` |
+
+Nota sem `tipo` de um dono só (`perfil.md` com `cargo:` no frontmatter) é o formato
+anterior à 0.10.0.
 
 No corpo, **o contrato são só duas formas de linha** — o resto da nota é da pessoa:
 
 - `campo:: valor` — uma por pergunta. O valor fica como a pessoa escreveu; a leitura
   (`perfil.py ler`) normaliza. Os campos e as opções estão em `CAMPOS`, no `perfil.py`.
 - `| Nome <!-- materia:<materia_id> --> | nível | gosta |` — a tabela de matérias do cargo
-  (`materias[].cargos_ids` do `.meta.json`). Nível de 0 a 3; gosta, sim ou não.
+  (`materias[].cargos_ids` do `.meta.json`), só no perfil do cargo. Nível de 0 a 3; gosta,
+  sim ou não.
 
 A leitura devolve `respostas` (valores canônicos: listas para escolha múltipla, inteiro
 para o número de semanas, pares de datas ISO para `datas_sem_estudo`), `materias`,
@@ -693,9 +719,9 @@ dela, sem tocar nas respostas dadas.
 **O check-in** (`checkins/AAAA-MM-DD--AAAA-MM-DD.md`, um por período, de 1 a 28 dias; o nome
 e o frontmatter dizem o mesmo período, e períodos não se cruzam) é a entrada de cada plano.
 Frontmatter: `tipo: checkin-de-estudo`, `status` (`pendente` → `respondido`), `pessoa`,
-`concurso`, `cargo`, `inicio`, `fim`, `plano_anterior` (o nome do plano cujos itens ele
+`concurso`, `cargo` (os da inscrição), `inicio`, `fim`, `plano_anterior` (o nome do plano cujos itens ele
 lista, ou vazio), `plano_anterior_versao` (só quando o plano é de uma versão anterior do
-concurso: a pasta dele, desde a planeja 0.8.0), `checkin_versao`, `data`, `data_atualizacao`,
+concurso: o concurso dele, desde a planeja 0.8.0), `checkin_versao`, `data`, `data_atualizacao`,
 `tags`. No corpo, o contrato:
 
 - `| dia <!-- dia:AAAA-MM-DD --> | tempo | horário |` — uma linha por dia. O tempo é o que a
@@ -790,9 +816,9 @@ na v1, a seção é um aviso, e o build também avisa em `avisos`.
 (`[x]`; o `[-]` do plugin Tasks é cancelado e não conta), com a data do `✅ AAAA-MM-DD` que o
 plugin escreve, ou a data planejada; e o número em `feitos::` do check-in. O simulado e a
 correção de um `SIM-NN` que tem `resultado.json` também contam, com o `feito_em` (e o
-`corrigido_em`) do resultado. A leitura segue a
-cadeia `reconciliado_de`: a pasta da pessoa numa versão anterior do concurso é lida, nunca
-escrita.
+`corrigido_em`) do resultado. Os planos de uma versão anterior do concurso (o `concurso` do
+`.json`) contam pela cadeia `reconciliado_de`, e os simulados deles são lidos da inscrição
+daquela versão — lida, nunca escrita.
 
 ### Temas da discursiva
 
@@ -824,7 +850,7 @@ não se repete enquanto houver tema não treinado.
 
 Escrito pela `concurso-simula` em `{CONCURSO}/_COMUM/11-BANCO-QUESTOES/`: um `<prova>.json`
 por prova anterior (o nome é o do PDF do caderno) e o resumo `00-BANCO.md`. O banco é do
-concurso, não de uma pessoa; o que cada pessoa faz nos simulados vai para a pasta dela
+concurso, não de uma pessoa; o que cada pessoa faz nos simulados vai para a inscrição dela
 (`10-ESTUDO/{PESSOA}/`).
 
 | Campo | Valor |
@@ -870,7 +896,7 @@ e um rename): nada é sobrescrito, e uma falha no meio não deixa simulado pela 
 
 | Arquivo | O que contém |
 |---|---|
-| `caderno.md` | As questões numeradas de 1 a N, por bloco e matéria, com o texto-base antes da primeira questão dele. A questão que o leitor marcou para conferência entra como o recorte da prova original (`![[…/recortes/qNN-1.png]]`), com o número que ela tem lá. **Sem gabarito.** Frontmatter: `tipo: simulado-caderno`, `status`, `simulado`, `pessoa`, `concurso`, `cargo`, `escopo`, `questoes`, `tempo_minutos`, `data`, `data_atualizacao`, `tags` (as do perfil da pessoa) |
+| `caderno.md` | As questões numeradas de 1 a N, por bloco e matéria, com o texto-base antes da primeira questão dele. A questão que o leitor marcou para conferência entra como o recorte da prova original (`![[…/recortes/qNN-1.png]]`), com o número que ela tem lá. **Sem gabarito.** Frontmatter: `tipo: simulado-caderno`, `status`, `simulado`, `pessoa`, `concurso`, `cargo`, `escopo`, `questoes`, `tempo_minutos`, `data`, `data_atualizacao`, `tags` (as do perfil do cargo) |
 | `folha-de-respostas.md` | `data::`, `tempo_gasto_minutos::` e uma linha `NN::` por questão, em branco, para a pessoa preencher (ou para transcrever a resposta que veio por mensagem). O valor é uma das letras do simulado, ou vazio ou `-` para branco; qualquer outra coisa é pendência na correção. Frontmatter: `tipo: simulado-folha` e os mesmos campos |
 | `simulado.json` | `{tipo: simulado, versao, id, concurso, cargo, pessoa, criado_em, semente, escopo: completo\|parcial, incompleto, tempo_minutos, materias: [{materia_id, nome, bloco, pedidas, montadas, disponiveis}], questoes: [{n, id, materia_id, banco, numero, texto, sha256, recorte: [caminhos]}], avisos}`. `id` é o do banco (`<prova>#<n>`): é por ele que o corretor acha a resposta. **Sem gabarito** |
 | `recortes/qNN-K.png` · `texto-qNN-K.png` | A região da página da prova original (poppler, 150 dpi), uma por região da questão ou do texto-base com figura |

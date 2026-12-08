@@ -69,10 +69,9 @@ import progresso                                            # noqa: E402
 import simulados as sm                                      # noqa: E402
 import temas as tm                                          # noqa: E402
 from planeja_comum import (                                 # noqa: E402
-    ARQ_PERFIL, ErroPlaneja, backup_dir_padrao, caminho_legivel, discursiva_presente,
-    duracao_da_prova, gravar_atomico, guardar_backup, ler_meta, nome_do_cargo, partes,
-    recusa_do_backup_dir,
-    sha, tags_do_frontmatter,
+    ARQ_PERFIL, ARQ_PERFIL_CARGO, ErroPlaneja, backup_dir_padrao, caminho_legivel,
+    discursiva_presente, duracao_da_prova, gravar_atomico, guardar_backup, inscricao_unica,
+    ler_meta, nome_do_cargo, partes, recusa_do_backup_dir, sha, tags_do_frontmatter,
 )
 
 SAIDA_OK, SAIDA_DIVERGIU, SAIDA_RECUSADO = 0, 1, 2
@@ -101,6 +100,7 @@ def carregar(checkin_md: Path, hoje: date) -> dict:
         raise ErroPlaneja("checkin_ilegivel", str(e)) from e
     pessoa_dir = checkin_md.parent.parent
     concurso_dir, cargo, pessoa = ck.validar_pessoa_dir(pessoa_dir)
+    insc = inscricao_unica(pessoa_dir)
     lido = ck.ler(texto_ck)
     per = ck.periodo_do_nome(checkin_md.stem)
     if checkin_md.parent.name != ck.PASTA_CHECKINS or not per \
@@ -119,11 +119,12 @@ def carregar(checkin_md: Path, hoje: date) -> dict:
         raise ErroPlaneja("periodo_sobreposto", f"o período cruza planos/{', '.join(outros)}")
 
     texto_pf = (pessoa_dir / ARQ_PERFIL).read_text(encoding="utf-8")
-    perfil = pf.ler(texto_pf)
+    texto_pc = (insc["dir"] / ARQ_PERFIL_CARGO).read_text(encoding="utf-8")
+    perfil = pf.ler_juntos(texto_pf, texto_pc)
     if not perfil["completo"]:
         raise ErroPlaneja("perfil_incompleto",
                           "o perfil tem pendências (perfil.py ler): " + "; ".join(
-                              f"{p.get('campo') or p.get('materia')}: {p['problema']}"
+                              f"{p['nota']}, {p.get('campo') or p.get('materia')}: {p['problema']}"
                               for p in perfil["pendencias"]))
     meta = ler_meta(concurso_dir)
     matriz = conteudo.matriz_do_cargo(meta, cargo)
@@ -141,12 +142,16 @@ def carregar(checkin_md: Path, hoje: date) -> dict:
     hist, avisos_hist = progresso.historico_da_cadeia(pessoa_dir, antes_de=inicio)
     comeco = min([date.fromisoformat(it["data"]) for it in hist] + [inicio])
     fase, avisos_fase = fs.fase_do_periodo(meta, comeco, inicio, fim)
-    frente_pf, _ = partes(texto_pf)
+    # as tags do concurso e do cargo: as do perfil do cargo
+    frente_pf, _ = partes(texto_pc)
     return {"fase": fase, "checkin_md": checkin_md, "checkin": lido, "pessoa_dir": pessoa_dir,
+            "inscricao_dir": insc["dir"],
             "concurso_dir": concurso_dir, "cargo": cargo, "pessoa": pessoa, "inicio": inicio,
             "fim": fim, "perfil": perfil, "meta": meta, "matriz": matriz, "historico": hist,
             "avisos": list(avisos_hist) + avisos_fase, "tags": tags_do_frontmatter(frente_pf), "hoje": hoje,
-            "sha_perfil": sha(pessoa_dir / ARQ_PERFIL), "sha_checkin": sha(checkin_md)}
+            # o perfil são as duas notas: muda uma, muda a entrada
+            "sha_perfil": hashlib.sha256((texto_pf + "\0" + texto_pc).encode()).hexdigest(),
+            "sha_checkin": sha(checkin_md)}
 
 
 def validar_orientacoes(texto: str) -> str:
@@ -374,10 +379,10 @@ def planejar(ent: dict) -> dict:
     dur = conteudo.duracao_em_minutos(duracao_da_prova(ent["meta"]))
     semanas = int(perfil.get("simulado_a_cada_semanas") or 0)
     feitos_sim = [it for it in hist if it.get("tipo") == "simulado" and it["feito"]]
-    sims = sm.da_pasta(ent["pessoa_dir"])
+    sims = sm.da_pasta(ent["inscricao_dir"])
     # o simulado corrigido conta como feito mesmo sem a caixa marcada no plano
     feitos_em = [it["feito_em"] for it in feitos_sim] + [
-        s["feito_em"] for s in sm.da_cadeia(ent["pessoa_dir"])
+        s["feito_em"] for s in sm.da_cadeia(ent["inscricao_dir"])
         if s["escopo"] == "completo" and s["feito_em"] and s["feito_em"] < inicio]
     if semanas:
         planos_ini = [date.fromisoformat(it["data"]) for it in hist] or [inicio]
