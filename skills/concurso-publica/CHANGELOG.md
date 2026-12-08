@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.32.1] - 2026-12-07
+
+### Corrigido
+- **A versão substituída não publica mais página de estudo.** Depois da reconciliação, o
+  perfil da prevista guarda o `publicar_no_site:: sim` de antes, porque a skill nunca
+  escreve na versão anterior. Assim, a prevista continuava publicando uma página com o plano
+  velho, e trocar para `não` na oficial não a tirava do site. Agora só a versão viva publica
+  estudo, e o build avisa em `avisos`. O teste usa uma reconciliação de verdade e falha na
+  0.32.0.
+
 ## [0.32.0] - 2026-12-07
 
 ### Adicionado

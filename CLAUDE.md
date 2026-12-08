@@ -116,6 +116,7 @@ mesmo nos dois lugares, então dá para saltar direto.
 - Revisão atrasada é absorvida, nunca acumula
 - Tema de discursiva sem base não entra
 - A fase conta do primeiro plano e só existe com data de prova
+- O estudo feito nunca some calado
 
 **`concurso-afere`** — [skills/concurso-afere/CONVENCOES.md](skills/concurso-afere/CONVENCOES.md)
 

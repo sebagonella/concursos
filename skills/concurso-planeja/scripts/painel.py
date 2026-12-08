@@ -155,12 +155,15 @@ def montar(pessoa_dir: Path, hoje: date) -> dict:
             "fim": max(it["data"] for it in its)})
     periodos.sort(key=lambda p: p["plano"])
 
-    # por matéria
+    # por matéria, na língua do conteúdo de hoje (as mesmas regras do planejar.py)
+    chaves = {u["chave"] for d in uns.values() for u in d["unidades"]}
+    traduzido, sumidas = progresso.traduzir_para_o_conteudo(hist, chaves) if materias else (hist, [])
+    avisos += progresso.aviso_de_sumidas(sumidas)
     por_materia = []
     for m in materias:
         mid = m["materia_id"]
-        estudos = [it for it in hist if it.get("tipo") == "estudo" and it.get("materia_id") == mid
-                   and it["feito"]]
+        estudos = [it for it in traduzido if it.get("tipo") == "estudo"
+                   and it.get("materia_id") == mid and it["feito"]]
         revisoes = [it for it in hist if it.get("tipo") == "revisao"
                     and it.get("materia_id") == mid and it["feito"]]
         unidades = (uns.get(mid) or {}).get("unidades", [])
@@ -169,7 +172,10 @@ def montar(pessoa_dir: Path, hoje: date) -> dict:
             "materia_id": mid, "materia": m.get("nome") or mid,
             "pontos": round(float(m["questoes"]) * float(m["valor_questao"]), 2),
             "nivel": (perfil["materias"].get(mid) or {}).get("nivel"),
-            "sessoes_feitas": len(estudos), "revisoes_feitas": len(revisoes),
+            # a sessão conta como foi feita: o tópico desdobrado foi UMA sessão
+            "sessoes_feitas": sum(1 for it in hist if it.get("tipo") == "estudo"
+                                  and it.get("materia_id") == mid and it["feito"]),
+            "revisoes_feitas": len(revisoes),
             "unidades_estudadas": sum(1 for u in unidades if u["chave"] in estudadas),
             "unidades": len(unidades),
             "ultimo_estudo": max((it["feito_em"] for it in estudos), default=None)})

@@ -693,7 +693,9 @@ dela, sem tocar nas respostas dadas.
 e o frontmatter dizem o mesmo período, e períodos não se cruzam) é a entrada de cada plano.
 Frontmatter: `tipo: checkin-de-estudo`, `status` (`pendente` → `respondido`), `pessoa`,
 `concurso`, `cargo`, `inicio`, `fim`, `plano_anterior` (o nome do plano cujos itens ele
-lista, ou vazio), `checkin_versao`, `data`, `data_atualizacao`, `tags`. No corpo, o contrato:
+lista, ou vazio), `plano_anterior_versao` (só quando o plano é de uma versão anterior do
+concurso: a pasta dele, desde a planeja 0.8.0), `checkin_versao`, `data`, `data_atualizacao`,
+`tags`. No corpo, o contrato:
 
 - `| dia <!-- dia:AAAA-MM-DD --> | tempo | horário |` — uma linha por dia. O tempo é o que a
   pessoa escreveu (`1h30`, `50 min`, `0`); a leitura dá minutos, e o que não se entende é
@@ -760,6 +762,8 @@ em `CONFLITO`, não é tocado.
 
 A `concurso-publica` publica o estudo de uma pessoa **só** com `publicar_no_site:: sim` no
 perfil dela; qualquer outro valor que não seja `não` (ou vazio) fica de fora e entra em
+`avisos`. A versão substituída (a que uma irmã declara em `reconciliado_de`) não publica estudo,
+mesmo com o `sim` no perfil antigo: quem publica é a versão viva, e o build avisa em
 `avisos`. Rotas: `{concurso}/{cargo}/estudo/` (as pessoas), `…/estudo/{apelido}/` (plano do
 período, simulados, barras por matéria e painel) e `…/estudo/{apelido}/sim-nn/{resultado,
 caderno,folha}/`. O plano é o do período que contém a data do build (`--hoje`; sem um em

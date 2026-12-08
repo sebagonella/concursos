@@ -2,6 +2,28 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.8.0] - 2026-12-07
+
+### Corrigido
+- **O estudo feito nunca some calado.** O plano reconhece o estudo pela chave da unidade, e
+  a chave muda quando o conteúdo muda. Antes:
+  - a revisão de unidade que não existia mais era descartada sem aviso;
+  - o tópico estudado pelo mapa que ganhava assuntos voltava como estudo do zero, um por
+    assunto, sem as revisões.
+
+  Agora o histórico é traduzido para o conteúdo atual antes de planejar e de montar o painel
+  (`progresso.traduzir_para_o_conteudo`):
+  - **Tópico que ganha assuntos:** cada assunto herda o estudo e as revisões do tópico, com
+    a mesma data, e a revisão seguinte já aponta para a nota do assunto. A sessão continua
+    contando uma vez.
+  - **Unidade estudada que sumiu:** vira aviso no plano e no painel, com a chave.
+- **O primeiro check-in da oficial pergunta pelo último plano da prevista.** O
+  `plano_anterior` segue a cadeia `reconciliado_de`, e a nota leva `plano_anterior_versao`.
+  O `feitos::` respondido na oficial vale para os itens daquele plano. Antes, o check-in não
+  tinha plano anterior, e o que a pessoa fez por mensagem se perdia.
+- Os três testes novos usam um concurso reconciliado de verdade, pelo `reconciliar.py` da
+  concurso-prep, e falham na 0.7.0.
+
 ## [0.7.0] - 2026-12-07
 
 ### Adicionado
