@@ -29,7 +29,7 @@ git clone git@github.com:sebagonella/concursos.git ~/concursos
 cat > ~/concursos/deploy/deploy.env <<'ENV'
 CONCURSOS_LOCAL=1
 CONCURSOS_DIR=/opt/docker/concursos
-CONCURSOS_HOST=10.0.10.2
+CONCURSOS_HOST=<IP-do-servidor>
 CONCURSOS_PORTA=8099
 CONCURSOS_VAULT=/caminho/do/vault/30_AREAS/CARREIRA/CONCURSOS
 ENV

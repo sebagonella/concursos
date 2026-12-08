@@ -1,5 +1,7 @@
 # CLAUDE.md — `14_concursos`
 
+> **Estado: em fechamento desde 2026-12-08.** O repositório é público e fica como contribuição aberta: aqui entram só correções pontuais (com o mesmo rigor de sempre — teste que falha no código antigo, versão nos 3 lugares). Funcionalidade nova vai para o módulo privado na suíte, não para cá. Nada pessoal entra em arquivo, commit ou PR: nomes de pessoas, caminhos da máquina, e-mail (o `user.email` deste clone é o noreply do GitHub), IP ou nome de host de casa.
+
 > Núcleo operacional para Claude Code e Antigravity (`agy`). **Fonte única de regras** (não resumir/duplicar em `.claude/CLAUDE.md` ou `docs/` — resumo deriva e já deixou uma skill inteira de fora antes do guarda do CI). Integração com o vault em `.claude/CLAUDE.md`.
 >
 > **Stack:** Python 3 (skills e scripts, quase só stdlib; deps opcionais como `reportlab`/OCR com degradação graciosa), Bash (`install`/`test`/`deploy`), Docker + `nginx:alpine`, Markdown/Obsidian.
