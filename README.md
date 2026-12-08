@@ -4,6 +4,13 @@
 
 Skills do [Claude Code](https://claude.com/claude-code) que automatizam a preparação para **concursos públicos brasileiros**, gerando material de estudo estruturado direto num **vault Obsidian** — e publicando tudo como site navegável.
 
+> **Estado do projeto (dezembro de 2026): em fechamento.** As oito skills funcionam e ficam
+> aqui como contribuição aberta, sob a licença MIT — use, adapte e abra PR com correções.
+> A evolução (progresso de cada pessoa com conta própria, acesso fora da rede de casa,
+> backend) continua num projeto privado, fora deste repositório; aqui entram só correções
+> pontuais. O site publicado por estas skills é **só leitura e para a rede de casa**, sem
+> autenticação: não o exponha na internet.
+
 ## As skills
 
 | Skill | Etapa | O que faz |

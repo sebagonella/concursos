@@ -1,5 +1,8 @@
 # Como contribuir
 
+> **Repositório em fechamento desde dezembro de 2026:** entram correções pontuais (bug com
+> teste que o reproduz, documentação errada). Funcionalidade nova não entra mais aqui.
+
 Este repositório é uma coleção de **skills do Claude Code**. Boa parte do trabalho é
 feito *pelo* Claude, com revisão humana — e as regras abaixo existem porque o
 histórico mostrou onde as coisas quebram.
