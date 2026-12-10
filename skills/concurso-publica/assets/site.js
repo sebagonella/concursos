@@ -32,8 +32,10 @@
 
     function mostrar() {
       var c = cards[ordem[atual]];
-      frente.textContent = c.f;
-      verso.textContent = c.v;
+      /* HTML montado no build por `md2html.so_enfase`: o texto do vault já vem
+         escapado, e as únicas etiquetas são as de ênfase. */
+      frente.innerHTML = c.f;
+      verso.innerHTML = c.v;
       carta.classList.remove("virada");
       posicao.textContent = (atual + 1) + " / " + cards.length;
     }

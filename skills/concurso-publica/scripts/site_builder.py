@@ -610,7 +610,11 @@ def bloco_quiz(cards: list[dict], link_vault: str | None) -> str:
     # `JSON.parse`, o `iniciarQuiz` faz `return` e **o quiz some da página sem erro
     # visível**, que é o modo de falha que este projeto proíbe. `<\/` é escape
     # válido em JSON (desserializa como `/`), então o dado não muda.
-    dados = json.dumps(cards, ensure_ascii=False).replace("</", "<\\/")
+    #
+    # Os dois lados vão como HTML já escapado, só com ênfase (`so_enfase`): é o que
+    # permite ao `site.js` usar `innerHTML`. Cru, o cartão mostrava os asteriscos.
+    dados = json.dumps([{lado: md2html.so_enfase(c[lado]) for lado in ("f", "v")}
+                        for c in cards], ensure_ascii=False).replace("</", "<\\/")
     # id âncora: os flashcards não são página própria, então os wikilinks que
     # apontam para o `.md` do baralho são resolvidos para cá (ver Rotas)
     return f"""<section class="cartao quiz" id="flashcards">

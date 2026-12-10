@@ -367,6 +367,35 @@ def test_md2html_tarefas_aninhadas_mantem_o_estado_de_cada_nivel():
     assert "tarefa feito" in h and h.count("tarefa aberto") == 2
 
 
+def test_md2html_lista_numerada_comeca_no_numero_escrito():
+    """Regressão: linha em branco, parágrafo ou citação fecha a lista, e a seguinte
+    nascia sem `start` — o navegador recomeçava do 1. Eram 158 itens em 12 notas do
+    vault, quase todos em leis, onde o número é o que se cita."""
+    h = md2html.converter("1. Um\n2. Dois\n\nUm parágrafo no meio.\n\n3. Três\n4. Quatro\n")
+    assert h.count("<ol") == 2, h
+    assert '<ol start="3">\n<li>Três' in h, f"a segunda lista recomeçou do 1: {h}"
+    # item por item separado por linha em branco: uma lista por item
+    h = md2html.converter("7) Sete\n\n8) Oito\n")
+    assert '<ol start="7">' in h and '<ol start="8">' in h, h
+
+
+def test_md2html_lista_que_comeca_em_1_nao_muda():
+    h = md2html.converter("1. Um\n2. Dois\n")
+    assert h == "<ol>\n<li>Um\n</li>\n<li>Dois\n</li>\n</ol>", h
+
+
+def test_md2html_numero_de_inicio_em_listas_aninhadas():
+    """O início é de cada nível: a sublista não herda o do pai, e voltar ao pai
+    continua a lista dele, sem abrir outra."""
+    h = md2html.converter("3. Pai\n   1. Filho\n   2. Filha\n4. Tio\n")
+    assert h.count("<ol") == 2, h
+    assert h.startswith('<ol start="3">\n<li>Pai\n<ol>\n<li>Filho'), h
+    h = md2html.converter("- Pai\n  5. Filho\n")
+    assert '<ul>\n<li>Pai\n<ol start="5">' in h, h
+    # lista com marcador não tem número para guardar
+    assert "start" not in md2html.converter("- a\n- b\n")
+
+
 def test_md2html_item_de_lista_absorve_a_linha_de_continuacao():
     """Regressão: linha indentada sem marcador virava PARÁGRAFO solto fora da lista.
     O item perdia metade do texto — 838 linhas em 38 arquivos do vault — e, quando o
@@ -3792,9 +3821,58 @@ def test_quiz_sobrevive_a_cartao_que_contem_fecha_script():
         assert bloco, "o bloco de dados do quiz sumiu da página"
         cards = json.loads(bloco.group(1))          # não pode estar truncado
         assert len(cards) == 1, cards
-        assert "</script>" in cards[0]["f"], "o texto do cartão foi corrompido"
+        assert "&lt;/script&gt;" in cards[0]["f"], "o texto do cartão foi corrompido"
         # e nada de script injetado solto no documento
         assert "<script>alert(1)</script>" not in h
+
+
+def _cartoes_da_pagina(d: str, corpo: str) -> tuple[list[dict], str]:
+    """Os cartões como chegam ao navegador, e o HTML da página."""
+    base = _montar_concurso(Path(d) / "TESTE_2026")
+    (dir_aprof_crase(base) / f"flashcards-{NOME_BASE_CRASE}.md").write_text(
+        "---\ntipo: flashcards\n---\n#flashcards\n\n" + corpo, encoding="utf-8")
+    out = Path(d) / "site"
+    _construir(base, out)
+    h = (_dir_assunto(out, "teste_2026", "crase") / "index.html").read_text(encoding="utf-8")
+    bloco = re.search(r'<script type="application/json">(.*?)</script>', h, re.S)
+    assert bloco, "o bloco de dados do quiz sumiu da página"
+    return json.loads(bloco.group(1)), h
+
+
+def test_quiz_mostra_a_enfase_em_vez_dos_asteriscos():
+    """Regressão: o texto do cartão ia cru para a página, e 513 dos 2.836 cartões do
+    vault mostravam os asteriscos do negrito e do itálico."""
+    with tempfile.TemporaryDirectory() as d:
+        cards, _ = _cartoes_da_pagina(
+            d, "Quantos **copos** por dia?\n?\n**Dois** copos: *um* cedo, `a*b*c` e *um **bem** tarde*.\n")
+        assert cards == [{
+            "f": "Quantos <strong>copos</strong> por dia?",
+            "v": "<strong>Dois</strong> copos: <em>um</em> cedo, <code>a*b*c</code> e "
+                 "<em>um <strong>bem</strong> tarde</em>."}], cards
+    js = (ROOT.parent / "assets" / "site.js").read_text(encoding="utf-8")
+    for lado in ("frente.innerHTML = c.f", "verso.innerHTML = c.v"):
+        assert lado in js, f"o navegador mostraria as etiquetas como texto: {lado}"
+
+
+def test_quiz_so_deixa_passar_enfase():
+    """O cartão agora entra na página como HTML, então o texto é escapado ANTES de
+    virar ênfase, e as únicas etiquetas são as que o conversor escreve: nem marcação
+    do vault, nem link — `[x](javascript:…)` viraria um clique que roda código."""
+    with tempfile.TemporaryDirectory() as d:
+        cards, h = _cartoes_da_pagina(
+            d, "**<script>alert(1)</script>** e <img src=x onerror=alert(2)>?\n?\n"
+               "[clique](javascript:alert(3)) ou **[aqui](https://exemplo.test/\"onclick=x)** "
+               "e [[crase]].\n\n"
+               "Menor: a < b && c?\n?\n*Sim*, \"a\" < b.\n")
+        assert len(cards) == 2, cards
+        for c in cards:
+            for lado in ("f", "v"):
+                etiquetas = set(re.findall(r"<[^>]*>", c[lado]))
+                assert etiquetas <= {"<strong>", "</strong>", "<em>", "</em>"}, (lado, etiquetas)
+        assert "&lt;script&gt;" in cards[0]["f"] and "&lt;img" in cards[0]["f"], cards[0]
+        assert "[clique](javascript:alert(3))" in cards[0]["v"], "o texto do link fica à vista"
+        assert cards[1]["f"] == "Menor: a &lt; b &amp;&amp; c?", cards[1]
+        assert "<script>alert(1)</script>" not in h and "<img src=x" not in h
 
 
 def test_impressao_reabre_bussola_e_afericao_por_js():
