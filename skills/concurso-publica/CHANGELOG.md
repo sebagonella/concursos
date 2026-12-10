@@ -14,7 +14,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer]
   o texto do baralho ia cru para a página. O build passa a montar os dois lados com
   `md2html.so_enfase`, que escapa o texto antes de formatar e só escreve negrito, itálico e
   código. Link dentro de cartão continua como texto: o clique ali é de virar, e um
-  `[x](javascript:…)` rodaria código. Testes: `test_quiz_mostra_a_enfase_em_vez_dos_asteriscos`,
+  endereço `javascript:` rodaria código. Testes: `test_quiz_mostra_a_enfase_em_vez_dos_asteriscos`,
   `test_quiz_so_deixa_passar_enfase`.
 
 ## [0.33.1] - 2026-12-08
