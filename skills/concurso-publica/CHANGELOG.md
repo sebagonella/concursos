@@ -2,6 +2,21 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.33.2] - 2026-12-10
+
+### Corrigido
+- **Lista numerada recomeçava do 1.** Linha em branco, parágrafo ou citação fecha a lista, e
+  a seguinte saía sem `start`: no meio de uma lei, o item 4 aparecia como 1. Eram **158 de
+  2.018** itens numerados, em 12 notas; agora são 0. Cada nível de lista aninhada guarda o seu
+  início. Testes: `test_md2html_lista_numerada_comeca_no_numero_escrito`,
+  `test_md2html_numero_de_inicio_em_listas_aninhadas`.
+- **O quiz mostrava os asteriscos do negrito e do itálico** em **513 de 2.836** cartões, porque
+  o texto do baralho ia cru para a página. O build passa a montar os dois lados com
+  `md2html.so_enfase`, que escapa o texto antes de formatar e só escreve negrito, itálico e
+  código. Link dentro de cartão continua como texto: o clique ali é de virar, e um
+  endereço `javascript:` rodaria código. Testes: `test_quiz_mostra_a_enfase_em_vez_dos_asteriscos`,
+  `test_quiz_so_deixa_passar_enfase`.
+
 ## [0.33.1] - 2026-12-08
 
 ### Corrigido

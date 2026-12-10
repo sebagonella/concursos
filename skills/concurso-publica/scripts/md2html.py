@@ -118,6 +118,47 @@ IMAGEM_RE = re.compile(r"\.(png|jpe?g|gif|svg|webp)$", re.IGNORECASE)
 _COMENTARIO_RE = re.compile(r"[ \t]*&lt;!--.*?--&gt;", re.S)
 
 
+def _enfase(texto: str) -> str:
+    """Negrito e itálico. O texto JÁ deve estar escapado."""
+    # negrito e itálico, nesta ordem — e a ordem é o que faz funcionar.
+    #
+    # `***x***` vem primeiro porque o passo do negrito, sendo preguiçoso, casaria
+    # `**` + `*x` + `**` e deixaria um `*` solto na página.
+    #
+    # O negrito aceita `*` DENTRO (`[\s\S]+?` no lugar do antigo `[^*]+`): o vault
+    # escreve `**​*Cujo* não admite artigo**` — negrito contendo itálico — em 139
+    # linhas de 20 arquivos, e com a classe negada a linha inteira chegava ao site
+    # com os asteriscos crus. A forma inversa (`*Fui eu **que fiz***`) já funcionava
+    # e continua funcionando.
+    #
+    # `[\s\S]` e não `.`: o negrito PRECISA cruzar linha. O texto que chega aqui é um
+    # bloco inteiro — parágrafo ou blockquote, com as linhas ainda separadas por
+    # `\n` —, e o vault quebra linha no meio de negrito o tempo todo. Usar `.` fecha
+    # o casamento na quebra e devolve 1.406 asteriscos crus ao site; foi medido.
+    texto = re.sub(r"\*\*\*([\s\S]+?)\*\*\*", r"<strong><em>\1</em></strong>", texto)
+    texto = re.sub(r"\*\*([\s\S]+?)\*\*", r"<strong>\1</strong>", texto)
+    return re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"<em>\1</em>", texto)
+
+
+def so_enfase(texto: str) -> str:
+    """Texto CRU -> HTML com negrito, itálico e código, e nada mais.
+
+    É para o texto que entra na página por JavaScript (o cartão do quiz). Escapa
+    antes de formatar, então as únicas etiquetas que saem são as escritas aqui. Link
+    e wikilink ficam como texto: o clique no cartão é de virar, e um
+    `[x](javascript:…)` rodaria código.
+    """
+    codigos: list[str] = []
+
+    def _guardar(m):
+        codigos.append(m.group(1))
+        return f"\x00{len(codigos) - 1}\x00"
+
+    texto = _enfase(re.sub(r"`([^`]+)`", _guardar, html.escape(texto)))
+    return re.sub(r"\x00(\d+)\x00",
+                  lambda m: f"<code>{codigos[int(m.group(1))]}</code>", texto)
+
+
 def _inline(texto: str, wikilink_resolver=None) -> str:
     """Aplica formatação inline. O texto JÁ deve estar escapado."""
     # código inline primeiro (protege o conteúdo do resto — inclusive do removedor de
@@ -168,24 +209,7 @@ def _inline(texto: str, wikilink_resolver=None) -> str:
     # links markdown [texto](url)
     texto = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r'<a href="\2">\1</a>', texto)
 
-    # negrito e itálico, nesta ordem — e a ordem é o que faz funcionar.
-    #
-    # `***x***` vem primeiro porque o passo do negrito, sendo preguiçoso, casaria
-    # `**` + `*x` + `**` e deixaria um `*` solto na página.
-    #
-    # O negrito aceita `*` DENTRO (`[\s\S]+?` no lugar do antigo `[^*]+`): o vault
-    # escreve `**​*Cujo* não admite artigo**` — negrito contendo itálico — em 139
-    # linhas de 20 arquivos, e com a classe negada a linha inteira chegava ao site
-    # com os asteriscos crus. A forma inversa (`*Fui eu **que fiz***`) já funcionava
-    # e continua funcionando.
-    #
-    # `[\s\S]` e não `.`: o negrito PRECISA cruzar linha. O texto que chega aqui é um
-    # bloco inteiro — parágrafo ou blockquote, com as linhas ainda separadas por
-    # `\n` —, e o vault quebra linha no meio de negrito o tempo todo. Usar `.` fecha
-    # o casamento na quebra e devolve 1.406 asteriscos crus ao site; foi medido.
-    texto = re.sub(r"\*\*\*([\s\S]+?)\*\*\*", r"<strong><em>\1</em></strong>", texto)
-    texto = re.sub(r"\*\*([\s\S]+?)\*\*", r"<strong>\1</strong>", texto)
-    texto = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"<em>\1</em>", texto)
+    texto = _enfase(texto)
 
     # URL nua vira link. O "Material recomendado" dos mapas escreve
     # `- Questões: https://qconcursos.com/…` sem sintaxe de link, e sem isto a
@@ -257,8 +281,13 @@ def converter(md: str, wikilink_resolver=None, pular_frontmatter=True,
         if ate is None and pilha:
             pass
 
-    def abrir_item(indent: int, tag: str, classe: str, corpo: str):
-        """Emite um `<li>` no nível certo, abrindo e fechando o que for preciso."""
+    def abrir_item(indent: int, tag: str, classe: str, corpo: str, inicio: int = 1):
+        """Emite um `<li>` no nível certo, abrindo e fechando o que for preciso.
+
+        `inicio` é o número escrito no item, e só conta se ele ABRE a lista: linha em
+        branco, parágrafo ou citação fecha a lista, e sem o `start` a seguinte
+        recomeçava do 1 — no meio de uma lei, o item 4 virava 1.
+        """
         fechar_lista(ate=indent)
         if pilha and pilha[-1]["indent"] == indent:
             if pilha[-1]["tag"] != tag or pilha[-1]["classe"] != classe:
@@ -268,7 +297,9 @@ def converter(md: str, wikilink_resolver=None, pular_frontmatter=True,
                 pilha[-1]["li"] = False
         if not pilha or pilha[-1]["indent"] < indent:
             # aninhada: o `<li>` do pai continua ABERTO e recebe esta sublista
-            out.append(f'<{tag} class="{classe}">' if classe else f"<{tag}>")
+            attrs = (f' class="{classe}"' if classe else "") + (
+                f' start="{inicio}"' if inicio != 1 else "")
+            out.append(f"<{tag}{attrs}>")
             pilha.append({"tag": tag, "classe": classe, "indent": indent, "li": False})
         out.append(corpo)
         pilha[-1]["li"] = True
@@ -423,11 +454,12 @@ def converter(md: str, wikilink_resolver=None, pular_frontmatter=True,
             continue
 
         # lista ordenada
-        m = re.match(r"^\s*\d+[.)]\s+(.*)$", linha)
+        m = re.match(r"^\s*(\d+)[.)]\s+(.*)$", linha)
         if m:
-            texto, i = _corpo_do_item(i, m.group(1))
+            texto, i = _corpo_do_item(i, m.group(2))
             abrir_item(_indent(linha), "ol", "",
-                       f"<li>{_inline(html.escape(texto), wikilink_resolver)}")
+                       f"<li>{_inline(html.escape(texto), wikilink_resolver)}",
+                       inicio=int(m.group(1)))
             continue
 
         # block id do Obsidian (`^mat-pestana-gramatica`), sozinho na linha.
