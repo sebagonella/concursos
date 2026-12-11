@@ -2226,7 +2226,7 @@ def coletar_concurso(base: Path, hoje: date | None = None) -> dict:
         # renderizavam, já que a raiz não tem número que represente 3 cargos com
         # vagas e salários diferentes.
         "meta": {k: v for k, v in meta.items() if k in
-                 ("orgao", "ano", "banca", "modo", "versao", "reconciliado_de",
+                 ("orgao", "ano", "banca", "modo", "edital_proxy_ano", "versao", "reconciliado_de",
                   "datas_chave", "estrutura_prova",
                   "vagas_ac", "vagas_total", "salario", "cargos_validados")},
         # versão é metadado (`modo`, `versao`, `reconciliado_de` acima), nunca o sufixo

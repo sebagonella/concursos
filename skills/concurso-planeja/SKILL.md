@@ -1,6 +1,6 @@
 ---
 name: concurso-planeja
-version: 0.11.0
+version: 0.11.1
 description: >
   Use quando o usuário quiser montar o PLANO DE ESTUDO de uma pessoa para um concurso que
   já tem pasta no vault — começando pelo cadastro de quem vai estudar e pelo questionário
@@ -30,7 +30,7 @@ Planeja o estudo **de uma pessoa** para um concurso que já existe no vault. O p
 nasce do nada: nasce do perfil que a própria pessoa respondeu e, depois, do que ela fez
 nos planos anteriores e nos simulados.
 
-> **Estado desta versão (0.11.0):** cadastra a pessoa, cuida do questionário de perfil, do
+> **Estado desta versão (0.11.1):** cadastra a pessoa, cuida do questionário de perfil, do
 > check-in de cada período, monta o plano (com o tema da discursiva, a fase do estudo e as
 > orientações do período) e o painel da pessoa; escreve os temas prováveis da discursiva
 > do cargo. O simulado do plano é o que a `concurso-simula` montou para a pessoa, e o painel
@@ -369,6 +369,11 @@ Com o ok do usuário: `--decisoes decisoes.json --aplicar`. Grava
 `{CARGO}/10-ESTUDO/equivalencias.json` na versão viva, do cargo e não da pessoa; a decisão
 gravada se preserva nas execuções seguintes, e o arquivo anterior vai para o backup fora do
 vault. Sem o arquivo, o plano da oficial avisa e diz este comando.
+
+**Os temas da discursiva vão junto.** Antes de propor temas novos na pasta da oficial, leve
+os da anterior com o mesmo id e o mesmo título: é pelo id que o plano sabe que a pessoa já
+treinou o tema. Confira as bases contra o edital novo e os arquivos da pasta nova. Tema cuja
+base caiu sai. Os novos entram no fim.
 
 A mesma tabela leva o **aprofundamento** para a oficial: depois de gravá-la em cada cargo,
 o `transportar_aprofundamento.py` da `concurso-aprofunda` copia os assuntos com o tópico

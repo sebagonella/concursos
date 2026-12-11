@@ -4150,6 +4150,32 @@ def test_ficha_prefere_a_raiz_quando_ela_existe():
     assert "23" in html
 
 
+def test_ficha_do_previsto_diz_de_que_ano_e_o_edital():
+    """No concurso previsto, vagas, salário e questões vêm do edital anterior. Sem o ano,
+    a capa do BB 2027 dava as vagas de 2022 como se fossem do concurso esperado."""
+    previsto = {"modo": "previsto", "edital_proxy_ano": 2022,
+                "estrutura_prova": {"objetiva": {"total_questoes": 70}}}
+    html = sb.pagina_capa(_modelo_real({**previsto, "cargos_validados": [
+        {"sigla": "A", "vagas_ac": 1500, "salario": 3622.23},
+        {"sigla": "B", "vagas_ac": 1431, "salario": 3622.23}]}), sb.Rotas(), "index.html")
+    for rotulo in ("Vagas (AC) por cargo", "Salário por cargo", "Questões"):
+        assert f"<dt>{rotulo} · edital de 2022</dt>" in html, rotulo
+    html = sb.pagina_capa(_modelo_real({**previsto, "vagas_ac": 183, "salario": 2043.17}),
+                          sb.Rotas(), "index.html")
+    assert "<dt>Vagas (AC) · edital de 2022</dt>" in html
+    assert "<dt>Salário · edital de 2022</dt>" in html
+
+
+def test_ficha_so_cita_edital_anterior_quando_ele_existe():
+    """O oficial tem os números dele, mesmo que tenha herdado o campo; e o previsto de base
+    composta não tem edital anterior: a capa não inventa um ano."""
+    for meta in ({"modo": "oficial", "edital_proxy_ano": 2022, "vagas_ac": 10},
+                 {"modo": "previsto", "vagas_ac": 10}):
+        html = sb.pagina_capa(_modelo_real(meta), sb.Rotas(), "index.html")
+        assert "<dt>Vagas (AC)</dt>" in html, meta
+        assert "edital de" not in html, meta
+
+
 def test_collector_repassa_cargos_validados():
     """A allowlist do modelo é deliberada, mas `cargos_validados` faltava nela — e é
     de lá que vêm vagas e salário no multi-cargo."""

@@ -248,6 +248,7 @@ profundidade é frágil de editar à mão.
 |---|---|---|---|
 | `orgao`, `orgao_sigla`, `ano`, `banca` | string / int | prep | publica (`meta`), afere (banca) |
 | `modo` | `oficial` \| `previsto` | prep | afere (ressalva de tautologia), publica |
+| `edital_proxy_ano` | int, só no previsto montado sobre o edital anterior | prep | publica (a capa diz de que ano são vagas, salário e questões) |
 | `edital_hash` | string SHA-256 | prep | prep (detecta edital alterado) |
 | `materias[].nome` / `.materia_id` / `.tipo` | string | prep | prep (diff), publica |
 | `materias[].topicos[]` | lista de string | prep | prep (**motor de diff**) |

@@ -26,7 +26,7 @@ edital) e **Estudo** (os assuntos aprofundados). No Plano, cada tópico traz o l
 do edital e o checklist derivado à vista, e a um clique o material recomendado, as
 pegadinhas da banca, a meta de questões e o que mais o mapa tiver escrito.
 
-Versão atual: **0.33.2** — lista numerada começa no número escrito na nota, e o quiz mostra o negrito e o itálico em vez dos asteriscos. Na 0.33.1, a página de estudo de quem estuda mais de um cargo passou a mostrar em cada cargo só o que é dele.
+Versão atual: **0.33.3** — no concurso previsto, a capa diz de que edital são as vagas, o salário e as questões. Na 0.33.2, a lista numerada passou a começar no número escrito na nota, e o quiz, a mostrar o negrito e o itálico em vez dos asteriscos.
 que é o que permite ao `deploy.sh` reconstruir todo o build antes de enviar — sem isso,
 concurso construído numa sessão anterior era republicado com o conteúdo daquela data).
 Na 0.13.0: a ficha do aprofundamento mostra onde **cada** fonte foi

@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.33.3] - 2026-12-11
+
+### Corrigido
+- **A capa do concurso previsto dava os números do edital anterior sem dizer o ano.** No
+  BB 2027, vagas, salário e questões são do edital de 2022; na PRF 2027, do de 2014. Os
+  rótulos passam a trazer "· edital de 2022", lido do `edital_proxy_ano` que a concurso-prep
+  já grava e que faltava no bloco `meta` do modelo. Concurso oficial e previsto de base
+  composta (sem edital anterior) ficam como estavam. Testes:
+  `test_ficha_do_previsto_diz_de_que_ano_e_o_edital`,
+  `test_ficha_so_cita_edital_anterior_quando_ele_existe`.
+
 ## [0.33.2] - 2026-12-10
 
 ### Corrigido

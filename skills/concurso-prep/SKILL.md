@@ -1,6 +1,6 @@
 ---
 name: concurso-prep
-version: 1.22.2
+version: 1.22.3
 description: Use quando o usuário fornecer um edital de concurso público (PDF/DOCX/MD) e pedir para montar a estrutura de estudos completa, OU quando pedir para começar a estudar para um concurso ainda SEM edital/data (concurso previsto/esperado — usa o edital anterior como proxy), OU quando o edital oficial sair/for retificado e for preciso reconciliar/atualizar o que já foi gerado. Triggers comuns - "preparar concurso", "analisar edital", "montar cronograma de concurso", "estudar para concurso da {órgão}", "concurso previsto sem edital", "começar antes do edital", "edital saiu, atualizar", "edital foi retificado", "reconciliar edital". Gera no vault Obsidian estrutura completa - cronograma adaptativo (ou relativo sem datas no modo previsto), mapas por matéria, materiais de referência (leis baixadas em Markdown E PDF), histórico do órgão, provas anteriores e concursos com sinergia. Suporta multi-cargo (pasta única com subpastas por cargo), modo previsto (--modo previsto) e reconciliação/retificação (--reconciliar).
 ---
 
@@ -372,7 +372,8 @@ O subagent vai:
 2. Identificar bancas anteriores
 3. Verificar histórico de vagas para o cargo
 4. **Baixar PDFs de editais anteriores** quando disponíveis publicamente
-5. Identificar URLs de provas anteriores (mas só baixar se for prova com o cargo específico)
+5. Identificar URLs de provas anteriores (mas só baixar se for prova com o cargo específico),
+   com o gabarito de **depois dos recursos**
 6. Salvar em `{OUTPUT_DIR}/_COMUM/05-HISTORICO-CONCURSO/`
 
 ### Etapa 8 — Sinergias (subagent `sinergia-finder`)
@@ -384,7 +385,8 @@ Delegar com:
 O subagent vai:
 1. Buscar concursos recentes (últimos 5 anos) da mesma banca
 2. Filtrar por aqueles com pelo menos 3 matérias em comum
-3. **Baixar até 3 provas anteriores** (com gabarito) priorizando:
+3. **Baixar até 3 provas anteriores** (com o gabarito de **depois dos recursos**: o do dia da
+   prova ainda muda) priorizando:
    - mesma banca + mesma matéria-chave do cargo (ex: AFO, SUAS)
    - concursos do mesmo estado/região
 4. Salvar em `{OUTPUT_DIR}/_COMUM/06-SINERGIA/`

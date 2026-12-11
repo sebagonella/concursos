@@ -399,7 +399,7 @@ concurso-prep/
 
 ## 📜 Changelog
 
-Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.22.2** — a reconciliação lista as pessoas pela inscrição no cargo (planeja 0.10.0); na 1.22.1, os comandos do transporte do aprofundamento.
+Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Versão atual: **1.22.3** — as provas anteriores vêm com o gabarito de depois dos recursos, e a nota diz quando só há o preliminar. Na 1.22.2, a reconciliação passou a listar as pessoas pela inscrição no cargo (planeja 0.10.0).
 
 ---
 
