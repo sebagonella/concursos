@@ -2,6 +2,14 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.11.1] - 2026-12-11
+
+### Corrigido
+- **Nada mandava levar os temas da discursiva na reconciliação** (`SKILL.md`, "Quando o edital
+  sai"). Escritos do zero na pasta da oficial, os temas ganham outro id, e o plano volta a
+  propor o que a pessoa já treinou. Agora vão com o mesmo id e o mesmo título, com as bases
+  conferidas contra o edital novo. Nenhum script mudou.
+
 ## [0.11.0] - 2026-12-08
 
 ### Adicionado

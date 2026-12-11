@@ -3,7 +3,7 @@
 O **banco de questões** de um concurso, feito das provas anteriores que já estão no vault,
 e os **simulados** de cada pessoa, montados dele e corrigidos pela regra da banca.
 
-Versão atual: **0.4.0** — `caderno_pdf.py`: o caderno do simulado em PDF, com a folha de respostas para imprimir na última página, para quem recebe por mensagem e não usa o Obsidian nem o site. Na 0.3.2, o simulado passou a ler a pessoa no formato da planeja 0.10.0.
+Versão atual: **0.4.1** — antes de gravar o banco, confere-se se o gabarito é o de depois dos recursos. Na 0.4.0, `caderno_pdf.py`: o caderno do simulado em PDF, com a folha de respostas para imprimir na última página, para quem recebe por mensagem e não usa o Obsidian nem o site.
 
 ## Por que existe
 

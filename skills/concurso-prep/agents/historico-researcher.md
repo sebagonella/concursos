@@ -77,6 +77,12 @@ Salvar em `{output_dir}/provas-anteriores/` com nome `prova-{orgao_sigla}-{ano}-
 
 Acompanhar gabarito quando disponível: `prova-{...}-gabarito.pdf`
 
+> **O gabarito que vale é o de depois dos recursos.** O do dia da prova ainda muda: numa
+> seleção de 2023, três das quatro provas baixadas tiveram questão anulada depois dele, e o
+> vault seguiu com a resposta antiga. Procure na página do concurso, no site da banca,
+> o gabarito "definitivo", "alterado" ou "após recursos" e a resposta aos recursos, e baixe
+> esse. Se só houver o preliminar, baixe e **diga isso** na nota, ao lado do link.
+
 ### Passo 5 — Gerar arquivo de análise histórica
 
 Salvar em `{output_dir}/concursos-anteriores.md`:

@@ -68,12 +68,19 @@ Critérios de seleção:
 
 Para cada prova selecionada:
 1. Localizar URL pública oficial (preferência: site da banca)
-2. Baixar prova + gabarito separadamente quando possível
+2. Baixar prova + gabarito separadamente quando possível (o gabarito de depois dos
+   recursos: ver a regra abaixo)
 3. Salvar em `{output_dir}/provas-baixadas/` com naming:
    ```
    prova-{banca}-{orgao}-{ano}-{cargo-similar}.pdf
    gabarito-{banca}-{orgao}-{ano}-{cargo-similar}.pdf
    ```
+
+> **O gabarito que vale é o de depois dos recursos.** O do dia da prova ainda muda: numa
+> seleção de 2023, três das quatro provas baixadas tiveram questão anulada depois dele, e o
+> vault seguiu com a resposta antiga. Procure na página do concurso, no site da banca,
+> o gabarito "definitivo", "alterado" ou "após recursos" e a resposta aos recursos, e baixe
+> esse. Se só houver o preliminar, baixe e **diga isso** na nota, ao lado do link.
 
 ### Passo 6 — Gerar arquivo de análise de sinergias
 
@@ -94,7 +101,7 @@ Concursos recentes (últimos 5 anos) da banca **{BANCA}** com pelo menos 3 maté
 - **Matérias em comum**: {LISTA}
 - **Match de matérias-chave**: {N}/{TOTAL}
 - **Prova**: [[provas-baixadas/{arquivo}|PDF baixado]] ou "URL: {link}"
-- **Gabarito**: [[provas-baixadas/{arquivo}|PDF baixado]] ou "URL: {link}"
+- **Gabarito**: [[provas-baixadas/{arquivo}|PDF baixado]] ou "URL: {link}" — {definitivo | preliminar | não se sabe}
 - **Por que vale treinar**: {justificativa específica}
 
 ### 🥈 {CONCURSO_2}

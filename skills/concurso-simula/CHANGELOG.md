@@ -2,6 +2,14 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.4.1] - 2026-12-11
+
+### Corrigido
+- **A conferência não perguntava se o gabarito é o de depois dos recursos** (`SKILL.md`, passo
+  3). A banca altera o gabarito semanas depois da prova, e o script só vê o PDF da pasta: no
+  BB, quatro questões anuladas em três provas de 2023 entraram no banco com resposta. Agora é
+  a primeira das quatro conferências, e o dono é avisado. Nenhum script mudou.
+
 ## [0.4.0] - 2026-12-08
 
 ### Adicionado

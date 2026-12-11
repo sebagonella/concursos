@@ -5,6 +5,15 @@ Todas as mudanças notáveis da skill `concurso-prep` são documentadas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.22.3] - 2026-12-11
+
+### Corrigido
+- **Nada mandava baixar o gabarito de depois dos recursos** (`SKILL.md` e os agentes
+  `sinergia-finder` e `historico-researcher`). No BB, três das quatro provas de 2023 ficaram
+  com o gabarito do dia da prova, e quatro questões anuladas pela banca seguiam com resposta.
+  Os agentes passam a procurar o definitivo na página do concurso; se só houver o preliminar,
+  a nota diz. Nenhum script mudou.
+
 ## [1.22.2] - 2026-12-08
 
 ### Alterado

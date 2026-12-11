@@ -1,6 +1,6 @@
 ---
 name: concurso-simula
-version: 0.4.0
+version: 0.4.1
 description: >
   Use quando o usuário quiser transformar as PROVAS ANTERIORES de um concurso que já tem
   pasta no vault (caderno em PDF + gabarito oficial, em `05-HISTORICO-CONCURSO/provas-anteriores/`)
@@ -94,19 +94,27 @@ capa ou gabarito ilegível.
 
 ### 3. Conferir antes de gravar
 
-Três coisas, nesta ordem:
+Quatro coisas, nesta ordem:
 
-1. **A amostra.** Resolva as questões da `amostra` que têm resposta evidente (cálculo,
+1. **O gabarito é o de depois dos recursos.** O script lê o PDF que está na pasta e não tem
+   como saber se a banca o alterou depois. Confira na página do concurso, no site da banca, o
+   gabarito definitivo (ou alterado) e a resposta aos recursos. Foi assim que o banco do BB
+   ficou com quatro questões anuladas ainda com resposta. Se o da pasta é o do dia da prova,
+   mostre ao dono e troque o PDF antes de extrair; com o banco já gravado, troque e rode com
+   `--forcar`, que guarda a versão anterior e mantém os vínculos das questões cujo texto não
+   mudou. Se não der para saber, diga.
+2. **A amostra.** Resolva as questões da `amostra` que têm resposta evidente (cálculo,
    lógica, regra de gramática) e compare com o `gabarito`. Uma divergência pode ser
    questão difícil; **duas ou mais é o gabarito de outro caderno**: pare e mostre ao dono.
    Foi assim que se achou o defeito da afere 0.6.1 (0 de 6 batiam).
-2. **As matérias.** Toda faixa com `materia_id`. Faixa sem matéria é nome que não casou com
+3. **As matérias.** Toda faixa com `materia_id`. Faixa sem matéria é nome que não casou com
    a matriz: as questões dela ficam sem matéria e sem vínculo. Corrija a matriz (concurso-prep)
    ou aceite com o dono.
-3. **Os avisos** e o número de questões para conferir. Nas provas do BB, de 3 a 11 por
+4. **Os avisos** e o número de questões para conferir. Nas provas do BB, de 3 a 11 por
    prova; muito mais que isso é sinal de layout que o leitor não conhece.
 
-Mostre ao dono: prova, uso, questões, quantas para conferir e a amostra conferida. Com o
+Mostre ao dono: prova, uso, questões, quantas para conferir, a amostra conferida e se o
+gabarito é o definitivo. Com o
 ok, rode de novo com `--aplicar`. O banco vai para `_COMUM/11-BANCO-QUESTOES/<prova>.json`
 e o resumo (`00-BANCO.md`) é refeito.
 

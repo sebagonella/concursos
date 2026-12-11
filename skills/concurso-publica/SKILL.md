@@ -1,6 +1,6 @@
 ---
 name: concurso-publica
-version: 0.33.2
+version: 0.33.3
 description: Use quando o usuário quiser transformar a estrutura de um concurso já gerada no vault (pelas skills concurso-prep e concurso-aprofunda) em um site estático navegável para uso local/rede doméstica. Publica TODO o conteúdo abaixo da pasta do concurso, espelhando a organização do vault (COMUM e um galho por cargo) - edital e análise da banca, cronograma, mapas de matéria, materiais e leis baixadas, histórico, sinergia, discursiva, títulos, o radar de notícias e o aprofundamento. Cada matéria tem duas visões (Plano, do mapa do edital, e Estudo, dos assuntos aprofundados); no Plano, cada tópico leva o literal do edital, os subtópicos derivados, o material recomendado, as pegadinhas da banca, a meta de questões e as seções que o mapa tiver além dessas. Cada assunto tem os seis recursos do NotebookLM (resumo em áudio, resumo em vídeo, mapa mental, cartões de estudo, teste e relatório) a um clique, por link para o notebook — nenhuma mídia é copiada para o site —, flashcards como quiz e uma página com os prompts do pacote NotebookLM prontos para copiar. De quem escolheu no perfil, publica também a página de estudo (plano do período, painel e simulados, sem gabarito). O site é só leitura. Triggers - "publicar o concurso como site", "gerar páginas web do concurso", "site do vault", "ver o material no navegador", "montar o site de estudo", "levar os mapas de matéria para a web", "ver as pegadinhas da banca no site", "publicar o pacote do NotebookLM", "ver o plano da X no site", "página de estudo no site".
 ---
 
@@ -289,6 +289,8 @@ prevista, e nenhuma das duas é renomeada. O site publica as duas, e diz qual é
 - o índice de concursos mostra as etiquetas `previsto`, `oficial`, `retificado` e
   `substituído`, põe a versão em vigor antes da que ela substituiu e diz, no cartão da
   substituída, qual é a que vale;
+- no previsto, a ficha da capa diz de que ano são as vagas, o salário e as questões
+  (`edital_proxy_ano`): são os do edital anterior, não os do concurso esperado;
 - a capa de cada versão leva um aviso de uma linha, com link para o índice — que é
   refeito a cada build com todos os concursos publicados, então nunca é link morto.
 

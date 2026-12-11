@@ -2494,9 +2494,16 @@ def pagina_capa(modelo: dict, rotas: "Rotas", rota: str, slug_conc: str = "") ->
     # diferentes, e não existe número de raiz que os represente sem inventar um
     # agregado. Preferir a raiz quando ela existir (concurso de cargo único),
     # cair para o detalhe por cargo quando não.
+    #
+    # No previsto, os números são do edital anterior: sem o ano, a capa do BB 2027 dava as
+    # vagas de 2022 como se fossem do concurso esperado.
+    origem = ""
+    if meta.get("edital_proxy_ano") and "previsto" in etiquetas_de_versao(
+            {**meta, "concurso": modelo["concurso"]}):
+        origem = f' · edital de {meta["edital_proxy_ano"]}'
     for rotulo, campo in (("Vagas (AC)", "vagas_ac"), ("Salário", "salario")):
         if meta.get(campo):
-            campos.append((rotulo, fmt_valor(campo, meta[campo])))
+            campos.append((rotulo + origem, fmt_valor(campo, meta[campo])))
             continue
         por_cargo = []
         for c in meta.get("cargos_validados") or []:
@@ -2508,11 +2515,11 @@ def pagina_capa(modelo: dict, rotas: "Rotas", rota: str, slug_conc: str = "") ->
             if c.get("sigla") and v:
                 por_cargo.append((c["sigla"], fmt_valor(campo, v)))
         if por_cargo:
-            campos.append((rotulo + " por cargo",
+            campos.append((rotulo + " por cargo" + origem,
                            " · ".join(f"{s}: {v}" for s, v in por_cargo)))
     ep = meta.get("estrutura_prova") or {}
     if isinstance(ep, dict) and (ep.get("objetiva") or {}).get("total_questoes"):
-        campos.append(("Questões", ep["objetiva"]["total_questoes"]))
+        campos.append(("Questões" + origem, ep["objetiva"]["total_questoes"]))
 
     ficha = ""
     if campos:
